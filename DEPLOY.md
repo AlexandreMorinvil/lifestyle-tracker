@@ -1,0 +1,266 @@
+# Deployment Guide (Google Cloud Always Free + Tailscale)
+
+This guide deploys the Habit Tracker on a **Google Cloud Always Free `e2-micro`** VM (Debian 13) and exposes it **privately over HTTPS via Tailscale**, so only your own authorized devices (phone, laptop) can access it. No web ports are opened to the public internet.
+
+---
+
+## 1. Google Cloud Setup
+
+1. Create a Google Cloud account and set a **\$1/month billing budget alert** (*Billing → Budgets & alerts → Create budget*, with *Spending limit / Plafond de dépenses* turned **off** so credits/discounts are included).
+2. Go to **Compute Engine → VM instances → Create instance** and use these exact Always Free settings:
+   * **Name**: `habit-tracker`
+   * **Region**: `us-west1` (Oregon), `us-central1` (Iowa), or `us-east1` (South Carolina) *(must be one of these three to stay free)*
+   * **Machine configuration**: Series **E2**, Machine type **`e2-micro`** *(only 1 `e2-micro` instance per account)*
+   * **OS and storage**: **Debian GNU/Linux 13**, Boot disk type **Standard persistent disk** *(do not use Balanced or SSD)*, Size **15–30 GB** (30 GB max)
+   * **Data protection**: Disable snapshot schedules *(not included in Always Free)*
+   * **Observability**: Disable **Ops Agent**
+   * **Networking / Firewall**: Leave **Allow HTTP traffic** and **Allow HTTPS traffic** **unchecked**
+3. Click **Create**, wait for the green checkmark, and click **SSH** to open the browser terminal.
+
+*(Note: Google's monthly price estimate ignores Always Free discounts; qualifying `e2-micro` + Standard persistent disk usage is credited automatically on the bill.)*
+
+---
+
+## 2. Install Node.js & Clone the Repository
+
+In the VM SSH terminal:
+
+```bash
+sudo apt update && sudo apt install -y nodejs git
+node --version
+git clone https://github.com/AlexandreMorinvil/lifestyle-tracker.git
+```
+
+*(Debian 13 includes Node.js 20 in `apt`, which satisfies `engines.node >= 18` with zero npm dependencies.)*
+
+---
+
+## 3. Run 24/7 with `systemd`
+
+Create and enable the background service so the server starts automatically on boot and restarts if it ever exits:
+
+```bash
+sudo tee /etc/systemd/system/habit-tracker.service > /dev/null <<EOF
+[Unit]
+Description=Habit Tracker
+After=network.target
+
+[Service]
+Type=simple
+User=$(whoami)
+WorkingDirectory=$HOME/lifestyle-tracker
+ExecStart=$(which node) server.js
+Restart=always
+RestartSec=3
+Environment=PORT=4321
+Environment=HOST=127.0.0.1
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now habit-tracker
+sudo systemctl status habit-tracker --no-pager
+```
+
+Useful service commands:
+
+```bash
+sudo systemctl status habit-tracker --no-pager   # check status
+sudo systemctl restart habit-tracker             # restart after updates
+journalctl -u habit-tracker -n 50 --no-pager     # view recent logs
+```
+
+---
+
+## 4. Private Access with Tailscale
+
+### Install & connect Tailscale on the VM
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+```
+
+1. Open the login URL printed by `tailscale up` and sign in (free personal Tailscale account via Google, GitHub, or Apple).
+2. In the **Tailscale Admin Console** (<https://login.tailscale.com/admin/machines>):
+   * Click `...` next to `habit-tracker` → **Disable key expiry** *(keeps the server permanently connected instead of requiring re-login every 6 months)*.
+3. Choose either **Option A** (private HTTPS — recommended) or **Option B** (plain HTTP inside Tailscale's WireGuard tunnel, if you prefer not to issue a public Certificate Transparency record).
+
+---
+
+### Option A (Recommended): Private HTTPS via `tailscale serve`
+
+1. In the **Tailscale Admin Console**, go to the **DNS** tab:
+   * Ensure **MagicDNS** is enabled.
+   * Under **HTTPS Certificates**, click **Enable HTTPS**.
+   * *Privacy note*: Issuing a real Let's Encrypt certificate logs the machine's Tailscale hostname (e.g. `habit-tracker.tailXXXXXX.ts.net`) in the public Certificate Transparency ledger. Only that hostname string is logged — nobody outside your Tailscale account can reach the URL, and your email, data, and public IP are not exposed. Avoid putting personal information in the machine name or tailnet name.
+2. Back in the VM SSH terminal, expose local port `4321` privately over HTTPS (persists across reboots):
+
+```bash
+sudo tailscale serve --bg 4321
+tailscale serve status
+```
+
+Tailscale prints your private HTTPS address, e.g.:
+
+```text
+https://habit-tracker.<your-tailnet>.ts.net
+```
+
+Useful `tailscale serve` commands:
+
+```bash
+tailscale serve status        # show active private proxy & URL
+sudo tailscale serve off      # stop serving
+```
+
+---
+
+### Option B (No Certificate Transparency log): HTTP over Tailscale WireGuard
+
+Tailscale already encrypts all traffic end-to-end with WireGuard even without HTTPS certificates. If you prefer to leave **HTTPS Certificates** disabled:
+
+1. Keep your Google Cloud VM firewall closed (**Allow HTTP/HTTPS** unchecked, and do not open port `4321` in VPC firewall rules).
+2. Update `/etc/systemd/system/habit-tracker.service` so `server.js` listens on the VM's Tailscale interface (replace `HOST=127.0.0.1` with your VM's Tailscale IP from `tailscale ip -4`, or `HOST=0.0.0.0`):
+
+```bash
+TAILSCALE_IP=$(tailscale ip -4)
+sudo sed -i "s/Environment=HOST=.*/Environment=HOST=$TAILSCALE_IP/" /etc/systemd/system/habit-tracker.service
+sudo systemctl daemon-reload
+sudo systemctl restart habit-tracker
+```
+
+3. Open the app from your Tailscale-connected devices at:
+
+```text
+http://habit-tracker:4321
+```
+
+*(or `http://<TAILSCALE_IP>:4321`). Browsers will show a "Not Secure" indicator because it is plain HTTP, even though Tailscale encrypts the tunnel with WireGuard. HTTPS-only browser features (such as full PWA installation) require Option A.*
+
+---
+
+## 5. Connect Your Devices & Import Existing Data
+
+1. Install the **Tailscale** app on each device you want to allow:
+   * **Phone**: App Store (iOS) or Google Play (Android)
+   * **Computer**: <https://tailscale.com/download> (Windows, macOS, Linux)
+2. Sign in with the **same Tailscale account** and turn Tailscale **On**.
+3. Open your private URL in the browser:
+   * **Option A**: `https://habit-tracker.<your-tailnet>.ts.net`
+   * **Option B**: `http://habit-tracker:4321`
+   * Only devices signed into your Tailscale account can reach this address.
+4. To import an existing local `data/data.json`, open the **💾 Data** tab in the app and restore the JSON file.
+
+Useful troubleshooting commands on the VM:
+
+```bash
+tailscale status                                 # verify VM & devices are online
+tailscale ip -4                                  # show VM's private 100.x.y.z IP
+sudo systemctl status habit-tracker --no-pager   # verify Node server is running
+```
+
+---
+
+## 6. Automatic Updates via GitHub Actions + Tailscale SSH
+
+This repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). On every push to `main` (or manual run from the **Actions** tab), it:
+1. Runs `npm test` on GitHub first (so a broken push never deploys).
+2. Connects a temporary Tailscale node (`tag:ci`) to your tailnet.
+3. Uses **Tailscale SSH** (no SSH keys to manage) to run `git pull --ff-only origin main` and restart `habit-tracker`.
+
+### One-time setup
+
+#### A. Enable Tailscale SSH on the VM
+In the VM SSH terminal, run:
+
+```bash
+sudo tailscale set --ssh
+whoami
+```
+
+Note the username printed by `whoami` (you'll use it as `DEPLOY_USER` below).
+
+#### B. Configure Tailscale Access Controls & Server Tag
+1. Open the Tailscale Admin Console → **Access controls** (<https://login.tailscale.com/admin/acls/file>).
+2. Update the policy so `tag:ci` can **only** SSH into `tag:server` while your personal devices keep full access (note: comment out the default `{"src": ["*"], "dst": ["*"], "ip": ["*"]}` grant):
+
+```jsonc
+{
+  "tagOwners": {
+    "tag:ci": ["autogroup:owner"],
+    "tag:server": ["autogroup:owner"]
+  },
+  "grants": [
+    {
+      "src": ["autogroup:member"],
+      "dst": ["*"],
+      "ip": ["*"]
+    },
+    {
+      "src": ["tag:ci"],
+      "dst": ["tag:server"],
+      "ip": ["tcp:22"]
+    }
+  ],
+  "ssh": [
+    {
+      "action": "check",
+      "src": ["autogroup:member"],
+      "dst": ["autogroup:self"],
+      "users": ["autogroup:nonroot", "root"]
+    },
+    {
+      "action": "accept",
+      "src": ["autogroup:member"],
+      "dst": ["tag:server"],
+      "users": ["autogroup:nonroot"]
+    },
+    {
+      "action": "accept",
+      "src": ["tag:ci"],
+      "dst": ["tag:server"],
+      "users": ["autogroup:nonroot"]
+    }
+  ]
+}
+```
+
+3. Click **Save**.
+4. Go to **Machines** (<https://login.tailscale.com/admin/machines>) → click `...` next to your VM (`lifestyle-tracker`) → **Edit ACL tags** → add **`tag:server`** → **Save**.
+
+#### C. Create a Tailscale OAuth Client
+1. Go to **Settings → Trust credentials** (<https://login.tailscale.com/admin/settings/trust-credentials>).
+2. Click the **Credential** button → select **OAuth** (optional description: `github-actions-deploy`).
+3. Under **Keys → Auth Keys**, check **Write** and assign the tag **`tag:ci`** *(required before the generate button becomes active)*.
+4. Click **Generate credential** and copy both the **Client ID** and **Client secret** (starts with `tskey-client-`, shown only once).
+
+#### D. Add GitHub Repository Secrets
+In your GitHub repo, go to **Settings → Secrets and variables → Actions → New repository secret** and add these 4 secrets:
+
+| Secret Name | Value |
+| --- | --- |
+| `TS_OAUTH_CLIENT_ID` | Your Tailscale OAuth Client ID |
+| `TS_OAUTH_SECRET` | Your Tailscale OAuth Client Secret |
+| `DEPLOY_USER` | The Linux username from `whoami` on the VM |
+| `DEPLOY_HOST` | Your VM's Tailscale hostname (e.g. `lifestyle-tracker.tailb4072b.ts.net`) |
+
+*(If your GitHub repository is private and `git pull` on the VM asks for credentials, run `git config --global credential.helper store` once on the VM and do one manual `git pull` with your token, or configure a read-only GitHub deploy key.)*
+
+### Manual update fallback
+You can also always update manually over SSH:
+
+```bash
+cd ~/lifestyle-tracker
+git pull --ff-only origin main
+sudo systemctl restart habit-tracker
+```
+
+---
+
+## 7. Data & Backups
+
+* The server automatically saves a daily rolling backup in `~/lifestyle-tracker/data/backups/` (last 30 days kept).
+* You can also download a JSON or CSV backup anytime from the **💾 Data** tab in the web interface.

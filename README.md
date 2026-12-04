@@ -52,6 +52,10 @@ Without a path, the importer looks for `Habits Template.xlsx` in this folder, th
 - `data/backups/`: an automatic copy of the previous version, once per day; the last 30 are kept.
 - To use the app from your phone on the same Wi-Fi, start it with `$env:HOST="0.0.0.0"; node server.js` and open `http://<your-pc-ip>:4321`. Anyone on that network can then access the app; it has no login.
 
+## Deployment
+
+To host the app 24/7 privately (accessible only from your own devices) using Google Cloud Always Free + Tailscale, see [DEPLOY.md](DEPLOY.md).
+
 ## Tests
 
 ```powershell
