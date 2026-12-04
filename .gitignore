@@ -1,0 +1,7 @@
+# Personal tracking data and source spreadsheets
+data/
+*.xlsx
+
+node_modules/
+__pycache__/
+*.tmp
