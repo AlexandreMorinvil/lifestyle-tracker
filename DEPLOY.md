@@ -173,15 +173,19 @@ This repository includes [`.github/workflows/deploy.yml`](.github/workflows/depl
 
 ### One-time setup
 
-#### A. Enable Tailscale SSH on the VM
+#### A. Enable Tailscale SSH & Allow Passwordless Service Restart on the VM
 In the VM SSH terminal, run:
 
 ```bash
 sudo tailscale set --ssh
 whoami
+
+echo "$(whoami) ALL=(root) NOPASSWD: $(which systemctl) restart habit-tracker, $(which systemctl) is-active habit-tracker" | sudo tee /etc/sudoers.d/habit-tracker-deploy > /dev/null
+sudo chmod 440 /etc/sudoers.d/habit-tracker-deploy
+sudo visudo -cf /etc/sudoers.d/habit-tracker-deploy
 ```
 
-Note the username printed by `whoami` (you'll use it as `DEPLOY_USER` below).
+Note the username printed by `whoami` (you'll use it as `DEPLOY_USER` below). The `sudoers` rule only allows restarting/checking `habit-tracker` without a password prompt during non-interactive CI deploys.
 
 #### B. Configure Tailscale Access Controls & Server Tag
 1. Open the Tailscale Admin Console → **Access controls** (<https://login.tailscale.com/admin/acls/file>).
