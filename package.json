@@ -2,7 +2,7 @@
   "name": "habit-tracker",
   "version": "1.0.0",
   "private": true,
-  "description": "Local habit, sleep and body tracker with statistics, objectives and motivation.",
+  "description": "Local sleep tracker with statistics, objectives, sleep debt and insights.",
   "type": "module",
   "scripts": {
     "start": "node server.js",

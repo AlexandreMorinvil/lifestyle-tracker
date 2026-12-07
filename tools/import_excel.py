@@ -1,6 +1,8 @@
-"""Import the legacy "Habits Template.xlsx" workbook into data/data.json.
+"""Import the sleep data of the legacy "Habits Template.xlsx" workbook into data/data.json.
 
 Uses only the Python standard library (an .xlsx file is a zip of XML parts).
+Only the sleep columns are imported; the full column mapping of the removed features
+is documented in docs/FUTURE_FEATURES.md.
 
 Usage:
     python tools/import_excel.py ["path/to/Habits Template.xlsx"] [data/data.json] [--force]
@@ -8,7 +10,7 @@ Usage:
 Without a path, "Habits Template.xlsx" is looked up in the project folder, then its parent.
 
 Existing entries in the target file are kept; imported days only fill dates
-that do not exist yet (unless --force is given, which overwrites them).
+that do not exist yet (unless --force is given, which overwrites their sleep fields).
 """
 
 import datetime as dt
@@ -105,13 +107,6 @@ def convert_row(r):
         if value is not None and value != "":
             e[key] = value
 
-    put("weight", num(r.get("D")))
-    put("bmr", num(r.get("E")))
-    put("bmi", num(r.get("F")))
-    put("bodyFat", num(r.get("G")))
-    put("bodyWater", num(r.get("H")))
-    put("muscle", num(r.get("I")))
-    put("bone", num(r.get("J")))
     put("wake", frac_to_hhmm(r.get("L")))
     put("outOfBed", frac_to_hhmm(r.get("M")))
     put("napHours", frac_to_hours(r.get("N")))
@@ -126,15 +121,6 @@ def convert_row(r):
     screen_min, screen_note = convert_screen(r.get("Q"))
     put("screenInBedMin", screen_min)
     put("screenNote", screen_note)
-    put("workHours", frac_to_hours(r.get("S")))
-    put("shallowHours", frac_to_hours(r.get("T")))
-
-    sport = (r.get("V") or "").strip()
-    if sport and sport != "-":
-        e["sport"] = sport
-    steps = num(r.get("W"))
-    if steps is not None:
-        e["steps"] = int(steps)
     return e
 
 
@@ -147,15 +133,11 @@ def convert_objectives(obj):
         return None if f is None else round(f * 1440)
 
     return {
-        "weightTarget": num(obj.get("Weight Objective")),
-        "bodyFatTarget": num(obj.get("Body Fat Objective")),
         "sleepHours": {"ideal": num(obj.get("Ideal Sleeping Time")), "goal": num(obj.get("Goal Sleeping Time")), "critical": num(obj.get("Critical sleep per night"))},
         "sleepNeed": num(obj.get("Due Sleep per Night")),
         "bedtime": {"ideal": hhmm("Ideal Sleep Time"), "goal": hhmm("Goal Sleep Time"), "critical": hhmm("Critical Sleep Time")},
         "wake": {"ideal": hhmm("Ideal wake up time"), "goal": hhmm("Wake up time"), "critical": hhmm("Critical wake up time")},
         "outOfBed": {"ideal": mins("Ideal time to get out of bed"), "goal": mins("Goal time to get out of bed"), "critical": mins("Critical get out of bed time")},
-        "phone": {"ideal": mins("Goal phone time per day"), "goal": mins("Limit phone time per day"), "critical": mins("Critical phone time per day")},
-        "steps": {"ideal": num(obj.get("Bonus steps goal")), "goal": num(obj.get("Steps goal")), "critical": 2000},
     }
 
 
@@ -191,7 +173,8 @@ def main(argv):
         if key in doc["entries"] and not force:
             skipped += 1
             continue
-        doc["entries"][key] = entry
+        # Merge so fields of removed features already stored for that day are kept.
+        doc["entries"][key] = {**doc["entries"].get(key, {}), **entry}
         imported += 1
 
     out.parent.mkdir(parents=True, exist_ok=True)

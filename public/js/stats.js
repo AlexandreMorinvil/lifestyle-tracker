@@ -1,57 +1,43 @@
-// Pure statistics / scoring logic. No DOM access so it can be unit-tested with `node --test`.
+// Pure sleep statistics / scoring logic. No DOM access so it can be unit-tested with `node --test`.
 
 export const DEFAULT_OBJECTIVES = {
-  weightTarget: 165,
-  bodyFatTarget: 11,
   sleepHours: { ideal: 8, goal: 7, critical: 4 },
   sleepNeed: 7,
   bedtime: { ideal: '22:30', goal: '23:00', critical: '01:00' },
   wake: { ideal: '05:30', goal: '07:00', critical: '10:00' },
   outOfBed: { ideal: 1, goal: 5, critical: 30 },
-  phone: { ideal: 120, goal: 180, critical: 300 },
   screenInBed: { ideal: 0, goal: 15, critical: 90 },
-  steps: { ideal: 10000, goal: 7000, critical: 2000 },
-  deepWork: { ideal: 4, goal: 2, critical: 0 },
-  sportPerWeek: 3,
 };
-
-export const DEFAULT_HABITS = [
-  { id: 'healthy-food', name: 'Ate healthy', icon: '🥗' },
-  { id: 'no-late-food', name: 'No eating late at night', icon: '🌙' },
-  { id: 'learning', name: 'Learned something', icon: '📚' },
-  { id: 'social', name: 'Social connection', icon: '🤝' },
-];
 
 export const DEFAULT_SETTINGS = {
-  profile: { name: '', heightCm: null, weightUnit: 'lb' },
+  profile: { name: '' },
   objectives: DEFAULT_OBJECTIVES,
-  habits: DEFAULT_HABITS,
 };
 
+/** Entry fields managed by the sleep log. Any other field in an entry is preserved untouched. */
+export const SLEEP_FIELDS = ['wake', 'outOfBed', 'napHours', 'bedtime', 'disrupted', 'sleepNote', 'screenInBedMin', 'screenNote'];
+
 // Metrics where a lower value is better.
-const LOWER_IS_BETTER = new Set(['bedtime', 'wake', 'outOfBed', 'phone', 'screenInBed']);
+const LOWER_IS_BETTER = new Set(['bedtime', 'wake', 'outOfBed', 'screenInBed']);
 
 export const SCORE_WEIGHTS = {
-  sleepHours: 25,
-  bedtime: 15,
-  wake: 10,
-  outOfBed: 5,
-  screenInBed: 10,
-  phone: 10,
-  steps: 15,
-  habits: 20,
+  sleepHours: 40,
+  bedtime: 20,
+  wake: 15,
+  screenInBed: 15,
+  outOfBed: 10,
 };
 
 export function mergeSettings(settings = {}) {
   const objectives = { ...DEFAULT_OBJECTIVES };
-  for (const [k, v] of Object.entries(settings.objectives || {})) {
+  for (const k of Object.keys(DEFAULT_OBJECTIVES)) {
+    const v = settings.objectives?.[k];
     if (v == null) continue;
     objectives[k] = typeof v === 'object' ? { ...DEFAULT_OBJECTIVES[k], ...stripNulls(v) } : v;
   }
   return {
     profile: { ...DEFAULT_SETTINGS.profile, ...(settings.profile || {}) },
     objectives,
-    habits: Array.isArray(settings.habits) ? settings.habits : DEFAULT_HABITS,
   };
 }
 
@@ -77,10 +63,6 @@ export function addDays(key, n) {
   const d = fromKey(key);
   d.setDate(d.getDate() + n);
   return toKey(d);
-}
-
-export function daysBetween(a, b) {
-  return Math.round((fromKey(b) - fromKey(a)) / 86400000);
 }
 
 export function dateRange(start, end) {
@@ -121,6 +103,11 @@ export function formatHours(h) {
 
 // ---------- per-day derived metrics ----------
 
+/** True when an entry holds at least one sleep field (entries may also carry archived non-sleep fields). */
+export function hasSleepData(entry) {
+  return Boolean(entry) && SLEEP_FIELDS.some((f) => entry[f] != null && entry[f] !== '');
+}
+
 /**
  * Hours slept during the night that starts on `key`: bedtime of `key` until wake time of the next day.
  * Mirrors the original workbook formula ((1 + wake[D+1]) - bedtime[D]) * 24.
@@ -141,28 +128,15 @@ export function outOfBedMinutes(entry) {
   return diff >= 0 ? diff : diff + 1440;
 }
 
-export function deepWorkHours(entry) {
-  if (entry?.workHours == null) return null;
-  return Math.max(0, entry.workHours - (entry.shallowHours || 0));
-}
-
-/** All raw metric values attributed to a day (sleep = the night that ended this morning). */
+/** All sleep metric values attributed to a day (sleep = the night that ended this morning). */
 export function dayMetrics(entries, key) {
   const e = entries[key] || {};
-  const wake = toMinutes(e.wake);
   return {
     sleepHours: nightSleepHours(entries, addDays(key, -1)),
     bedtime: bedtimeMinutes(e.bedtime),
-    wake,
+    wake: toMinutes(e.wake),
     outOfBed: outOfBedMinutes(e),
     screenInBed: e.screenInBedMin ?? null,
-    phone: e.phoneMin ?? null,
-    steps: e.steps ?? null,
-    deepWork: deepWorkHours(e),
-    workHours: e.workHours ?? null,
-    weight: e.weight ?? null,
-    bodyFat: e.bodyFat ?? null,
-    sport: Boolean(e.sport),
   };
 }
 
@@ -207,27 +181,16 @@ export function tierStatus(value, t) {
   return 'critical';
 }
 
-// ---------- daily score / XP ----------
-
-export function habitCompletion(entry, habits) {
-  if (!entry?.habits || !habits.length) return null;
-  const tracked = habits.filter((h) => h.id in entry.habits);
-  if (!tracked.length) return null;
-  return tracked.filter((h) => entry.habits[h.id]).length / tracked.length;
-}
+// ---------- daily sleep score ----------
 
 export function dayScore(entries, key, settings) {
   if (!entries[key]) return null;
-  const { objectives, habits } = settings;
   const m = dayMetrics(entries, key);
   const parts = {};
-  for (const metric of ['sleepHours', 'bedtime', 'wake', 'outOfBed', 'screenInBed', 'phone', 'steps']) {
-    const s = tierScore(m[metric], tiers(objectives, metric));
+  for (const metric of Object.keys(SCORE_WEIGHTS)) {
+    const s = tierScore(m[metric], tiers(settings.objectives, metric));
     if (s != null) parts[metric] = s;
   }
-  const hc = habitCompletion(entries[key], habits);
-  if (hc != null) parts.habits = hc * 100;
-
   let total = 0, weight = 0;
   for (const [k, s] of Object.entries(parts)) {
     total += s * SCORE_WEIGHTS[k];
@@ -235,32 +198,6 @@ export function dayScore(entries, key, settings) {
   }
   if (!weight) return { score: null, parts };
   return { score: Math.round(total / weight), parts };
-}
-
-export function dayXp(entries, key, settings) {
-  const e = entries[key];
-  if (!e) return 0;
-  const s = dayScore(entries, key, settings)?.score ?? 0;
-  const habitsDone = Object.values(e.habits || {}).filter(Boolean).length;
-  return 10 + s + (e.sport ? 30 : 0) + habitsDone * 5;
-}
-
-export function levelFromXp(xp) {
-  // Level n requires 150 * n * (n - 1) / 2 total XP: each level costs 150 more than the previous.
-  let level = 1;
-  while (150 * ((level + 1) * level) / 2 <= xp) level++;
-  const base = (150 * level * (level - 1)) / 2;
-  const next = (150 * (level + 1) * level) / 2;
-  return { level, xp, into: xp - base, needed: next - base, progress: (xp - base) / (next - base) };
-}
-
-export const LEVEL_TITLES = [
-  'Beginner', 'Starter', 'Committed', 'Consistent', 'Disciplined', 'Focused',
-  'Resilient', 'Unstoppable', 'Master of Habits', 'Legend',
-];
-
-export function levelTitle(level) {
-  return LEVEL_TITLES[Math.min(level - 1, LEVEL_TITLES.length - 1)];
 }
 
 // ---------- streaks ----------
@@ -304,30 +241,19 @@ export function avg(values) {
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 }
 
-export function sum(values) {
-  return values.filter((x) => x != null).reduce((a, b) => a + b, 0);
-}
-
 export function periodSummary(entries, keys, settings) {
   const metrics = keys.map((k) => dayMetrics(entries, k));
   const pick = (f) => metrics.map((m) => m[f]);
   return {
     days: keys.length,
-    logged: keys.filter((k) => entries[k]).length,
+    logged: keys.filter((k) => hasSleepData(entries[k])).length,
     sleepHours: avg(pick('sleepHours')),
     bedtime: avg(pick('bedtime')),
     wake: avg(pick('wake')),
     outOfBed: avg(pick('outOfBed')),
     screenInBed: avg(pick('screenInBed')),
     screenNights: pick('screenInBed').filter((v) => v > 0).length,
-    phone: avg(pick('phone')),
-    steps: avg(pick('steps')),
-    totalSteps: sum(pick('steps')),
-    deepWork: avg(pick('deepWork')),
-    workHours: sum(pick('workHours')),
-    sportDays: metrics.filter((m) => m.sport).length,
-    weight: avg(pick('weight')),
-    bodyFat: avg(pick('bodyFat')),
+    disruptedNights: keys.filter((k) => entries[k]?.disrupted === true).length,
     score: avg(keys.map((k) => dayScore(entries, k, settings)?.score ?? null)),
   };
 }
@@ -347,33 +273,6 @@ export function weeklySummaries(entries, settings, start, end) {
     weeks.push({ week: w, ...periodSummary(entries, keys, settings) });
   }
   return weeks;
-}
-
-/** Linear-regression slope per day for numeric series of {x: dayIndex, y}. */
-export function trendSlope(points) {
-  const p = points.filter((q) => q.y != null);
-  if (p.length < 3) return null;
-  const mx = avg(p.map((q) => q.x));
-  const my = avg(p.map((q) => q.y));
-  let num = 0, den = 0;
-  for (const q of p) {
-    num += (q.x - mx) * (q.y - my);
-    den += (q.x - mx) ** 2;
-  }
-  return den ? num / den : null;
-}
-
-/** Days needed to reach `target` given recent trend, or null if moving away / unknown. */
-export function projectGoal(entries, field, target, today, windowDays = 30) {
-  const keys = dateRange(addDays(today, -windowDays + 1), today);
-  const points = keys.map((k, i) => ({ x: i, y: entries[k]?.[field] ?? null }));
-  const slope = trendSlope(points);
-  const last = [...points].reverse().find((p) => p.y != null);
-  if (slope == null || !last) return { slope, days: null, current: last?.y ?? null };
-  const remaining = target - last.y;
-  if (Math.abs(remaining) < 1e-9) return { slope, days: 0, current: last.y };
-  if (Math.sign(remaining) !== Math.sign(slope) || slope === 0) return { slope, days: null, current: last.y };
-  return { slope, days: Math.ceil(remaining / slope), current: last.y };
 }
 
 // ---------- insights ----------

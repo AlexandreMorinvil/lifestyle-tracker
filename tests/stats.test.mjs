@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../public/js/stats.js';
-import * as M from '../public/js/motivation.js';
+import * as I from '../public/js/insights.js';
 
 const settings = S.mergeSettings({});
 
@@ -25,6 +25,34 @@ test('tier scoring handles higher- and lower-is-better metrics', () => {
   assert.equal(S.tierStatus(S.bedtimeMinutes('02:00'), bed), 'critical');
 });
 
+test('score weights cover only sleep metrics and sum to 100', () => {
+  assert.deepEqual(Object.keys(S.SCORE_WEIGHTS).sort(), ['bedtime', 'outOfBed', 'screenInBed', 'sleepHours', 'wake']);
+  assert.equal(Object.values(S.SCORE_WEIGHTS).reduce((a, b) => a + b, 0), 100);
+});
+
+test('day score ignores archived non-sleep fields', () => {
+  const entries = {
+    '2026-01-01': { bedtime: '21:30' },
+    '2026-01-02': { wake: '05:30', outOfBed: '05:31', bedtime: '22:30', screenInBedMin: 0, steps: 100, sport: 'Gym' },
+  };
+  assert.equal(S.dayScore(entries, '2026-01-02', settings).score, 100);
+  assert.equal(S.dayScore({ '2026-01-03': { steps: 9000 } }, '2026-01-03', settings).score, null);
+});
+
+test('only sleep fields count as logged data', () => {
+  assert.equal(S.hasSleepData({ steps: 8000, sport: 'Run' }), false);
+  assert.equal(S.hasSleepData({ wake: '07:00' }), true);
+  assert.equal(S.hasSleepData({ disrupted: false }), true);
+  assert.equal(S.hasSleepData(undefined), false);
+});
+
+test('merged settings expose only sleep objectives', () => {
+  const merged = S.mergeSettings({ objectives: { steps: { ideal: 10000 }, sleepHours: { ideal: 9 } }, habits: [{ id: 'x' }] });
+  assert.equal(merged.objectives.steps, undefined);
+  assert.equal(merged.habits, undefined);
+  assert.deepEqual(merged.objectives.sleepHours, { ideal: 9, goal: 7, critical: 4 });
+});
+
 test('sleep debt pays off with surplus but is never banked above zero', () => {
   const entries = {
     '2026-01-01': { bedtime: '02:00' }, '2026-01-02': { wake: '07:00', bedtime: '22:00' },
@@ -41,20 +69,13 @@ test('current streak survives an unlogged today but breaks on a gap', () => {
   assert.deepEqual(r, { current: 3, best: 3 });
 });
 
-test('levels get progressively more expensive', () => {
-  assert.equal(S.levelFromXp(0).level, 1);
-  assert.equal(S.levelFromXp(149).level, 1);
-  assert.equal(S.levelFromXp(150).level, 2);
-  assert.equal(S.levelFromXp(450).level, 3);
-});
-
-test('achievements unlock from logged data', () => {
+test('dashboard context computes sleep streaks', () => {
   const entries = {};
-  for (const k of S.dateRange('2026-01-01', '2026-01-07')) entries[k] = { steps: 8000, screenInBedMin: 0 };
-  const ctx = M.buildContext(entries, settings, '2026-01-07');
-  const ids = M.evaluateAchievements(ctx).filter((a) => a.unlocked).map((a) => a.id);
-  assert.ok(ids.includes('log-7'));
-  assert.ok(ids.includes('steps-goal-7'));
-  assert.ok(ids.includes('no-screen-7'));
-  assert.ok(!ids.includes('log-30'));
+  for (const k of S.dateRange('2026-01-01', '2026-01-07')) entries[k] = { wake: '06:30', bedtime: '22:30', screenInBedMin: 0 };
+  const ctx = I.buildContext(entries, settings, '2026-01-07');
+  assert.equal(ctx.loggedDays, 7);
+  assert.equal(ctx.streaks.logging.current, 7);
+  assert.equal(ctx.streaks.bedtime.current, 7);
+  assert.equal(ctx.streaks.noScreen.current, 7);
+  assert.equal(ctx.streaks.sleep.current, 6); // 6 complete nights between the 7 days
 });
