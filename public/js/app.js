@@ -9,16 +9,41 @@ const todayKey = () => S.toKey(new Date());
 const longDate = (k) => S.fromKey(k).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 const shortDate = (k) => S.fromKey(k).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 
+const ICONS = {
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
+  sunrise: '<path d="M12 2v8"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 6 4-4 4 4"/><path d="M16 18a4 4 0 0 0-8 0"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  noScreen: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M2 2l20 20"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  battery: '<rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" x2="22" y1="11" y2="13"/>',
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5Z"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+  save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+};
+const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
 const METRICS = {
-  sleepHours: { label: 'Sleep', icon: '😴', fmt: S.formatHours, hint: 'last night' },
-  bedtime: { label: 'Bedtime', icon: '🌙', fmt: S.formatMinutes },
-  wake: { label: 'Wake-up', icon: '🌅', fmt: S.formatMinutes },
-  outOfBed: { label: 'Out of bed', icon: '🛏️', fmt: (v) => `${Math.round(v)} min` },
-  screenInBed: { label: 'Screen in bed', icon: '📵', fmt: (v) => `${Math.round(v)} min` },
+  sleepHours: { label: 'Sleep', icon: ico('bed'), fmt: S.formatHours, hint: 'last night' },
+  bedtime: { label: 'Bedtime', icon: ico('moon'), fmt: S.formatMinutes },
+  wake: { label: 'Wake-up', icon: ico('sunrise'), fmt: S.formatMinutes },
+  outOfBed: { label: 'Out of bed', icon: ico('clock'), fmt: (v) => `${Math.round(v)} min` },
+  screenInBed: { label: 'Screen in bed', icon: ico('noScreen'), fmt: (v) => `${Math.round(v)} min` },
 };
 const CHIP_ORDER = ['sleepHours', 'wake', 'outOfBed', 'bedtime', 'screenInBed'];
 const STATUS_TEXT = { ideal: 'Ideal', goal: 'On goal', warning: 'Below goal', critical: 'Critical' };
-const STATUS_COLOR = { ideal: '#22c55e', goal: '#14b8a6', warning: '#f59e0b', critical: '#ef4444' };
+const STATUS_COLOR = { ideal: 'var(--ideal)', goal: 'var(--goal)', warning: 'var(--warning)', critical: 'var(--critical)' };
 
 // ---------------- data ----------------
 
@@ -114,10 +139,10 @@ function renderDashboard() {
 
   main.innerHTML = `
   <section class="hero">
-    <h1>${greet}${name ? `, ${esc(name)}` : ''} 👋</h1>
+    <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
     <p class="muted">${longDate(today)}</p>
     <p class="motivation">${I.motivationMessage(ctx)}</p>
-    <a class="btn primary big" href="#/log/${today}">${isLogged(today) ? '✏️ Edit today' : '➕ Log today'}</a>
+    <a class="btn primary big" href="#/log/${today}">${isLogged(today) ? `${ico('edit')} Edit today` : `${ico('plus')} Log today`}</a>
   </section>
 
   <section class="grid cards4">
@@ -127,17 +152,17 @@ function renderDashboard() {
     </div>
     <div class="card center">
       <h3>Last night</h3>
-      <div class="big-number" style="color:${lastNightStatus ? STATUS_COLOR[lastNightStatus] : 'var(--muted)'}">😴 ${S.formatHours(lastNight)}</div>
+      <div class="big-number" style="color:${lastNightStatus ? STATUS_COLOR[lastNightStatus] : 'var(--muted)'}">${ico('bed')} ${S.formatHours(lastNight)}</div>
       <p class="small muted">${lastNight == null ? 'log last night’s bedtime and today’s wake-up' : `${STATUS_TEXT[lastNightStatus]} · goal ${S.formatHours(obj.sleepHours.goal)}`}</p>
     </div>
     <div class="card center">
       <h3>Sleep debt</h3>
-      <div class="big-number" style="color:${debt == null ? 'var(--muted)' : debt <= -5 ? STATUS_COLOR.critical : debt < 0 ? STATUS_COLOR.warning : STATUS_COLOR.ideal}">🔋 ${debt == null ? '—' : debt < 0 ? S.formatHours(debt) : '0h'}</div>
+      <div class="big-number" style="color:${debt == null ? 'var(--muted)' : debt <= -5 ? STATUS_COLOR.critical : debt < 0 ? STATUS_COLOR.warning : STATUS_COLOR.ideal}">${ico('battery')} ${debt == null ? '—' : debt < 0 ? S.formatHours(debt) : '0h'}</div>
       <p class="small muted">${debt == null ? 'no nights tracked in the last 2 weeks' : `last 14 nights · need ${obj.sleepNeed ?? 7}h/night`}</p>
     </div>
     <div class="card center">
       <h3>Logging streak</h3>
-      <div class="big-number">🔥 ${ctx.streaks.logging.current}</div>
+      <div class="big-number">${ico('flame')} ${ctx.streaks.logging.current}</div>
       <p class="small muted">days · best ${ctx.streaks.logging.best}</p>
     </div>
   </section>
@@ -149,7 +174,7 @@ function renderDashboard() {
       ${glanceKey ? glance(glanceKey) : '<p class="muted">No data yet.</p>'}
     </div>
     <div class="card">
-      <h3>🎯 This week</h3>
+      <h3>${ico('target')} This week</h3>
       ${weeklyObjectives(week, weekKeys)}
       ${focus ? `<div class="focus"><b>Focus of the week: ${esc(focus.label)}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${esc(focus.tip)}</p></div>` : ''}
     </div>
@@ -157,17 +182,17 @@ function renderDashboard() {
 
   <section class="grid cards2">
     <div class="card">
-      <h3>🔥 Streaks</h3>
+      <h3>${ico('flame')} Streaks</h3>
       ${streakList(ctx)}
     </div>
     <div class="card">
-      <h3>💡 Insights</h3>
+      <h3>${ico('bulb')} Insights</h3>
       ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>'}
     </div>
   </section>
 
   <section class="card">
-    <div class="card-head"><h3>📆 Sleep score – last 12 months</h3><span class="legend"><i class="hm-1"></i>&lt;50 <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+</span></div>
+    <div class="card-head"><h3>${ico('calendar')} Sleep score – last 12 months</h3><span class="legend"><i class="hm-1"></i>&lt;50 <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+</span></div>
     <div id="hm" class="scroll-x"></div>
   </section>`;
 
@@ -186,8 +211,8 @@ function glance(key) {
   const s = S.dayScore(entries(), key, state.settings);
   return `<div class="chips">${CHIP_ORDER.map((k) => statusChip(k, m[k])).join('')}</div>
     <div class="glance-extra">
-      ${e.disrupted != null ? `<span class="pill ${e.disrupted ? 'pill-off' : 'pill-on'}">${e.disrupted ? '😣 Disrupted night' : '😌 Undisturbed night'}</span>` : ''}
-      ${e.napHours ? `<span class="pill">💤 Nap ${S.formatHours(e.napHours)}</span>` : ''}
+      ${e.disrupted != null ? `<span class="pill ${e.disrupted ? 'pill-off' : 'pill-on'}">${e.disrupted ? `${ico('alert')} Disrupted night` : `${ico('checkCircle')} Undisturbed night`}</span>` : ''}
+      ${e.napHours ? `<span class="pill">${ico('moon')} Nap ${S.formatHours(e.napHours)}</span>` : ''}
       ${s?.score != null ? `<span class="pill" style="border-color:${scoreColor(s.score)}">Score <b>${s.score}</b></span>` : ''}
     </div>`;
 }
@@ -195,24 +220,24 @@ function glance(key) {
 function weeklyObjectives(week, weekKeys) {
   const o = state.settings.objectives;
   const rows = [];
-  if (week.sleepHours != null) rows.push(['😴 Avg sleep', `${S.formatHours(week.sleepHours)} / ${S.formatHours(o.sleepHours.goal)}`, week.sleepHours / o.sleepHours.goal]);
-  else rows.push(['😴 Avg sleep', `— / ${S.formatHours(o.sleepHours.goal)}`, 0]);
-  rows.push(['📝 Days logged', `${week.logged} / ${weekKeys.length}`, week.logged / weekKeys.length]);
-  if (week.score != null) rows.push(['⭐ Avg sleep score', `${Math.round(week.score)} / 70`, week.score / 70]);
-  return `<div class="objectives">${rows.map(([l, v, p]) => `<div class="obj-row"><span>${l}</span><span class="obj-val">${v} ${p >= 1 ? '✅' : ''}</span>${progressBar(p, p >= 1 ? STATUS_COLOR.ideal : 'var(--accent)')}</div>`).join('')}</div>`;
+  if (week.sleepHours != null) rows.push([`${ico('bed')} Avg sleep`, `${S.formatHours(week.sleepHours)} / ${S.formatHours(o.sleepHours.goal)}`, week.sleepHours / o.sleepHours.goal]);
+  else rows.push([`${ico('bed')} Avg sleep`, `— / ${S.formatHours(o.sleepHours.goal)}`, 0]);
+  rows.push([`${ico('edit')} Days logged`, `${week.logged} / ${weekKeys.length}`, week.logged / weekKeys.length]);
+  if (week.score != null) rows.push([`${ico('star')} Avg sleep score`, `${Math.round(week.score)} / 70`, week.score / 70]);
+  return `<div class="objectives">${rows.map(([l, v, p]) => `<div class="obj-row"><span>${l}</span><span class="obj-val">${v} ${p >= 1 ? `<span class="t-ideal">${ico('check')}</span>` : ''}</span>${progressBar(p, p >= 1 ? STATUS_COLOR.ideal : 'var(--accent)')}</div>`).join('')}</div>`;
 }
 
 function streakList(ctx) {
   const st = ctx.streaks;
   const rows = [
-    ['📝', 'Logging', st.logging],
-    ['😴', 'Sleep goal reached', st.sleep],
-    ['🌙', 'In bed on time', st.bedtime],
-    ['📵', 'No screens in bed', st.noScreen],
+    [ico('edit'), 'Logging', st.logging],
+    [ico('bed'), 'Sleep goal reached', st.sleep],
+    [ico('moon'), 'In bed on time', st.bedtime],
+    [ico('noScreen'), 'No screens in bed', st.noScreen],
   ];
   const max = Math.max(7, ...rows.map((r) => r[2]?.best || 0));
   return `<div class="streaks">${rows.map(([i, l, s]) => `<div class="streak-row"><span>${i} ${esc(l)}</span>
-    <span class="streak-val">${s.current ? `🔥 <b>${s.current}</b>` : '<span class="muted">0</span>'} <span class="muted small">best ${s.best}</span></span>
+    <span class="streak-val">${s.current ? `${ico('flame')} <b>${s.current}</b>` : '<span class="muted">0</span>'} <span class="muted small">best ${s.best}</span></span>
     ${progressBar(s.current / max, s.current && s.current >= s.best ? STATUS_COLOR.ideal : 'var(--accent)')}</div>`).join('')}</div>`;
 }
 
@@ -236,17 +261,17 @@ function renderLog(key) {
 
   <form id="log" class="log-grid" autocomplete="off">
     <fieldset class="card">
-      <legend>🌅 Morning</legend>
+      <legend>${ico('sunrise')} Morning</legend>
       <label>Woke up at<input type="time" name="wake" value="${v('wake')}"></label>
       <label>Got out of bed at<input type="time" name="outOfBed" value="${v('outOfBed')}"></label>
       <div class="field"><span>Was the night disrupted?</span>
-        <div class="seg">${radio('disrupted', 'no', 'No 😌', e.disrupted === false)}${radio('disrupted', 'yes', 'Yes 😣', e.disrupted === true)}</div></div>
+        <div class="seg">${radio('disrupted', 'no', 'No', e.disrupted === false)}${radio('disrupted', 'yes', 'Yes', e.disrupted === true)}</div></div>
       <label>Sleep note<input name="sleepNote" value="${v('sleepNote')}" placeholder="e.g. woken up by noise"></label>
       <label>Nap (hours)<input type="number" step="0.25" min="0" name="napHours" value="${v('napHours')}"></label>
     </fieldset>
 
     <fieldset class="card">
-      <legend>🌙 Night</legend>
+      <legend>${ico('moon')} Night</legend>
       <label>Went to sleep at <small class="muted">(tonight – after midnight is fine)</small><input type="time" name="bedtime" value="${v('bedtime')}"></label>
       <label>Screen in bed (minutes)<input type="number" min="0" step="5" name="screenInBedMin" value="${v('screenInBedMin')}"></label>
       <div class="quick" data-target="screenInBedMin">${[0, 15, 30, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
@@ -258,7 +283,7 @@ function renderLog(key) {
 
   <div class="actions sticky">
     ${logged ? '<button class="btn danger" id="del">Delete day</button>' : '<span></span>'}
-    <button class="btn primary big" id="save">💾 Save ${isToday ? 'today' : shortDate(key)}</button>
+    <button class="btn primary big" id="save">${ico('save')} Save ${isToday ? 'today' : shortDate(key)}</button>
   </div>`;
 
   const form = document.getElementById('log');
@@ -379,31 +404,31 @@ function renderStats() {
   };
 
   main.innerHTML = `
-  <div class="page-head"><h1>📊 Statistics</h1>
+  <div class="page-head"><h1>${ico('chart')} Statistics</h1>
     <div class="seg ranges">${RANGES.map(([v, l]) => `<button class="${state.statsRange === v ? 'active' : ''}" data-r="${v}">${l}</button>`).join('')}</div></div>
   <p class="muted">${shortDate(keys[0])} → ${shortDate(keys.at(-1))} · ${sum.logged} of ${sum.days} days logged (${Math.round((sum.logged / sum.days) * 100)}%)</p>
 
   <section class="tiles">
-    <div class="tile"><span>⭐ Avg sleep score</span><b style="color:${scoreColor(sum.score)}">${sum.score == null ? '—' : Math.round(sum.score)}</b><small>out of 100</small></div>
+    <div class="tile"><span>${ico('star')} Avg sleep score</span><b style="color:${scoreColor(sum.score)}">${sum.score == null ? '—' : Math.round(sum.score)}</b><small>out of 100</small></div>
     ${tile('sleepHours', sum.sleepHours, ' · avg/night')}
     ${tile('bedtime', sum.bedtime, ' · avg')}
     ${tile('wake', sum.wake, ' · avg')}
     ${tile('outOfBed', sum.outOfBed, ' · avg')}
-    <div class="tile"><span>📵 Screen in bed</span><b>${sum.screenNights}</b><small>nights · avg ${sum.screenInBed == null ? '—' : Math.round(sum.screenInBed)} min</small></div>
-    <div class="tile"><span>😣 Disrupted nights</span><b>${sum.disruptedNights}</b><small>in this period</small></div>
+    <div class="tile"><span>${ico('noScreen')} Screen in bed</span><b>${sum.screenNights}</b><small>nights · avg ${sum.screenInBed == null ? '—' : Math.round(sum.screenInBed)} min</small></div>
+    <div class="tile"><span>${ico('alert')} Disrupted nights</span><b>${sum.disruptedNights}</b><small>in this period</small></div>
   </section>
 
-  <section class="card"><h3>⭐ Daily sleep score</h3><div id="c-score"></div></section>
+  <section class="card"><h3>${ico('star')} Daily sleep score</h3><div id="c-score"></div></section>
   <section class="grid cards2">
-    <div class="card"><h3>😴 Sleep duration <small class="muted">(night starting that day)</small></h3><div id="c-sleep"></div></div>
-    <div class="card"><h3>🔋 Sleep debt</h3><div id="c-debt"></div></div>
-    <div class="card"><h3>🌙 Bedtime</h3><div id="c-bed"></div></div>
-    <div class="card"><h3>🌅 Wake-up &amp; out of bed</h3><div id="c-wake"></div></div>
+    <div class="card"><h3>${ico('bed')} Sleep duration <small class="muted">(night starting that day)</small></h3><div id="c-sleep"></div></div>
+    <div class="card"><h3>${ico('battery')} Sleep debt</h3><div id="c-debt"></div></div>
+    <div class="card"><h3>${ico('moon')} Bedtime</h3><div id="c-bed"></div></div>
+    <div class="card"><h3>${ico('sunrise')} Wake-up &amp; out of bed</h3><div id="c-wake"></div></div>
   </section>
-  <section class="card"><h3>📵 Screen in bed (min)</h3><div id="c-screen"></div></section>
+  <section class="card"><h3>${ico('noScreen')} Screen in bed (min)</h3><div id="c-screen"></div></section>
 
-  <section class="card"><h3>📅 Weekly summary</h3><div class="scroll-x">${weeklyTable(keys)}</div></section>
-  <section class="card"><h3>📆 Calendar</h3><div id="c-hm" class="scroll-x"></div></section>`;
+  <section class="card"><h3>${ico('calendar')} Weekly summary</h3><div class="scroll-x">${weeklyTable(keys)}</div></section>
+  <section class="card"><h3>${ico('calendar')} Calendar</h3><div id="c-hm" class="scroll-x"></div></section>`;
 
   main.querySelectorAll('.ranges button').forEach((b) => b.onclick = () => { state.statsRange = b.dataset.r; renderStats(); });
 
@@ -415,32 +440,32 @@ function renderStats() {
       { y: t.critical, label: `critical ${fmt(t.critical)}`, color: STATUS_COLOR.critical },
     ];
   };
-  const tierColor = (metric) => (v) => STATUS_COLOR[S.tierStatus(v, S.tiers(o, metric))] || '#94a3b8';
+  const tierColor = (metric) => (v) => STATUS_COLOR[S.tierStatus(v, S.tiers(o, metric))] || 'var(--muted)';
   const scores = keys.map((k) => S.dayScore(e, k, state.settings)?.score ?? null);
   const nights = keys.map((k) => S.nightSleepHours(e, k));
   const debtSeries = S.sleepDebtSeries(e, keys, o.sleepNeed ?? 7);
 
   timeChart(document.getElementById('c-score'), { keys, yMin: 0, yMax: 100, series: [
-    { name: 'Score', type: 'bar', values: scores, colorAt: scoreColor, color: '#6366f1' },
-    { name: '7-day avg', values: movingAverage(scores), color: '#8b5cf6', dots: false, connectGaps: true },
+    { name: 'Score', type: 'bar', values: scores, colorAt: scoreColor, color: 'var(--accent)' },
+    { name: '7-day avg', values: movingAverage(scores), color: 'var(--accent)', dots: false, connectGaps: true },
   ] });
   timeChart(document.getElementById('c-sleep'), { keys, yMin: 0, yFormat: (v) => S.formatHours(v), refs: tierRefs('sleepHours', S.formatHours), series: [
-    { name: 'Sleep', type: 'bar', values: nights, colorAt: tierColor('sleepHours'), color: '#6366f1' },
-    { name: '7-day avg', values: movingAverage(nights), color: '#6366f1', dots: false, connectGaps: true },
+    { name: 'Sleep', type: 'bar', values: nights, colorAt: tierColor('sleepHours'), color: 'var(--accent)' },
+    { name: '7-day avg', values: movingAverage(nights), color: 'var(--accent)', dots: false, connectGaps: true },
   ] });
   timeChart(document.getElementById('c-debt'), { keys, yMax: 0, yFormat: (v) => S.formatHours(v), series: [
-    { name: 'Sleep debt', values: debtSeries.map((d) => (d.hours == null && !isLogged(d.key) ? null : d.debt)), color: '#ef4444', connectGaps: true },
+    { name: 'Sleep debt', values: debtSeries.map((d) => (d.hours == null && !isLogged(d.key) ? null : d.debt)), color: 'var(--critical)', connectGaps: true },
   ] });
   timeChart(document.getElementById('c-bed'), { keys, invert: true, yFormat: S.formatMinutes, refs: tierRefs('bedtime', S.formatMinutes), series: [
-    { name: 'Bedtime', values: col('bedtime'), color: '#6366f1', colorAt: tierColor('bedtime') },
-    { name: '7-day avg', values: movingAverage(col('bedtime')), color: '#a5b4fc', dots: false, connectGaps: true },
+    { name: 'Bedtime', values: col('bedtime'), color: 'var(--accent)', colorAt: tierColor('bedtime') },
+    { name: '7-day avg', values: movingAverage(col('bedtime')), color: 'var(--accent-muted)', dots: false, connectGaps: true },
   ] });
   timeChart(document.getElementById('c-wake'), { keys, invert: true, yFormat: S.formatMinutes, refs: tierRefs('wake', S.formatMinutes), series: [
-    { name: 'Woke up', values: col('wake'), color: '#f59e0b', colorAt: tierColor('wake') },
-    { name: 'Out of bed', values: keys.map((k) => S.toMinutes(e[k]?.outOfBed)), color: '#94a3b8', dashed: true },
+    { name: 'Woke up', values: col('wake'), color: 'var(--warning)', colorAt: tierColor('wake') },
+    { name: 'Out of bed', values: keys.map((k) => S.toMinutes(e[k]?.outOfBed)), color: 'var(--muted)', dashed: true },
   ] });
   timeChart(document.getElementById('c-screen'), { keys, yMin: 0, yFormat: (v) => `${Math.round(v)}m`, series: [
-    { name: 'Screen in bed', type: 'bar', values: col('screenInBed'), colorAt: tierColor('screenInBed'), color: '#f59e0b' },
+    { name: 'Screen in bed', type: 'bar', values: col('screenInBed'), colorAt: tierColor('screenInBed'), color: 'var(--warning)' },
   ] });
   heatmap(document.getElementById('c-hm'), {
     keys, values: Object.fromEntries(keys.map((k, i) => [k, isLogged(k) ? (scores[i] ?? -1) : null])),
@@ -469,7 +494,7 @@ function weeklyTable(keys) {
 function renderHistory() {
   const e = entries();
   const keys = loggedKeys().reverse();
-  main.innerHTML = `<div class="page-head"><h1>🗂️ History</h1><input id="q" type="search" placeholder="Search notes…"></div>
+  main.innerHTML = `<div class="page-head"><h1>${ico('history')} History</h1><input id="q" type="search" placeholder="Search notes…"></div>
     <p class="muted">${keys.length} logged days. Click a row to edit it.</p>
     <div class="card scroll-x"><table class="table history" id="hist"></table></div>`;
   const draw = (q = '') => {
@@ -485,7 +510,7 @@ function renderHistory() {
       return `<tr data-k="${k}"><td>${shortDate(k)} <small class="muted">${k.slice(0, 4)}</small></td><td><b style="color:${scoreColor(s)}">${s ?? '—'}</b></td>
         <td>${S.formatHours(sl)}</td><td>${x.wake || '—'}</td><td>${oob != null ? `${oob} min` : '—'}</td><td>${x.bedtime || '—'}</td>
         <td>${x.screenInBedMin ? `${x.screenInBedMin}m` : x.screenInBedMin === 0 ? '✓' : '—'}</td>
-        <td>${x.disrupted === true ? '😣' : x.disrupted === false ? '😌' : '—'}</td><td>${x.napHours ? S.formatHours(x.napHours) : '—'}</td><td class="note">${esc(note)}</td></tr>`;
+        <td>${x.disrupted === true ? '<span class="t-critical">Yes</span>' : x.disrupted === false ? '<span class="t-ideal">No</span>' : '—'}</td><td>${x.napHours ? S.formatHours(x.napHours) : '—'}</td><td class="note">${esc(note)}</td></tr>`;
     }).join('') || '<tr><td colspan="10" class="muted">Nothing found.</td></tr>'}</tbody>`;
   };
   draw();
@@ -509,7 +534,7 @@ const TIERED = [
 function renderGoals() {
   const { objectives: o, profile } = state.settings;
   main.innerHTML = `
-  <div class="page-head"><h1>🎯 Sleep objectives</h1></div>
+  <div class="page-head"><h1>${ico('target')} Sleep objectives</h1></div>
   <form id="goals">
     <section class="card">
       <h3>Nightly objectives</h3>
@@ -532,7 +557,7 @@ function renderGoals() {
       </div>
     </section>
 
-    <div class="actions sticky"><button type="button" class="btn" id="reset">Reset objectives to defaults</button><button class="btn primary big">💾 Save objectives</button></div>
+    <div class="actions sticky"><button type="button" class="btn" id="reset">Reset objectives to defaults</button><button class="btn primary big">${ico('save')} Save objectives</button></div>
   </form>`;
 
   const form = document.getElementById('goals');
@@ -561,7 +586,7 @@ function renderGoals() {
     };
     try {
       await persist();
-      toast('Objectives saved 🎯');
+      toast('Objectives saved');
     } catch (err) {
       toast(`Could not save: ${esc(err.message)}`, 'error');
     }
@@ -581,12 +606,12 @@ function download(name, content, type) {
 function renderData() {
   const keys = loggedKeys();
   main.innerHTML = `
-  <div class="page-head"><h1>💾 Your data</h1></div>
+  <div class="page-head"><h1>${ico('database')} Your data</h1></div>
   <section class="grid cards2">
     <div class="card">
       <h3>Export</h3>
       <p class="muted">${keys.length} days logged${keys.length ? ` (${shortDate(keys[0])} → ${shortDate(keys.at(-1))})` : ''}. Data is stored locally in <code>data/data.json</code>, with a daily backup in <code>data/backups/</code>.</p>
-      <div class="row"><button class="btn primary" id="exp-json">⬇️ Download JSON backup</button><button class="btn" id="exp-csv">⬇️ Export CSV (Excel)</button></div>
+      <div class="row"><button class="btn primary" id="exp-json">${ico('download')} Download JSON backup</button><button class="btn" id="exp-csv">${ico('download')} Export CSV (Excel)</button></div>
     </div>
     <div class="card">
       <h3>Import</h3>
@@ -677,5 +702,5 @@ document.getElementById('theme').onclick = () => {
 };
 
 load().then(route).catch((err) => {
-  main.innerHTML = `<div class="card"><h2>⚠️ Could not load your data</h2><p>${esc(err.message)}</p><p>Make sure the app is started with <code>node server.js</code> (or <code>start.bat</code>) and open <a href="http://localhost:4321">http://localhost:4321</a>.</p></div>`;
+  main.innerHTML = `<div class="card"><h2>${ico('alert')} Could not load your data</h2><p>${esc(err.message)}</p><p>Make sure the app is started with <code>node server.js</code> (or <code>start.bat</code>) and open <a href="http://localhost:4321">http://localhost:4321</a>.</p></div>`;
 });
