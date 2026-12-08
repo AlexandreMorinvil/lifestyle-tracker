@@ -189,11 +189,12 @@ function renderDashboard() {
   const focus = I.weeklyFocus(e, state.settings, today);
   const ins = I.insights(e, state.settings, today);
   const obj = state.settings.objectives;
-  const todayMetrics = S.dayMetrics(e, today);
-  const lastNight = todayMetrics.sleepHours;
-  const lastNightStatus = S.tierStatus(lastNight, S.tiers(obj, 'sleepHours'));
-  const todayWake = todayMetrics.wake;
-  const todayWakeStatus = S.tierStatus(todayWake, S.tiers(obj, 'wake'));
+  const recent14Keys = S.dateRange(S.addDays(today, -13), today);
+  const recent14 = S.periodSummary(e, recent14Keys, state.settings);
+  const usualSleep = recent14.sleepHours;
+  const usualSleepStatus = S.tierStatus(usualSleep, S.tiers(obj, 'sleepHours'));
+  const usualWake = recent14.wake;
+  const usualWakeStatus = S.tierStatus(usualWake, S.tiers(obj, 'wake'));
   const wakeGoal = S.tiers(obj, 'wake').goal;
   const recentDebt = S.sleepDebtSeries(e, S.dateRange(S.addDays(today, -14), S.addDays(today, -1)), obj.sleepNeed ?? 7);
   const trackedNights = recentDebt.filter((d) => d.hours != null).length;
@@ -218,9 +219,9 @@ function renderDashboard() {
       ${ring((todayScore ?? 0) / 100, { label: todayScore ?? '—', sub: todayScore == null ? 'not logged' : '/ 100', color: scoreColor(todayScore) })}
     </div>
     <div class="card center">
-      <h3>Last night</h3>
-      <div class="big-number" style="color:${lastNightStatus ? STATUS_COLOR[lastNightStatus] : 'var(--muted)'}">${ico('bed')} ${S.formatHours(lastNight)}</div>
-      <p class="small muted">${lastNight == null ? 'log last night’s bedtime and today’s wake-up' : `${STATUS_TEXT[lastNightStatus]} · goal ${S.formatHours(obj.sleepHours.goal)}`}</p>
+      <h3>Usual sleep time</h3>
+      <div class="big-number" style="color:${usualSleepStatus ? STATUS_COLOR[usualSleepStatus] : 'var(--muted)'}">${ico('bed')} ${S.formatHours(usualSleep)}</div>
+      <p class="small muted">${usualSleep == null ? 'no nights tracked in the last 14 days' : `${STATUS_TEXT[usualSleepStatus]} · 14-day avg · goal ${S.formatHours(obj.sleepHours.goal)}`}</p>
     </div>
     <div class="card center">
       <h3>Sleep debt</h3>
@@ -228,9 +229,9 @@ function renderDashboard() {
       <p class="small muted">${debt == null ? 'no nights tracked in the last 2 weeks' : `last 14 nights · need ${obj.sleepNeed ?? 7}h/night`}</p>
     </div>
     <div class="card center">
-      <h3>Wake-up today</h3>
-      <div class="big-number" style="color:${todayWakeStatus ? STATUS_COLOR[todayWakeStatus] : 'var(--muted)'}">${ico('sunrise')} ${S.formatMinutes(todayWake)}</div>
-      <p class="small muted">${todayWake == null ? 'log today’s wake-up time' : `${STATUS_TEXT[todayWakeStatus]} · goal ≤ ${S.formatMinutes(wakeGoal)}`}</p>
+      <h3>Usual wake-up time</h3>
+      <div class="big-number" style="color:${usualWakeStatus ? STATUS_COLOR[usualWakeStatus] : 'var(--muted)'}">${ico('sunrise')} ${S.formatMinutes(usualWake)}</div>
+      <p class="small muted">${usualWake == null ? 'no wake-ups tracked in the last 14 days' : `${STATUS_TEXT[usualWakeStatus]} · 14-day avg · goal ≤ ${S.formatMinutes(wakeGoal)}`}</p>
     </div>
   </section>
 

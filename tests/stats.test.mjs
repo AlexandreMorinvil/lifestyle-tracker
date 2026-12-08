@@ -79,3 +79,21 @@ test('dashboard context computes sleep streaks', () => {
   assert.equal(ctx.streaks.noScreen.current, 7);
   assert.equal(ctx.streaks.sleep.current, 6); // 6 complete nights between the 7 days
 });
+
+test('14-day period summary aligns with the same 14 nights as sleep debt anchored to today', () => {
+  const today = '2026-01-20';
+  const entries = {
+    // Outside the 14-day window (night of Jan 5 -> morning of Jan 6)
+    '2026-01-05': { bedtime: '23:00' },
+    '2026-01-06': { wake: '10:00', bedtime: '23:00' }, // night of Jan 6 -> Jan 7 is the 1st of the 14 nights (8h)
+    '2026-01-07': { wake: '07:00' },
+    // Last night of the 14-day window (night of Jan 19 -> morning of Jan 20, 6h)
+    '2026-01-19': { bedtime: '00:00' },
+    '2026-01-20': { wake: '06:00' },
+  };
+  const recent14 = S.periodSummary(entries, S.dateRange(S.addDays(today, -13), today), settings);
+  const recentDebt = S.sleepDebtSeries(entries, S.dateRange(S.addDays(today, -14), S.addDays(today, -1)), 7);
+  assert.equal(recent14.sleepHours, S.avg(recentDebt.map((d) => d.hours)));
+  assert.equal(recent14.sleepHours, 7); // average of 8h and 6h, excluding Jan 5 -> Jan 6
+  assert.equal(recent14.wake, S.toMinutes('06:30')); // average of 07:00 and 06:00, excluding Jan 6
+});
