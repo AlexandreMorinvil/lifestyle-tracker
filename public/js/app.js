@@ -115,6 +115,65 @@ function progressBar(p, color = 'var(--accent)') {
   return `<div class="bar"><div style="width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%;background:${color}"></div></div>`;
 }
 
+// ---------------- landing page (categories) ----------------
+
+// Add future categories here as they are implemented.
+const CATEGORIES = [
+  {
+    id: 'sleep',
+    name: 'Sleep',
+    icon: 'moon',
+    route: '#/dashboard',
+    metrics: () => {
+      const ctx = context();
+      const today = todayKey();
+      const lastNight = S.dayMetrics(entries(), today).sleepHours;
+      const score = ctx.scores[today];
+      return [
+        { label: 'Last night', value: lastNight == null ? '—' : S.formatHours(lastNight) },
+        { label: 'Score', value: score == null ? '—' : `${score}` },
+        { label: 'Goal streak', value: `${ctx.streaks.sleep.current}d` },
+      ];
+    },
+  },
+];
+
+function categoryCard(cat) {
+  const metrics = cat.metrics
+    ? `<div class="cat-metrics">${cat.metrics().map((m) => `<div class="cat-metric"><span>${esc(m.label)}</span><b>${esc(m.value)}</b></div>`).join('')}</div>`
+    : '';
+  return `<a href="${cat.route}" class="cat-card cat-${cat.id}" data-category="${cat.id}">
+    <div class="cat-head">
+      <span class="cat-icon">${ico(cat.icon)}</span>
+      <h3>${esc(cat.name)}</h3>
+    </div>
+    ${metrics}
+  </a>`;
+}
+
+function renderHome() {
+  const today = todayKey();
+  const name = state.settings.profile.name;
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+
+  main.innerHTML = `
+  <section class="hero home-hero">
+    <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
+    <p class="muted">${longDate(today)}</p>
+    <p class="home-sub">Pick a category below to open its dashboard.</p>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Categories</h2>
+    </div>
+    <div class="category-grid">
+      ${CATEGORIES.map(categoryCard).join('')}
+    </div>
+  </section>`;
+}
+
 // ---------------- dashboard ----------------
 
 function renderDashboard() {
@@ -161,9 +220,9 @@ function renderDashboard() {
       <p class="small muted">${debt == null ? 'no nights tracked in the last 2 weeks' : `last 14 nights · need ${obj.sleepNeed ?? 7}h/night`}</p>
     </div>
     <div class="card center">
-      <h3>Logging streak</h3>
-      <div class="big-number">${ico('flame')} ${ctx.streaks.logging.current}</div>
-      <p class="small muted">days · best ${ctx.streaks.logging.best}</p>
+      <h3>Sleep goal streak</h3>
+      <div class="big-number">${ico('flame')} ${ctx.streaks.sleep.current}</div>
+      <p class="small muted">nights · best ${ctx.streaks.sleep.best}</p>
     </div>
   </section>
 
@@ -230,10 +289,10 @@ function weeklyObjectives(week, weekKeys) {
 function streakList(ctx) {
   const st = ctx.streaks;
   const rows = [
-    [ico('edit'), 'Logging', st.logging],
     [ico('bed'), 'Sleep goal reached', st.sleep],
     [ico('moon'), 'In bed on time', st.bedtime],
     [ico('noScreen'), 'No screens in bed', st.noScreen],
+    [ico('edit'), 'Logging', st.logging],
   ];
   const max = Math.max(7, ...rows.map((r) => r[2]?.best || 0));
   return `<div class="streaks">${rows.map(([i, l, s]) => `<div class="streak-row"><span>${i} ${esc(l)}</span>
@@ -660,15 +719,22 @@ function renderData() {
 
 // ---------------- router ----------------
 
-const ROUTES = { dashboard: renderDashboard, log: renderLog, stats: renderStats, history: renderHistory, goals: renderGoals, data: renderData };
+const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, stats: renderStats, history: renderHistory, goals: renderGoals, data: renderData };
 
 function currentRoute() {
-  const [, name = 'dashboard', arg] = location.hash.split('/');
-  return { view: ROUTES[name] ? name : 'dashboard', arg };
+  const [, name = 'home', arg] = location.hash.split('/');
+  return { view: ROUTES[name] ? name : 'home', arg };
 }
 
 function route() {
   const { view, arg } = currentRoute();
+  const isHome = view === 'home';
+  document.querySelector('.topbar')?.classList.toggle('is-home', isHome);
+  const nav = document.getElementById('cat-nav');
+  if (nav) nav.hidden = isHome;
+  const crumb = document.getElementById('cat-crumb');
+  if (crumb) crumb.hidden = isHome;
+  document.title = isHome ? 'Habits Tracker' : 'Sleep Tracker';
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === view));
   state.onSaveShortcut = null;
   ROUTES[view](arg);

@@ -107,6 +107,7 @@ export function insights(entries, settings, today) {
 export function motivationMessage(ctx) {
   const { streaks, entries, today } = ctx;
   if (!ctx.loggedDays) return 'Welcome! Log your first night to start tracking your sleep.';
+  if (!hasSleepData(entries[today]) && streaks.sleep.current > 0) return `${streaks.sleep.current}-night sleep goal streak – log today to keep it going.`;
   if (!hasSleepData(entries[today]) && streaks.logging.current > 0) return `${streaks.logging.current}-day logging streak – log today to keep it going.`;
   if (!hasSleepData(entries[today])) return `Welcome back! Your last log was on ${ctx.lastLogged}. Log today to pick up where you left off.`;
   const s = ctx.scores[today];
