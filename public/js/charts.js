@@ -50,7 +50,8 @@ const shortDate = (k) => fromKey(k).toLocaleDateString(undefined, { month: 'shor
 export function timeChart(container, { keys, series, refs = [], yFormat = (v) => v, yMin, yMax, height = 220, invert = false, stacked = false }) {
   container.innerHTML = '';
   const width = Math.max(320, container.clientWidth || 600);
-  const pad = { l: 60, r: 12, t: 12, b: 26 };
+  const large = height >= 360;
+  const pad = large ? { l: 68, r: 18, t: 16, b: 32 } : { l: 60, r: 12, t: 12, b: 26 };
   const W = width - pad.l - pad.r;
   const H = height - pad.t - pad.b;
   const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width: '100%', height, class: 'chart' }, container);
@@ -86,7 +87,8 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
     return pad.t + (invert ? t : 1 - t) * H;
   };
 
-  for (const t of niceTicks(lo, hi)) {
+  const tickCount = Math.max(5, Math.min(12, Math.round(H / 55)));
+  for (const t of niceTicks(lo, hi, tickCount)) {
     const y = yAt(t);
     el('line', { x1: pad.l, x2: width - pad.r, y1: y, y2: y, class: 'gridline' }, svg);
     el('text', { x: pad.l - 6, y: y + 4, 'text-anchor': 'end', class: 'axis' }, svg).textContent = yFormat(t);
@@ -124,9 +126,10 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
         pen = true;
       });
       el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': s.width || 2, 'stroke-dasharray': s.dashed ? '5 4' : null, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
-      if (s.dots !== false && n <= 120) {
+      if (s.dots !== false && (n <= 120 || band >= 7)) {
+        const dotR = large ? 3.5 : 2.6;
         s.values.forEach((v, i) => {
-          if (v != null) el('circle', { cx: xAt(i), cy: yAt(v), r: 2.6, fill: s.colorAt ? s.colorAt(v, i) : s.color }, svg);
+          if (v != null) el('circle', { cx: xAt(i), cy: yAt(v), r: dotR, fill: s.colorAt ? s.colorAt(v, i) : s.color }, svg);
         });
       }
     }
@@ -154,33 +157,44 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
 }
 
 /** GitHub-style calendar heatmap. values: {key: 0..100 | null}. */
-export function heatmap(container, { keys, values, onClick, label = (v) => `${v}` }) {
+export function heatmap(container, { keys, values, onClick, label = (v) => `${v}`, fit = false }) {
   container.innerHTML = '';
   if (!keys.length) return;
-  const cell = 14, gap = 3;
   const first = fromKey(keys[0]);
   const offset = (first.getDay() + 6) % 7;
   const cols = Math.ceil((keys.length + offset) / 7);
-  const width = 30 + cols * (cell + gap);
-  const height = 18 + 7 * (cell + gap);
+  let cell = 14, gap = 3, left = 30, top = 18;
+  if (fit) {
+    const availW = Math.max(320, container.clientWidth || 800);
+    const availH = Math.max(240, container.clientHeight || 400);
+    const byW = Math.floor((availW - 44) / Math.max(1, cols) / 1.2);
+    const byH = Math.floor((availH - 36) / 7 / 1.2);
+    cell = Math.max(18, Math.min(48, Math.min(byW, byH)));
+    gap = Math.max(3, Math.round(cell * 0.2));
+    left = cell >= 24 ? 40 : 30;
+    top = cell >= 24 ? 24 : 18;
+  }
+  const rx = Math.max(3, Math.round(cell * 0.2));
+  const width = left + cols * (cell + gap);
+  const height = top + 7 * (cell + gap);
   const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width, height, class: 'heatmap' }, container);
   ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].forEach((d, i) => {
-    if (d) el('text', { x: 0, y: 18 + i * (cell + gap) + 11, class: 'axis' }, svg).textContent = d;
+    if (d) el('text', { x: 0, y: top + i * (cell + gap) + Math.round(cell * 0.72), class: 'axis' }, svg).textContent = d;
   });
   let lastMonth = -1;
   keys.forEach((k, idx) => {
     const p = idx + offset;
     const c = Math.floor(p / 7), r = p % 7;
-    const x = 30 + c * (cell + gap), y = 18 + r * (cell + gap);
+    const x = left + c * (cell + gap), y = top + r * (cell + gap);
     const date = fromKey(k);
     if (r === 0 || idx === 0) {
       if (date.getMonth() !== lastMonth && (date.getDate() <= 7 || idx === 0)) {
-        el('text', { x, y: 11, class: 'axis' }, svg).textContent = date.toLocaleDateString(undefined, { month: 'short' });
+        el('text', { x, y: top - 7, class: 'axis' }, svg).textContent = date.toLocaleDateString(undefined, { month: 'short' });
         lastMonth = date.getMonth();
       }
     }
     const v = values[k];
-    const rect = el('rect', { x, y, width: cell, height: cell, rx: 3, class: `hm ${heatClass(v)}` }, svg);
+    const rect = el('rect', { x, y, width: cell, height: cell, rx, class: `hm ${heatClass(v)}` }, svg);
     rect.addEventListener('mousemove', (ev) => showTooltip(`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</div>${v == null ? 'Not logged' : label(v)}`, ev.clientX, ev.clientY));
     rect.addEventListener('mouseleave', hideTooltip);
     if (onClick) rect.addEventListener('click', () => { hideTooltip(); onClick(k); });

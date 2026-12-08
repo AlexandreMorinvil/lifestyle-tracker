@@ -3,7 +3,7 @@ import * as I from './insights.js';
 import * as A from './assisted.js';
 import { timeChart, heatmap, ring, movingAverage, showTooltip, hideTooltip } from './charts.js';
 
-const state = { doc: null, settings: null, statsRange: '30', streaksOpen: false, insightsOpen: false };
+const state = { doc: null, settings: null, statsRange: '30', streaksOpen: false, insightsOpen: false, expandedChart: null };
 const main = document.getElementById('view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const todayKey = () => S.toKey(new Date());
@@ -37,6 +37,8 @@ const ICONS = {
   sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
   moonStars: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/>',
+  maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>',
+  x: '<line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/>',
 };
 const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -1259,6 +1261,70 @@ function rangeKeys(range) {
   return S.dateRange(S.addDays(today, -Number(range) + 1), today);
 }
 
+function closeChartModal() {
+  hideTooltip();
+  state.expandedChart = null;
+  document.body.classList.remove('modal-open');
+  document.getElementById('chart-modal')?.remove();
+}
+
+function openChartModal(chart, { keys }) {
+  hideTooltip();
+  let modal = document.getElementById('chart-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'chart-modal';
+    modal.className = 'chart-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+  }
+  modal.setAttribute('aria-label', chart.label);
+  document.body.classList.add('modal-open');
+
+  const legendHtml = chart.legendHtml || (chart.legend
+    ? chart.legend.map((item) => `<span class="chart-legend-item">${
+      item.line
+        ? `<span class="chart-legend-line${item.dashed ? ' is-dashed' : ''}" style="color:${item.color}"></span>`
+        : `<span class="chart-legend-swatch" style="background:${item.color}"></span>`
+    }${esc(item.name)}</span>`).join('')
+    : '');
+
+  modal.innerHTML = `
+    <div class="chart-modal-panel">
+      <div class="chart-modal-head">
+        <div class="chart-modal-title">
+          <h2>${chart.title}</h2>
+          <span class="muted small">${shortDate(keys[0])} → ${shortDate(keys.at(-1))}</span>
+        </div>
+        <button type="button" class="btn btn-sm" id="chart-modal-close" aria-label="Close expanded graph">${ico('x')} <span>Close</span></button>
+      </div>
+      <div class="chart-modal-bar">
+        <div class="seg ranges">${RANGES.map(([v, l]) => `<button type="button" class="${state.statsRange === v ? 'active' : ''}" data-r="${v}">${l}</button>`).join('')}</div>
+        ${legendHtml ? `<div class="chart-modal-legend">${legendHtml}</div>` : ''}
+      </div>
+      <div class="chart-modal-body${chart.kind === 'heatmap' ? ' is-heatmap' : ''}">
+        <div class="chart-modal-canvas" id="chart-modal-canvas"></div>
+      </div>
+    </div>`;
+
+  modal.onclick = (ev) => {
+    if (ev.target === modal) closeChartModal();
+  };
+  document.getElementById('chart-modal-close').onclick = closeChartModal;
+  modal.querySelectorAll('.ranges button').forEach((b) => {
+    b.onclick = () => {
+      state.statsRange = b.dataset.r;
+      renderStats();
+    };
+  });
+
+  const body = modal.querySelector('.chart-modal-body');
+  const canvas = document.getElementById('chart-modal-canvas');
+  const h = Math.max(300, Math.floor(body.clientHeight));
+  chart.render(canvas, h, { expanded: true });
+}
+
 function renderStats() {
   const keys = rangeKeys(state.statsRange);
   const e = entries();
@@ -1272,6 +1338,115 @@ function renderStats() {
     const st = S.tierStatus(value, S.tiers(o, metric));
     return `<div class="tile ${st ? `st-${st}` : 'st-none'}" title="${esc(objectiveText(metric))}"><span>${def.icon} ${def.label}</span><b>${value == null ? '—' : def.fmt(value)}</b><small>${st ? STATUS_TEXT[st] : 'no data'}${extra}</small></div>`;
   };
+
+  const tierRefs = (metric, fmt) => {
+    const t = S.tiers(o, metric);
+    return [
+      { y: t.ideal, label: `ideal ${fmt(t.ideal)}`, color: STATUS_COLOR.ideal },
+      { y: t.goal, label: `goal ${fmt(t.goal)}`, color: STATUS_COLOR.goal },
+      { y: t.critical, label: `critical ${fmt(t.critical)}`, color: STATUS_COLOR.critical },
+    ];
+  };
+  const tierColor = (metric) => (v) => STATUS_COLOR[S.tierStatus(v, S.tiers(o, metric))] || 'var(--muted)';
+  const scores = keys.map((k) => S.dayScore(e, k, state.settings)?.score ?? null);
+  const nights = keys.map((k) => S.nightSleepHours(e, k));
+  const debtSeries = S.sleepDebtSeries(e, keys, o.sleepNeed ?? 7);
+
+  const charts = {
+    score: {
+      title: `${ico('star')} Daily sleep score`,
+      label: 'Daily sleep score',
+      kind: 'time',
+      legend: [
+        { name: 'Score', color: 'var(--accent)' },
+        { name: '7-day avg', color: 'var(--accent)', line: true },
+      ],
+      render: (el, height) => timeChart(el, { height, keys, yMin: 0, yMax: 100, series: [
+        { name: 'Score', type: 'bar', values: scores, colorAt: scoreColor, color: 'var(--accent)' },
+        { name: '7-day avg', values: movingAverage(scores), color: 'var(--accent)', dots: false, connectGaps: true },
+      ] }),
+    },
+    sleep: {
+      title: `${ico('bed')} Sleep duration <small class="muted">(night starting that day)</small>`,
+      label: 'Sleep duration',
+      kind: 'time',
+      legend: [
+        { name: 'Sleep', color: 'var(--ideal)' },
+        { name: '7-day avg', color: 'var(--accent)', line: true },
+      ],
+      render: (el, height) => timeChart(el, { height, keys, yMin: 0, yFormat: (v) => S.formatHours(v), refs: tierRefs('sleepHours', S.formatHours), series: [
+        { name: 'Sleep', type: 'bar', values: nights, colorAt: tierColor('sleepHours'), color: 'var(--accent)' },
+        { name: '7-day avg', values: movingAverage(nights), color: 'var(--accent)', dots: false, connectGaps: true },
+      ] }),
+    },
+    debt: {
+      title: `${ico('battery')} Sleep debt`,
+      label: 'Sleep debt',
+      kind: 'time',
+      legend: [
+        { name: 'Sleep debt', color: 'var(--critical)', line: true },
+      ],
+      render: (el, height) => timeChart(el, { height, keys, yMax: 0, yFormat: (v) => S.formatHours(v), series: [
+        { name: 'Sleep debt', values: debtSeries.map((d) => (d.hours == null && !isLogged(d.key) ? null : d.debt)), color: 'var(--critical)', connectGaps: true },
+      ] }),
+    },
+    bed: {
+      title: `${ico('moon')} Bedtime`,
+      label: 'Bedtime',
+      kind: 'time',
+      legend: [
+        { name: 'Bedtime', color: 'var(--accent)', line: true },
+        { name: '7-day avg', color: 'var(--accent-muted)', line: true },
+      ],
+      render: (el, height) => timeChart(el, { height, keys, invert: true, yFormat: S.formatBedtime, refs: tierRefs('bedtime', S.formatBedtime), series: [
+        { name: 'Bedtime', values: col('bedtime'), color: 'var(--accent)', colorAt: tierColor('bedtime') },
+        { name: '7-day avg', values: movingAverage(col('bedtime')), color: 'var(--accent-muted)', dots: false, connectGaps: true },
+      ] }),
+    },
+    wake: {
+      title: `${ico('sunrise')} Wake-up &amp; out of bed`,
+      label: 'Wake-up & out of bed',
+      kind: 'time',
+      legend: [
+        { name: 'Woke up', color: 'var(--warning)', line: true },
+        { name: 'Out of bed', color: 'var(--muted)', line: true, dashed: true },
+      ],
+      render: (el, height) => timeChart(el, { height, keys, invert: true, yFormat: S.formatMinutes, refs: tierRefs('wake', S.formatMinutes), series: [
+        { name: 'Woke up', values: col('wake'), color: 'var(--warning)', colorAt: tierColor('wake') },
+        { name: 'Out of bed', values: keys.map((k) => S.toMinutes(e[k]?.outOfBed)), color: 'var(--muted)', dashed: true },
+      ] }),
+    },
+    screen: {
+      title: `${ico('noScreen')} Screen in bed (min)`,
+      label: 'Screen in bed',
+      kind: 'time',
+      legend: [
+        { name: 'Screen in bed', color: 'var(--warning)' },
+      ],
+      render: (el, height) => timeChart(el, { height, keys, yMin: 0, yFormat: (v) => `${Math.round(v)}m`, series: [
+        { name: 'Screen in bed', type: 'bar', values: col('screenInBed'), colorAt: tierColor('screenInBed'), color: 'var(--warning)' },
+      ] }),
+    },
+    hm: {
+      title: `${ico('calendar')} Calendar`,
+      label: 'Calendar',
+      kind: 'heatmap',
+      legendHtml: '<span class="legend"><i class="hm-0"></i>&lt;25 <i class="hm-1"></i>25+ <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+ <i class="hm-5"></i>100</span>',
+      render: (el, _height, { expanded = false } = {}) => heatmap(el, {
+        keys,
+        fit: expanded,
+        values: Object.fromEntries(keys.map((k, i) => [k, isLogged(k) ? (scores[i] ?? -1) : null])),
+        label: (v) => (v === -1 ? 'Logged (no score)' : `Score: <b>${v}</b>`),
+        onClick: (k) => { closeChartModal(); location.hash = `#/log/${k}`; },
+      }),
+    },
+  };
+
+  const chartHead = (id) => `
+    <div class="card-head chart-card-head">
+      <h3>${charts[id].title}</h3>
+      <button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${esc(charts[id].label)}">${ico('maximize')} <span>Expand</span></button>
+    </div>`;
 
   main.innerHTML = `
   <div class="page-head"><h1>${ico('chart')} Statistics</h1>
@@ -1288,59 +1463,36 @@ function renderStats() {
     <div class="tile"><span>${ico('alert')} Disrupted nights</span><b>${sum.disruptedNights}</b><small>in this period</small></div>
   </section>
 
-  <section class="card"><h3>${ico('star')} Daily sleep score</h3><div id="c-score"></div></section>
+  <section class="card">${chartHead('score')}<div id="c-score"></div></section>
   <section class="grid cards2">
-    <div class="card"><h3>${ico('bed')} Sleep duration <small class="muted">(night starting that day)</small></h3><div id="c-sleep"></div></div>
-    <div class="card"><h3>${ico('battery')} Sleep debt</h3><div id="c-debt"></div></div>
-    <div class="card"><h3>${ico('moon')} Bedtime</h3><div id="c-bed"></div></div>
-    <div class="card"><h3>${ico('sunrise')} Wake-up &amp; out of bed</h3><div id="c-wake"></div></div>
+    <div class="card">${chartHead('sleep')}<div id="c-sleep"></div></div>
+    <div class="card">${chartHead('debt')}<div id="c-debt"></div></div>
+    <div class="card">${chartHead('bed')}<div id="c-bed"></div></div>
+    <div class="card">${chartHead('wake')}<div id="c-wake"></div></div>
   </section>
-  <section class="card"><h3>${ico('noScreen')} Screen in bed (min)</h3><div id="c-screen"></div></section>
+  <section class="card">${chartHead('screen')}<div id="c-screen"></div></section>
 
   <section class="card"><h3>${ico('calendar')} Weekly summary</h3><div class="scroll-x">${weeklyTable(keys)}</div></section>
-  <section class="card"><h3>${ico('calendar')} Calendar</h3><div id="c-hm" class="scroll-x"></div></section>`;
+  <section class="card">${chartHead('hm')}<div id="c-hm" class="scroll-x"></div></section>`;
 
   main.querySelectorAll('.ranges button').forEach((b) => b.onclick = () => { state.statsRange = b.dataset.r; renderStats(); });
 
-  const tierRefs = (metric, fmt) => {
-    const t = S.tiers(o, metric);
-    return [
-      { y: t.ideal, label: `ideal ${fmt(t.ideal)}`, color: STATUS_COLOR.ideal },
-      { y: t.goal, label: `goal ${fmt(t.goal)}`, color: STATUS_COLOR.goal },
-      { y: t.critical, label: `critical ${fmt(t.critical)}`, color: STATUS_COLOR.critical },
-    ];
-  };
-  const tierColor = (metric) => (v) => STATUS_COLOR[S.tierStatus(v, S.tiers(o, metric))] || 'var(--muted)';
-  const scores = keys.map((k) => S.dayScore(e, k, state.settings)?.score ?? null);
-  const nights = keys.map((k) => S.nightSleepHours(e, k));
-  const debtSeries = S.sleepDebtSeries(e, keys, o.sleepNeed ?? 7);
+  for (const [id, chart] of Object.entries(charts)) {
+    chart.render(document.getElementById(`c-${id}`), 220, { expanded: false });
+  }
 
-  timeChart(document.getElementById('c-score'), { keys, yMin: 0, yMax: 100, series: [
-    { name: 'Score', type: 'bar', values: scores, colorAt: scoreColor, color: 'var(--accent)' },
-    { name: '7-day avg', values: movingAverage(scores), color: 'var(--accent)', dots: false, connectGaps: true },
-  ] });
-  timeChart(document.getElementById('c-sleep'), { keys, yMin: 0, yFormat: (v) => S.formatHours(v), refs: tierRefs('sleepHours', S.formatHours), series: [
-    { name: 'Sleep', type: 'bar', values: nights, colorAt: tierColor('sleepHours'), color: 'var(--accent)' },
-    { name: '7-day avg', values: movingAverage(nights), color: 'var(--accent)', dots: false, connectGaps: true },
-  ] });
-  timeChart(document.getElementById('c-debt'), { keys, yMax: 0, yFormat: (v) => S.formatHours(v), series: [
-    { name: 'Sleep debt', values: debtSeries.map((d) => (d.hours == null && !isLogged(d.key) ? null : d.debt)), color: 'var(--critical)', connectGaps: true },
-  ] });
-  timeChart(document.getElementById('c-bed'), { keys, invert: true, yFormat: S.formatBedtime, refs: tierRefs('bedtime', S.formatBedtime), series: [
-    { name: 'Bedtime', values: col('bedtime'), color: 'var(--accent)', colorAt: tierColor('bedtime') },
-    { name: '7-day avg', values: movingAverage(col('bedtime')), color: 'var(--accent-muted)', dots: false, connectGaps: true },
-  ] });
-  timeChart(document.getElementById('c-wake'), { keys, invert: true, yFormat: S.formatMinutes, refs: tierRefs('wake', S.formatMinutes), series: [
-    { name: 'Woke up', values: col('wake'), color: 'var(--warning)', colorAt: tierColor('wake') },
-    { name: 'Out of bed', values: keys.map((k) => S.toMinutes(e[k]?.outOfBed)), color: 'var(--muted)', dashed: true },
-  ] });
-  timeChart(document.getElementById('c-screen'), { keys, yMin: 0, yFormat: (v) => `${Math.round(v)}m`, series: [
-    { name: 'Screen in bed', type: 'bar', values: col('screenInBed'), colorAt: tierColor('screenInBed'), color: 'var(--warning)' },
-  ] });
-  heatmap(document.getElementById('c-hm'), {
-    keys, values: Object.fromEntries(keys.map((k, i) => [k, isLogged(k) ? (scores[i] ?? -1) : null])),
-    label: (v) => (v === -1 ? 'Logged (no score)' : `Score: <b>${v}</b>`), onClick: (k) => { location.hash = `#/log/${k}`; },
+  main.querySelectorAll('[data-expand]').forEach((btn) => {
+    btn.onclick = () => {
+      const id = btn.dataset.expand;
+      if (!charts[id]) return;
+      state.expandedChart = id;
+      openChartModal(charts[id], { keys });
+    };
   });
+
+  if (state.expandedChart && charts[state.expandedChart]) {
+    openChartModal(charts[state.expandedChart], { keys });
+  }
 }
 
 function weeklyTable(keys) {
@@ -1539,7 +1691,7 @@ function currentRoute() {
 }
 
 function route() {
-  hideTooltip();
+  closeChartModal();
   const { view, arg } = currentRoute();
   const isHome = view === 'home';
   document.querySelector('.topbar')?.classList.toggle('is-home', isHome);
@@ -1556,6 +1708,11 @@ function route() {
 
 window.addEventListener('hashchange', route);
 window.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && state.expandedChart) {
+    ev.preventDefault();
+    closeChartModal();
+    return;
+  }
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's' && state.onSaveShortcut) {
     ev.preventDefault();
     state.onSaveShortcut();
