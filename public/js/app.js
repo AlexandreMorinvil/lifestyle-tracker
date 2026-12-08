@@ -179,10 +179,8 @@ const CATEGORIES = [
     metrics: () => {
       const ctx = context();
       const today = todayKey();
-      const lastNight = S.dayMetrics(entries(), today).sleepHours;
       const score = ctx.scores[today];
       return [
-        { label: 'Last night', value: lastNight == null ? '—' : S.formatHours(lastNight) },
         { label: 'Score', value: score == null ? '—' : `${score}` },
         { label: 'Goal streak', value: `${ctx.streaks.sleep.current}d` },
       ];

@@ -395,7 +395,7 @@ fieldset.card.log-tonight input { background: var(--card); }
 .cat-head { display: flex; align-items: center; gap: 14px; }
 .cat-icon { width: 56px; height: 56px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .16); color: #fff; font-size: 1.85rem; flex-shrink: 0; }
 .cat-head h3 { margin: 0; font-size: 1.7rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
-.cat-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .2); }
+.cat-metrics { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .2); }
 .cat-metric { display: flex; flex-direction: column; gap: 3px; }
 .cat-metric span { font-size: .8rem; color: rgba(255, 255, 255, .75); }
 .cat-metric b { font-size: 1.35rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; color: #fff; }
