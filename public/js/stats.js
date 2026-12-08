@@ -92,6 +92,13 @@ export function formatMinutes(min) {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
+/** Formats a bedtime (minutes from start of day; >= 1440 means next day, marked with "+1d"). */
+export function formatBedtime(min) {
+  if (min == null || Number.isNaN(min)) return '—';
+  const base = formatMinutes(min);
+  return Math.round(min) >= 1440 ? `${base} +1d` : base;
+}
+
 export function formatHours(h) {
   if (h == null || Number.isNaN(h)) return '—';
   const sign = h < 0 ? '-' : '';

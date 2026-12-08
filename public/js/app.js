@@ -38,7 +38,7 @@ const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">$
 
 const METRICS = {
   sleepHours: { label: 'Sleep', icon: ico('bed'), fmt: S.formatHours, hint: 'last night' },
-  bedtime: { label: 'Bedtime', icon: ico('moon'), fmt: S.formatMinutes },
+  bedtime: { label: 'Bedtime', icon: ico('moon'), fmt: S.formatBedtime },
   wake: { label: 'Wake-up', icon: ico('sunrise'), fmt: S.formatMinutes },
   outOfBed: { label: 'Out of bed', icon: ico('clock'), fmt: (v) => `${Math.round(v)} min` },
   screenInBed: { label: 'Screen in bed', icon: ico('noScreen'), fmt: (v) => `${Math.round(v)} min` },
@@ -105,14 +105,19 @@ function objectiveText(metric) {
   return `Ideal ${op} ${f(t.ideal)} · Goal ${op} ${f(t.goal)} · Critical ${f(t.critical)}`;
 }
 
+function scoreStatus(s) {
+  if (s == null) return null;
+  if (s >= 100) return 'perfect';
+  if (s >= 85) return 'ideal';
+  if (s >= 70) return 'goal';
+  if (s >= 50) return 'warning';
+  if (s >= 25) return 'critical';
+  return 'severe';
+}
+
 function scoreColor(s) {
-  if (s == null) return 'var(--muted)';
-  if (s >= 100) return STATUS_COLOR.perfect;
-  if (s >= 85) return STATUS_COLOR.ideal;
-  if (s >= 70) return STATUS_COLOR.goal;
-  if (s >= 50) return STATUS_COLOR.warning;
-  if (s >= 25) return STATUS_COLOR.critical;
-  return STATUS_COLOR.severe;
+  const st = scoreStatus(s);
+  return st ? STATUS_COLOR[st] : 'var(--muted)';
 }
 
 function progressBar(p, color = 'var(--accent)') {
@@ -241,8 +246,11 @@ function renderDashboard() {
       ${glanceKey ? `<a href="#/log/${glanceKey}" class="small glance-link">${shortDate(glanceKey)} →</a>` : ''}</div>
       ${glanceKey ? glance(glanceKey) : '<p class="muted">No data yet.</p>'}
     </div>
-    <div class="card">
-      <h3>${ico('target')} This week</h3>
+    <div class="card week-card">
+      <div class="card-head">
+        <h3>${ico('target')} This week</h3>
+        <span class="pill week-logged${weekKeys.length && week.logged >= weekKeys.length ? ' is-complete' : ''}">${ico('edit')} ${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${weekKeys.length && week.logged >= weekKeys.length ? ` ${ico('check')}` : ''}</span>
+      </div>
       ${weeklyObjectives(week, weekKeys)}
       ${focus ? `<div class="focus"><b>Focus of the week: ${esc(focus.label)}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${esc(focus.tip)}</p></div>` : ''}
     </div>
@@ -365,6 +373,19 @@ function glance(key) {
     ${notes.length ? `<div class="glance-notes">${ico('edit')} <span>${esc(notes.join(' · '))}</span></div>` : ''}`;
 }
 
+function weekRow({ icon, label, value, target, progress, color, status, check, title }) {
+  return `<div class="week-row ${status ? `st-${status}` : 'st-none'}"${title ? ` title="${esc(title)}"` : ''}>
+    <span class="week-ico">${icon}</span>
+    <div class="week-body">
+      <div class="week-top">
+        <span class="week-name">${label}</span>
+        <span class="week-val"><b>${value}</b><span class="week-target"> / ${target}</span>${check || ''}</span>
+      </div>
+      ${progressBar(progress, color)}
+    </div>
+  </div>`;
+}
+
 function weeklyObjectives(week, weekKeys) {
   const o = state.settings.objectives;
   const e = entries();
@@ -375,21 +396,37 @@ function weeklyObjectives(week, weekKeys) {
     const st = S.tierStatus(val, t);
     const sc = S.tierScore(val, t);
     const met = st === 'ideal' || st === 'goal';
-    const goalText = `${t.lowerIsBetter ? '≤ ' : ''}${def.fmt(t.goal)}`;
-    const valText = `${val == null ? '—' : def.fmt(val)} / ${goalText}`;
+    const goalText = `${t.lowerIsBetter ? '≤ ' : '≥ '}${def.fmt(t.goal)}`;
     const p = sc == null ? 0 : Math.max(0.04, sc / 100);
-    const color = sc != null && sc < 25 ? STATUS_COLOR.severe : (st ? STATUS_COLOR[st] : 'var(--accent)');
+    const status = sc != null && sc < 25 ? 'severe' : st;
+    const color = status ? STATUS_COLOR[status] : 'var(--accent)';
     const check = met ? ` <span class="t-${st}">${ico('check')}</span>` : '';
-    return `<div class="obj-row" title="${esc(objectiveText(metric))}"><span>${def.icon} Avg ${def.label.toLowerCase()}</span><span class="obj-val">${valText}${check}</span>${progressBar(p, color)}</div>`;
+    return weekRow({
+      icon: def.icon,
+      label: `Avg ${def.label.toLowerCase()}`,
+      value: val == null ? '—' : def.fmt(val),
+      target: goalText,
+      progress: p,
+      color,
+      status,
+      check,
+      title: objectiveText(metric),
+    });
   });
-
-  const loggedP = weekKeys.length ? week.logged / weekKeys.length : 0;
-  rows.push(`<div class="obj-row"><span>${ico('edit')} Days logged</span><span class="obj-val">${week.logged} / ${weekKeys.length}${loggedP >= 1 ? ` <span class="t-perfect">${ico('check')}</span>` : ''}</span>${progressBar(loggedP, loggedP >= 1 ? STATUS_COLOR.perfect : 'var(--accent)')}</div>`);
 
   if (week.score != null) {
     const scoreP = week.score / 70;
     const scoreCheckClass = week.score >= 100 ? 't-perfect' : 't-ideal';
-    rows.push(`<div class="obj-row"><span>${ico('star')} Avg sleep score</span><span class="obj-val">${Math.round(week.score)} / 70${scoreP >= 1 ? ` <span class="${scoreCheckClass}">${ico('check')}</span>` : ''}</span>${progressBar(scoreP, scoreColor(week.score))}</div>`);
+    rows.push(weekRow({
+      icon: ico('star'),
+      label: 'Avg sleep score',
+      value: String(Math.round(week.score)),
+      target: '70',
+      progress: scoreP,
+      color: scoreColor(week.score),
+      status: scoreStatus(week.score),
+      check: scoreP >= 1 ? ` <span class="${scoreCheckClass}">${ico('check')}</span>` : '',
+    }));
   }
 
   const disruptedLogged = weekKeys.some((k) => e[k]?.disrupted != null);
@@ -404,7 +441,7 @@ function weeklyObjectives(week, weekKeys) {
     pills.push(`<span class="pill">${ico('moon')} Naps ${S.formatHours(napHours)}</span>`);
   }
 
-  return `<div class="objectives">${rows.join('')}</div>${pills.length ? `<div class="glance-extra">${pills.join('')}</div>` : ''}`;
+  return `<div class="week-list">${rows.join('')}</div>${pills.length ? `<div class="glance-extra">${pills.join('')}</div>` : ''}`;
 }
 
 function streakList(ctx) {
@@ -636,7 +673,7 @@ function renderStats() {
   timeChart(document.getElementById('c-debt'), { keys, yMax: 0, yFormat: (v) => S.formatHours(v), series: [
     { name: 'Sleep debt', values: debtSeries.map((d) => (d.hours == null && !isLogged(d.key) ? null : d.debt)), color: 'var(--critical)', connectGaps: true },
   ] });
-  timeChart(document.getElementById('c-bed'), { keys, invert: true, yFormat: S.formatMinutes, refs: tierRefs('bedtime', S.formatMinutes), series: [
+  timeChart(document.getElementById('c-bed'), { keys, invert: true, yFormat: S.formatBedtime, refs: tierRefs('bedtime', S.formatBedtime), series: [
     { name: 'Bedtime', values: col('bedtime'), color: 'var(--accent)', colorAt: tierColor('bedtime') },
     { name: '7-day avg', values: movingAverage(col('bedtime')), color: 'var(--accent-muted)', dots: false, connectGaps: true },
   ] });
@@ -688,7 +725,7 @@ function renderHistory() {
       const oob = S.outOfBedMinutes(x);
       const note = [x.sleepNote, x.screenNote].filter(Boolean).join(' · ');
       return `<tr data-k="${k}"><td>${shortDate(k)} <small class="muted">${k.slice(0, 4)}</small></td><td><b style="color:${scoreColor(s)}">${s ?? '—'}</b></td>
-        <td>${S.formatHours(sl)}</td><td>${x.wake || '—'}</td><td>${oob != null ? `${oob} min` : '—'}</td><td>${x.bedtime || '—'}</td>
+        <td>${S.formatHours(sl)}</td><td>${x.wake || '—'}</td><td>${oob != null ? `${oob} min` : '—'}</td><td>${x.bedtime ? S.formatBedtime(S.bedtimeMinutes(x.bedtime)) : '—'}</td>
         <td>${x.screenInBedMin ? `${x.screenInBedMin}m` : x.screenInBedMin === 0 ? '✓' : '—'}</td>
         <td>${x.disrupted === true ? '<span class="t-critical">Yes</span>' : x.disrupted === false ? '<span class="t-ideal">No</span>' : '—'}</td><td>${x.napHours ? S.formatHours(x.napHours) : '—'}</td><td class="note">${esc(note)}</td></tr>`;
     }).join('') || '<tr><td colspan="10" class="muted">Nothing found.</td></tr>'}</tbody>`;

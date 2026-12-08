@@ -97,3 +97,11 @@ test('14-day period summary aligns with the same 14 nights as sleep debt anchore
   assert.equal(recent14.sleepHours, 7); // average of 8h and 6h, excluding Jan 5 -> Jan 6
   assert.equal(recent14.wake, S.toMinutes('06:30')); // average of 07:00 and 06:00, excluding Jan 6
 });
+
+test('formatBedtime marks after-midnight bedtimes with +1d', () => {
+  assert.equal(S.formatBedtime(S.bedtimeMinutes('23:00')), '23:00');
+  assert.equal(S.formatBedtime(S.bedtimeMinutes('00:00')), '00:00 +1d');
+  assert.equal(S.formatBedtime(S.bedtimeMinutes('04:00')), '04:00 +1d');
+  assert.equal(S.formatBedtime(1439.6), '00:00 +1d');
+  assert.equal(S.formatBedtime(null), '—');
+});

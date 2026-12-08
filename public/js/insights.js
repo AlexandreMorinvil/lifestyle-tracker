@@ -1,7 +1,7 @@
 // Sleep insights layer: streaks, weekly focus and personalised insights (pure logic).
 import {
-  addDays, avg, bedtimeMinutes, compareBy, dateRange, dayMetrics, dayScore, formatHours,
-  formatMinutes, hasSleepData, nightSleepHours, periodSummary, sleepDebtSeries, streak, tierStatus, tiers,
+  addDays, avg, bedtimeMinutes, compareBy, dateRange, dayMetrics, dayScore, formatBedtime, formatHours,
+  hasSleepData, nightSleepHours, periodSummary, sleepDebtSeries, streak, tierStatus, tiers,
 } from './stats.js';
 
 /** Precomputes everything the dashboard needs in a single pass. */
@@ -81,7 +81,7 @@ export function insights(entries, settings, today) {
   }
   if (a.bedtime != null && b.bedtime != null) {
     const d = a.bedtime - b.bedtime;
-    if (Math.abs(d) >= 15) out.push({ good: d < 0, text: `Your bedtime moved ${Math.round(Math.abs(d))} min ${d < 0 ? 'earlier' : 'later'} (avg ${formatMinutes(a.bedtime)}).` });
+    if (Math.abs(d) >= 15) out.push({ good: d < 0, text: `Your bedtime moved ${Math.round(Math.abs(d))} min ${d < 0 ? 'earlier' : 'later'} (avg ${formatBedtime(a.bedtime)}).` });
   }
   if (a.score != null && b.score != null) {
     const d = Math.round(a.score - b.score);

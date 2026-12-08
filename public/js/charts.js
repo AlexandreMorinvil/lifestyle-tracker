@@ -46,7 +46,7 @@ const shortDate = (k) => fromKey(k).toLocaleDateString(undefined, { month: 'shor
 export function timeChart(container, { keys, series, refs = [], yFormat = (v) => v, yMin, yMax, height = 220, invert = false, stacked = false }) {
   container.innerHTML = '';
   const width = Math.max(320, container.clientWidth || 600);
-  const pad = { l: 52, r: 12, t: 12, b: 26 };
+  const pad = { l: 60, r: 12, t: 12, b: 26 };
   const W = width - pad.l - pad.r;
   const H = height - pad.t - pad.b;
   const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width: '100%', height, class: 'chart' }, container);
