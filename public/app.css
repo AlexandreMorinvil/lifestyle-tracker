@@ -212,7 +212,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 100px; }
 .bar > div { height: 100%; border-radius: 99px; transition: width .6s ease; }
 .streak-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin-bottom: 10px; }
 .streak-val { text-align: right; font-variant-numeric: tabular-nums; }
-.focus { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--accent-soft); border-left: 4px solid var(--accent); }
+.focus { margin-bottom: 12px; padding: 12px; border-radius: 10px; background: var(--accent-soft); border-left: 4px solid var(--accent); }
+.focus:last-child { margin-bottom: 0; }
 .focus p { margin: .3em 0 0; font-size: .9rem; }
 
 /* insights */

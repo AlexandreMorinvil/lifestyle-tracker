@@ -15,7 +15,8 @@ export const DEFAULT_SETTINGS = {
 };
 
 /** Entry fields managed by the sleep log. Any other field in an entry is preserved untouched. */
-export const SLEEP_FIELDS = ['wake', 'outOfBed', 'napHours', 'bedtime', 'disrupted', 'sleepNote', 'screenInBedMin', 'screenNote'];
+export const SLEEP_FIELDS = ['wake', 'outOfBed', 'napMin', 'bedtime', 'disrupted', 'disruptedMin', 'sleepNote', 'screenInBedMin', 'screenNote'];
+const LEGACY_SLEEP_FIELDS = ['napHours'];
 
 // Metrics where a lower value is better.
 const LOWER_IS_BETTER = new Set(['bedtime', 'wake', 'outOfBed', 'screenInBed']);
@@ -92,11 +93,11 @@ export function formatMinutes(min) {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
-/** Formats a bedtime (minutes from start of day; >= 1440 means next day, marked with "+1d"). */
+/** Formats a bedtime (minutes from start of day; >= 1440 means next day, marked with "⁺¹"). */
 export function formatBedtime(min) {
   if (min == null || Number.isNaN(min)) return '—';
   const base = formatMinutes(min);
-  return Math.round(min) >= 1440 ? `${base} +1d` : base;
+  return Math.round(min) >= 1440 ? `${base}⁺¹` : base;
 }
 
 export function formatHours(h) {
@@ -112,18 +113,27 @@ export function formatHours(h) {
 
 /** True when an entry holds at least one sleep field (entries may also carry archived non-sleep fields). */
 export function hasSleepData(entry) {
-  return Boolean(entry) && SLEEP_FIELDS.some((f) => entry[f] != null && entry[f] !== '');
+  return Boolean(entry) && [...SLEEP_FIELDS, ...LEGACY_SLEEP_FIELDS].some((f) => entry[f] != null && entry[f] !== '');
+}
+
+/** Nap duration in minutes (supports both `napMin` and legacy `napHours`). */
+export function napMinutes(entry) {
+  if (entry?.napMin != null) return entry.napMin;
+  if (entry?.napHours != null) return Math.round(entry.napHours * 60);
+  return null;
 }
 
 /**
- * Hours slept during the night that starts on `key`: bedtime of `key` until wake time of the next day.
- * Mirrors the original workbook formula ((1 + wake[D+1]) - bedtime[D]) * 24.
+ * Hours slept during the night that starts on `key`: bedtime of `key` until wake time of the next day,
+ * minus any sleep lost to a disrupted night (`disruptedMin` on `key + 1` when `disrupted` is true).
  */
 export function nightSleepHours(entries, key) {
   const bed = bedtimeMinutes(entries[key]?.bedtime);
-  const wake = toMinutes(entries[addDays(key, 1)]?.wake);
+  const morning = entries[addDays(key, 1)];
+  const wake = toMinutes(morning?.wake);
   if (bed == null || wake == null) return null;
-  const hours = (wake + 1440 - bed) / 60;
+  const lost = morning?.disrupted && morning.disruptedMin > 0 ? morning.disruptedMin : 0;
+  const hours = (wake + 1440 - bed - lost) / 60;
   return hours > 0 && hours < 20 ? hours : null;
 }
 
@@ -144,6 +154,23 @@ export function dayMetrics(entries, key) {
     wake: toMinutes(e.wake),
     outOfBed: outOfBedMinutes(e),
     screenInBed: e.screenInBedMin ?? null,
+  };
+}
+
+/**
+ * Sleep metric values for the night ending on the morning of `key`:
+ * bedtime and screen-in-bed from `key - 1`, sleep duration overnight, and wake/out-of-bed on `key`.
+ */
+export function nightMetrics(entries, key) {
+  const prevKey = addDays(key, -1);
+  const prev = entries[prevKey] || {};
+  const e = entries[key] || {};
+  return {
+    bedtime: bedtimeMinutes(prev.bedtime),
+    screenInBed: prev.screenInBedMin ?? null,
+    sleepHours: nightSleepHours(entries, prevKey),
+    wake: toMinutes(e.wake),
+    outOfBed: outOfBedMinutes(e),
   };
 }
 
@@ -190,9 +217,7 @@ export function tierStatus(value, t) {
 
 // ---------- daily sleep score ----------
 
-export function dayScore(entries, key, settings) {
-  if (!entries[key]) return null;
-  const m = dayMetrics(entries, key);
+function scoreMetrics(m, settings) {
   const parts = {};
   for (const metric of Object.keys(SCORE_WEIGHTS)) {
     const s = tierScore(m[metric], tiers(settings.objectives, metric));
@@ -205,6 +230,16 @@ export function dayScore(entries, key, settings) {
   }
   if (!weight) return { score: null, parts };
   return { score: Math.round(total / weight), parts };
+}
+
+/**
+ * Sleep score for the night ending on the morning of `key`:
+ * bedtime and screen-in-bed from `key - 1`, overnight sleep duration, and wake/out-of-bed on `key`.
+ */
+export function dayScore(entries, key, settings) {
+  if (!entries[key]) return null;
+  if (!hasSleepData(entries[key])) return { score: null, parts: {} };
+  return scoreMetrics(nightMetrics(entries, key), settings);
 }
 
 // ---------- streaks ----------

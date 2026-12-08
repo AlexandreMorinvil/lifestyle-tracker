@@ -2,7 +2,7 @@ import * as S from './stats.js';
 import * as I from './insights.js';
 import { timeChart, heatmap, ring, movingAverage } from './charts.js';
 
-const state = { doc: null, settings: null, statsRange: null, streaksOpen: false, insightsOpen: false };
+const state = { doc: null, settings: null, statsRange: '30', streaksOpen: false, insightsOpen: false };
 const main = document.getElementById('view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const todayKey = () => S.toKey(new Date());
@@ -44,6 +44,7 @@ const METRICS = {
   screenInBed: { label: 'Screen in bed', icon: ico('noScreen'), fmt: (v) => `${Math.round(v)} min` },
 };
 const CHIP_ORDER = ['sleepHours', 'wake', 'outOfBed', 'bedtime', 'screenInBed'];
+const GLANCE_ORDER = ['bedtime', 'screenInBed', 'sleepHours', 'wake', 'outOfBed'];
 const STATUS_TEXT = { ideal: 'Ideal', goal: 'On goal', warning: 'Below goal', critical: 'Critical' };
 const STATUS_COLOR = { perfect: 'var(--perfect)', ideal: 'var(--ideal)', goal: 'var(--goal)', warning: 'var(--warning)', critical: 'var(--critical)', severe: 'var(--severe)' };
 
@@ -73,7 +74,7 @@ const loggedKeys = () => Object.keys(entries()).filter(isLogged).sort();
 const context = () => I.buildContext(entries(), state.settings, todayKey());
 
 /** Fields of an entry that the sleep log does not manage (kept from removed features, see docs/FUTURE_FEATURES.md). */
-const otherFields = (entry) => Object.fromEntries(Object.entries(entry || {}).filter(([k]) => !S.SLEEP_FIELDS.includes(k)));
+const otherFields = (entry) => Object.fromEntries(Object.entries(entry || {}).filter(([k]) => !S.SLEEP_FIELDS.includes(k) && k !== 'napHours'));
 
 // ---------------- ui helpers ----------------
 
@@ -86,13 +87,14 @@ function toast(msg, kind = 'ok') {
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3500);
 }
 
-function statusChip(metric, value) {
+function statusChip(metric, value, hint) {
   const t = S.tiers(state.settings.objectives, metric);
   const st = S.tierStatus(value, t);
   const def = METRICS[metric];
+  const h = hint !== undefined ? hint : def.hint;
   return `<div class="chip ${st ? `st-${st}` : 'st-none'}" title="${esc(objectiveText(metric))}">
     <span class="chip-icon">${def.icon}</span>
-    <span class="chip-main"><span class="chip-label">${def.label}${def.hint ? ` <small>(${def.hint})</small>` : ''}</span>
+    <span class="chip-main"><span class="chip-label">${def.label}${h ? ` <small>(${h})</small>` : ''}</span>
     <b>${value == null ? '—' : def.fmt(value)}</b></span>
     <span class="chip-status">${st ? STATUS_TEXT[st] : 'No data'}</span></div>`;
 }
@@ -252,7 +254,6 @@ function renderDashboard() {
         <span class="pill week-logged${weekKeys.length && week.logged >= weekKeys.length ? ' is-complete' : ''}">${ico('edit')} ${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${weekKeys.length && week.logged >= weekKeys.length ? ` ${ico('check')}` : ''}</span>
       </div>
       ${weeklyObjectives(week, weekKeys)}
-      ${focus ? `<div class="focus"><b>Focus of the week: ${esc(focus.label)}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${esc(focus.tip)}</p></div>` : ''}
     </div>
   </section>
 
@@ -278,12 +279,13 @@ function renderDashboard() {
     <div class="card-head collapsible-head">
       <div class="collapsible-title">
         <h3>${ico('bulb')} Insights</h3>
-        ${ins.length ? `<span id="insights-summary" class="streak-summary muted" ${state.insightsOpen ? 'hidden' : ''}>${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}</span>` : ''}
+        ${(focus || ins.length) ? `<span id="insights-summary" class="streak-summary muted" ${state.insightsOpen ? 'hidden' : ''}>${[focus ? `Focus: ${esc(focus.label)}` : null, ins.length ? `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}` : null].filter(Boolean).join(' · ')}</span>` : ''}
       </div>
       <button type="button" class="btn btn-sm" id="toggle-insights" aria-expanded="${state.insightsOpen}" aria-controls="insights-body">${state.insightsOpen ? `Hide ${ico('chevronUp')}` : `Show ${ico('chevronDown')}`}</button>
     </div>
     <div id="insights-body" class="collapsible-body" ${state.insightsOpen ? '' : 'hidden'}>
-      ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>'}
+      ${focus ? `<div class="focus"><b>Focus of the week: ${esc(focus.label)}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${esc(focus.tip)}</p></div>` : ''}
+      ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : (!focus ? '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>' : '')}
     </div>
   </section>`;
 
@@ -322,28 +324,40 @@ function scoreLabel(s) {
 }
 
 function glance(key) {
-  const m = S.dayMetrics(entries(), key);
-  const e = entries()[key];
+  const all = entries();
+  const prevKey = S.addDays(key, -1);
+  const prev = all[prevKey] || {};
+  const e = all[key] || {};
+  const m = S.nightMetrics(all, key);
   const o = state.settings.objectives;
-  const s = S.dayScore(entries(), key, state.settings);
-  const loggedCount = CHIP_ORDER.filter((k) => m[k] != null).length;
+  const s = S.dayScore(all, key, state.settings);
+  const loggedCount = GLANCE_ORDER.filter((k) => m[k] != null).length;
+  const isToday = key === todayKey();
+  const nightHint = isToday ? 'last night' : 'night before';
+  const glanceHints = {
+    bedtime: nightHint,
+    screenInBed: nightHint,
+    sleepHours: isToday ? 'last night' : 'overnight',
+  };
 
   const tags = [];
   if (e.disrupted != null) {
-    tags.push(`<span class="pill ${e.disrupted ? 'pill-off' : 'pill-on'}">${e.disrupted ? `${ico('alert')} Disrupted night` : `${ico('checkCircle')} Undisturbed night`}</span>`);
+    const lost = e.disrupted && e.disruptedMin > 0 ? ` (−${Math.round(e.disruptedMin)}m)` : '';
+    tags.push(`<span class="pill ${e.disrupted ? 'pill-off' : 'pill-on'}">${e.disrupted ? `${ico('alert')} Disrupted night${lost}` : `${ico('checkCircle')} Undisturbed night`}</span>`);
   }
-  if (e.napHours) {
-    tags.push(`<span class="pill">${ico('moon')} Nap ${S.formatHours(e.napHours)}</span>`);
+  const napMin = S.napMinutes(e);
+  if (napMin > 0) {
+    tags.push(`<span class="pill">${ico('moon')} Nap ${Math.round(napMin)} min</span>`);
   }
 
-  const rows = CHIP_ORDER.map((metric) => {
+  const rows = GLANCE_ORDER.map((metric) => {
     const def = METRICS[metric];
     const t = S.tiers(o, metric);
     const val = m[metric];
     const st = S.tierStatus(val, t);
     const goalOp = t.lowerIsBetter ? '≤' : '≥';
     const subParts = [];
-    if (def.hint) subParts.push(def.hint);
+    if (glanceHints[metric]) subParts.push(glanceHints[metric]);
     subParts.push(`goal ${goalOp} ${def.fmt(t.goal)}`);
     return `<div class="glance-row ${st ? `st-${st}` : 'st-none'}" title="${esc(objectiveText(metric))}">
       <span class="glance-ico">${def.icon}</span>
@@ -358,14 +372,14 @@ function glance(key) {
     </div>`;
   }).join('');
 
-  const notes = [e.sleepNote, e.screenNote].filter(Boolean);
+  const notes = [prev.screenNote, e.sleepNote].filter(Boolean);
 
   return `
     <div class="glance-hero">
       <div class="glance-ring">${ring((s?.score ?? 0) / 100, { size: 76, stroke: 7, label: s?.score ?? '—', sub: 'score', color: scoreColor(s?.score) })}</div>
       <div class="glance-summary">
         <div class="glance-headline" style="color:${scoreColor(s?.score)}">${scoreLabel(s?.score)}</div>
-        <div class="glance-meta muted small">${loggedCount === CHIP_ORDER.length ? `All ${CHIP_ORDER.length} metrics logged` : `${loggedCount} of ${CHIP_ORDER.length} metrics logged`}</div>
+        <div class="glance-meta muted small">${loggedCount === GLANCE_ORDER.length ? `All ${GLANCE_ORDER.length} metrics logged` : `${loggedCount} of ${GLANCE_ORDER.length} metrics logged`}</div>
         ${tags.length ? `<div class="glance-tags">${tags.join('')}</div>` : ''}
       </div>
     </div>
@@ -430,15 +444,15 @@ function weeklyObjectives(week, weekKeys) {
   }
 
   const disruptedLogged = weekKeys.some((k) => e[k]?.disrupted != null);
-  const napHours = weekKeys.reduce((sum, k) => sum + (e[k]?.napHours || 0), 0);
+  const napMin = weekKeys.reduce((sum, k) => sum + (S.napMinutes(e[k]) || 0), 0);
   const pills = [];
   if (disruptedLogged) {
     pills.push(week.disruptedNights
       ? `<span class="pill pill-off">${ico('alert')} ${week.disruptedNights} disrupted ${week.disruptedNights === 1 ? 'night' : 'nights'}</span>`
       : `<span class="pill pill-on">${ico('checkCircle')} No disrupted nights</span>`);
   }
-  if (napHours > 0) {
-    pills.push(`<span class="pill">${ico('moon')} Naps ${S.formatHours(napHours)}</span>`);
+  if (napMin > 0) {
+    pills.push(`<span class="pill">${ico('moon')} Naps ${Math.round(napMin)} min</span>`);
   }
 
   return `<div class="week-list">${rows.join('')}</div>${pills.length ? `<div class="glance-extra">${pills.join('')}</div>` : ''}`;
@@ -483,8 +497,13 @@ function renderLog(key) {
       <label>Got out of bed at<input type="time" name="outOfBed" value="${v('outOfBed')}"></label>
       <div class="field"><span>Was the night disrupted?</span>
         <div class="seg">${radio('disrupted', 'no', 'No', e.disrupted === false)}${radio('disrupted', 'yes', 'Yes', e.disrupted === true)}</div></div>
+      <div id="disrupted-min-wrap" ${e.disrupted === true ? '' : 'hidden'}>
+        <label>Sleep lost (minutes)<input type="number" min="0" step="5" name="disruptedMin" value="${v('disruptedMin')}" placeholder="e.g. 30"></label>
+        <div class="quick" data-target="disruptedMin">${[15, 30, 45, 60, 90].map((m) => `<button type="button" data-v="${m}">${m}m</button>`).join('')}</div>
+      </div>
       <label>Sleep note<input name="sleepNote" value="${v('sleepNote')}" placeholder="e.g. woken up by noise"></label>
-      <label>Nap (hours)<input type="number" step="0.25" min="0" name="napHours" value="${esc(e.napHours ?? 0)}"></label>
+      <label>Nap (minutes)<input type="number" step="5" min="0" name="napMin" value="${esc(S.napMinutes(e) ?? 0)}"></label>
+      <div class="quick" data-target="napMin">${[0, 15, 20, 30, 45, 60].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
     </fieldset>
 
     <fieldset class="card">
@@ -517,17 +536,25 @@ function renderLog(key) {
     r.addEventListener('click', () => { if (r.dataset.was === 'true') { r.checked = false; updatePreview(); } });
   });
 
+  const disruptedWrap = document.getElementById('disrupted-min-wrap');
   function updatePreview() {
+    disruptedWrap.hidden = form.elements.disrupted.value !== 'yes';
     const draft = readForm(form);
     const tmp = { ...entries(), [key]: draft };
     const s = S.dayScore(tmp, key, state.settings);
-    const m = S.dayMetrics(tmp, key);
+    const m = S.nightMetrics(tmp, key);
     const tonight = S.nightSleepHours(tmp, key);
+    const nightHint = isToday ? 'last night' : 'night before';
+    const previewHints = {
+      bedtime: nightHint,
+      screenInBed: nightHint,
+      sleepHours: isToday ? 'last night' : 'overnight',
+    };
     document.getElementById('preview').innerHTML = `
       <div class="preview-score">${ring((s?.score ?? 0) / 100, { size: 96, stroke: 9, label: s?.score ?? '—', sub: 'score', color: scoreColor(s?.score) })}
-      <div><b>Live sleep score preview</b><p class="small muted">Each metric is scored against your objectives (ideal = 100, goal = 75, critical = 0).
+      <div><b>Live sleep score preview</b><p class="small muted">Scores the night ending this morning (previous night's bedtime &amp; screen in bed through this morning's wake-up).
       ${tonight != null ? `Tonight's sleep (until tomorrow's wake-up): <b>${S.formatHours(tonight)}</b>.` : ''}</p></div></div>
-      <div class="chips">${CHIP_ORDER.map((k) => statusChip(k, m[k])).join('')}</div>`;
+      <div class="chips">${GLANCE_ORDER.map((k) => statusChip(k, m[k], previewHints[k] ?? null)).join('')}</div>`;
   }
   form.addEventListener('input', updatePreview);
   form.addEventListener('change', updatePreview);
@@ -579,11 +606,17 @@ function readForm(form) {
     const val = (f.get(k) || '').trim();
     if (val) e[k] = val;
   }
-  for (const k of ['napHours', 'screenInBedMin']) {
+  for (const k of ['napMin', 'screenInBedMin']) {
     const val = f.get(k);
     if (val != null && val !== '' && !Number.isNaN(Number(val))) e[k] = Number(val);
   }
   if (f.get('disrupted')) e.disrupted = f.get('disrupted') === 'yes';
+  if (e.disrupted === true) {
+    const lost = f.get('disruptedMin');
+    if (lost != null && lost !== '' && !Number.isNaN(Number(lost)) && Number(lost) >= 0) {
+      e.disruptedMin = Number(lost);
+    }
+  }
   return e;
 }
 
@@ -600,13 +633,7 @@ function rangeKeys(range) {
   return S.dateRange(S.addDays(today, -Number(range) + 1), today);
 }
 
-function defaultRange() {
-  const recent = S.dateRange(S.addDays(todayKey(), -29), todayKey()).filter(isLogged).length;
-  return recent >= 5 ? '30' : 'logged';
-}
-
 function renderStats() {
-  state.statsRange ||= defaultRange();
   const keys = rangeKeys(state.statsRange);
   const e = entries();
   const o = state.settings.objectives;
@@ -723,11 +750,12 @@ function renderHistory() {
       const s = S.dayScore(e, k, state.settings)?.score;
       const sl = S.nightSleepHours(e, S.addDays(k, -1));
       const oob = S.outOfBedMinutes(x);
+      const napMin = S.napMinutes(x);
       const note = [x.sleepNote, x.screenNote].filter(Boolean).join(' · ');
       return `<tr data-k="${k}"><td>${shortDate(k)} <small class="muted">${k.slice(0, 4)}</small></td><td><b style="color:${scoreColor(s)}">${s ?? '—'}</b></td>
         <td>${S.formatHours(sl)}</td><td>${x.wake || '—'}</td><td>${oob != null ? `${oob} min` : '—'}</td><td>${x.bedtime ? S.formatBedtime(S.bedtimeMinutes(x.bedtime)) : '—'}</td>
         <td>${x.screenInBedMin ? `${x.screenInBedMin}m` : x.screenInBedMin === 0 ? '✓' : '—'}</td>
-        <td>${x.disrupted === true ? '<span class="t-critical">Yes</span>' : x.disrupted === false ? '<span class="t-ideal">No</span>' : '—'}</td><td>${x.napHours ? S.formatHours(x.napHours) : '—'}</td><td class="note">${esc(note)}</td></tr>`;
+        <td>${x.disrupted === true ? `<span class="t-critical">Yes${x.disruptedMin > 0 ? ` (−${Math.round(x.disruptedMin)}m)` : ''}</span>` : x.disrupted === false ? '<span class="t-ideal">No</span>' : '—'}</td><td>${napMin ? `${Math.round(napMin)}m` : '—'}</td><td class="note">${esc(note)}</td></tr>`;
     }).join('') || '<tr><td colspan="10" class="muted">Nothing found.</td></tr>'}</tbody>`;
   };
   draw();
@@ -845,7 +873,7 @@ function renderData() {
     const lines = keys.map((k) => {
       const x = entries()[k];
       const sl = S.nightSleepHours(entries(), k);
-      return [k, S.dayScore(entries(), k, state.settings)?.score, sl == null ? null : sl.toFixed(2), ...S.SLEEP_FIELDS.map((f) => x[f])].map(q).join(',');
+      return [k, S.dayScore(entries(), k, state.settings)?.score, sl == null ? null : sl.toFixed(2), ...S.SLEEP_FIELDS.map((f) => (f === 'napMin' ? S.napMinutes(x) : x[f]))].map(q).join(',');
     });
     download(`sleep-${todayKey()}.csv`, `\ufeff${[header.map(q).join(','), ...lines].join('\n')}`, 'text/csv');
   };

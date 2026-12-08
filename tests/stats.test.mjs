@@ -98,10 +98,52 @@ test('14-day period summary aligns with the same 14 nights as sleep debt anchore
   assert.equal(recent14.wake, S.toMinutes('06:30')); // average of 07:00 and 06:00, excluding Jan 6
 });
 
-test('formatBedtime marks after-midnight bedtimes with +1d', () => {
+test('formatBedtime marks after-midnight bedtimes with ⁺¹', () => {
   assert.equal(S.formatBedtime(S.bedtimeMinutes('23:00')), '23:00');
-  assert.equal(S.formatBedtime(S.bedtimeMinutes('00:00')), '00:00 +1d');
-  assert.equal(S.formatBedtime(S.bedtimeMinutes('04:00')), '04:00 +1d');
-  assert.equal(S.formatBedtime(1439.6), '00:00 +1d');
+  assert.equal(S.formatBedtime(S.bedtimeMinutes('00:00')), '00:00⁺¹');
+  assert.equal(S.formatBedtime(S.bedtimeMinutes('04:00')), '04:00⁺¹');
+  assert.equal(S.formatBedtime(1439.6), '00:00⁺¹');
   assert.equal(S.formatBedtime(null), '—');
+});
+
+test('dayScore and nightMetrics span previous night bedtime/screen to current morning wake/outOfBed', () => {
+  const entries = {
+    '2026-01-01': { bedtime: '22:30', screenInBedMin: 0 },
+    '2026-01-02': { wake: '06:30', outOfBed: '06:31', bedtime: '02:00', screenInBedMin: 90 },
+    '2026-01-03': { steps: 9000 },
+  };
+  const m = S.nightMetrics(entries, '2026-01-02');
+  assert.equal(m.bedtime, S.bedtimeMinutes('22:30'));
+  assert.equal(m.screenInBed, 0);
+  assert.equal(m.sleepHours, 8);
+  assert.equal(m.wake, S.toMinutes('06:30'));
+  assert.equal(m.outOfBed, 1);
+
+  // 8h sleep (100), 22:30 bedtime (100), 0 screen (100), 1m outOfBed (100), 06:30 wake (83.33 -> 15% weight)
+  // Ignores 2026-01-02's own bedtime (02:00) and screenInBedMin (90) since those belong to the next night.
+  assert.equal(S.dayScore(entries, '2026-01-02', settings).score, 98);
+  // Archived-only entry gets null score even though previous day had bedtime/screenInBed.
+  assert.equal(S.dayScore(entries, '2026-01-03', settings).score, null);
+  // Unlogged day gets null even when previous day exists.
+  assert.equal(S.dayScore(entries, '2026-01-04', settings), null);
+});
+
+test('disruptedMin subtracts lost sleep minutes from nightSleepHours when disrupted is true', () => {
+  const entries = {
+    '2026-01-01': { bedtime: '23:00' },
+    '2026-01-02': { wake: '07:00', disrupted: true, disruptedMin: 45 },
+    '2026-01-03': { bedtime: '23:00' },
+    '2026-01-04': { wake: '07:00', disrupted: false, disruptedMin: 45 },
+  };
+  assert.equal(S.nightSleepHours(entries, '2026-01-01'), 7.25);
+  assert.equal(S.nightMetrics(entries, '2026-01-02').sleepHours, 7.25);
+  // Ignored when disrupted is false.
+  assert.equal(S.nightSleepHours(entries, '2026-01-03'), 8);
+});
+
+test('napMinutes reads napMin and falls back to legacy napHours', () => {
+  assert.equal(S.napMinutes({ napMin: 25 }), 25);
+  assert.equal(S.napMinutes({ napHours: 0.5 }), 30);
+  assert.equal(S.napMinutes({ napMin: 20, napHours: 0.5 }), 20);
+  assert.equal(S.napMinutes({}), null);
 });
