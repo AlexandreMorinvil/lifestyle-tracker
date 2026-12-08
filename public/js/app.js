@@ -1,7 +1,7 @@
 import * as S from './stats.js';
 import * as I from './insights.js';
 import * as A from './assisted.js';
-import { timeChart, heatmap, ring, movingAverage } from './charts.js';
+import { timeChart, heatmap, ring, movingAverage, showTooltip, hideTooltip } from './charts.js';
 
 const state = { doc: null, settings: null, statsRange: '30', streaksOpen: false, insightsOpen: false };
 const main = document.getElementById('view');
@@ -123,8 +123,46 @@ function scoreColor(s) {
   return st ? STATUS_COLOR[st] : 'var(--muted)';
 }
 
-function progressBar(p, color = 'var(--accent)') {
-  return `<div class="bar"><div style="width:${Math.round(Math.max(0, Math.min(1, p)) * 100)}%;background:${color}"></div></div>`;
+function spreadMarkers(markers) {
+  const items = markers.map((m, idx) => ({
+    ...m,
+    idx,
+    pct: +(Math.max(0, Math.min(1, m.progress)) * 100).toFixed(1),
+    dx: 0,
+  }));
+  const groups = new Map();
+  for (const item of items) {
+    const bucket = Math.round(item.pct * 2);
+    if (!groups.has(bucket)) groups.set(bucket, []);
+    groups.get(bucket).push(item);
+  }
+  const step = 4;
+  for (const group of groups.values()) {
+    const n = group.length;
+    if (n <= 1) continue;
+    const pct = group[0].pct;
+    group.forEach((item, i) => {
+      if (pct >= 96) item.dx = -(n - 1 - i) * step;
+      else if (pct <= 4) item.dx = i * step;
+      else item.dx = (i - (n - 1) / 2) * step;
+    });
+  }
+  return items;
+}
+
+function progressBar(p, color = 'var(--accent)', markers = []) {
+  const pct = +(Math.max(0, Math.min(1, p)) * 100).toFixed(1);
+  if (!markers.length) {
+    return `<div class="bar"><div style="width:${pct}%;background:${color}"></div></div>`;
+  }
+  const dots = spreadMarkers(markers).map((m, i) => {
+    const left = m.dx ? `calc(${m.pct}% + ${m.dx}px)` : `${m.pct}%`;
+    const attrs = m.key
+      ? ` data-day="${esc(m.key)}" data-metric="${esc(m.metric || '')}" title="" tabindex="0" role="button" aria-label="${esc(m.title || m.key)}"`
+      : (m.title ? ` title="${esc(m.title)}"` : '');
+    return `<span class="bar-marker" style="left:${left};--marker-color:${m.color};z-index:${i + 1}"${attrs}></span>`;
+  }).join('');
+  return `<div class="bar has-markers"><div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>${dots}</div>`;
 }
 
 // ---------------- landing page (categories) ----------------
@@ -345,6 +383,37 @@ function renderDashboard() {
     };
   }
 
+  const weekCard = main.querySelector('.week-card');
+  if (weekCard) {
+    const openMarker = (el) => {
+      const rect = el.getBoundingClientRect();
+      showTooltip(
+        dayMarkerTooltip(el.dataset.day, el.dataset.metric),
+        rect.left + rect.width / 2,
+        rect.top,
+        { centered: true, flipBelowY: rect.bottom },
+      );
+    };
+    weekCard.querySelectorAll('.bar-marker[data-day]').forEach((el) => {
+      el.addEventListener('mouseenter', () => openMarker(el));
+      el.addEventListener('focus', () => openMarker(el));
+      el.addEventListener('mouseleave', hideTooltip);
+      el.addEventListener('blur', hideTooltip);
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideTooltip();
+        location.hash = `#/log/${el.dataset.day}`;
+      });
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          hideTooltip();
+          location.hash = `#/log/${el.dataset.day}`;
+        }
+      });
+    });
+  }
+
   const hmKeys = S.dateRange(S.addDays(today, -364), today);
   heatmap(document.getElementById('hm'), {
     keys: hmKeys,
@@ -427,7 +496,7 @@ function glance(key, all = entries()) {
     ${notes.length ? `<div class="glance-notes">${ico('edit')} <span>${esc(notes.join(' · '))}</span></div>` : ''}`;
 }
 
-function weekRow({ icon, label, value, target, progress, color, status, check, title }) {
+function weekRow({ icon, label, value, target, progress, color, status, check, title, markers = [] }) {
   return `<div class="week-row ${status ? `st-${status}` : 'st-none'}"${title ? ` title="${esc(title)}"` : ''}>
     <span class="week-ico">${icon}</span>
     <div class="week-body">
@@ -435,42 +504,114 @@ function weekRow({ icon, label, value, target, progress, color, status, check, t
         <span class="week-name">${label}</span>
         <span class="week-val"><b>${value}</b><span class="week-target"> / ${target}</span>${check || ''}</span>
       </div>
-      ${progressBar(progress, color)}
+      ${progressBar(progress, color, markers)}
     </div>
+  </div>`;
+}
+
+function metricBarState(val, t) {
+  const st = S.tierStatus(val, t);
+  const sc = S.tierScore(val, t);
+  const progress = sc == null ? 0 : Math.max(0.04, sc / 100);
+  const status = sc != null && sc < 25 ? 'severe' : st;
+  const color = status ? STATUS_COLOR[status] : 'var(--accent)';
+  return { st, sc, progress, status, color };
+}
+
+function dayMarkerTooltip(key, activeMetric) {
+  const all = entries();
+  const e = all[key] || {};
+  const m = S.dayMetrics(all, key);
+  const o = state.settings.objectives;
+  const sc = S.dayScore(all, key, state.settings)?.score ?? null;
+  const today = todayKey();
+  const rel = key === today ? ' · Today' : key === S.addDays(today, -1) ? ' · Yesterday' : '';
+
+  const metricRows = CHIP_ORDER.map((metric) => {
+    const def = METRICS[metric];
+    const val = m[metric];
+    const dotColor = val == null ? 'rgba(255,255,255,.28)' : metricBarState(val, S.tiers(o, metric)).color;
+    const active = metric === activeMetric ? ' is-active' : '';
+    return `<div class="tt-row${active}">
+      <span class="tt-label"><span class="dot" style="background:${dotColor}"></span>${def.label}</span>
+      <b>${val == null ? '—' : def.fmt(val)}</b>
+    </div>`;
+  }).join('');
+
+  const tags = [];
+  if (e.disrupted === true) {
+    const lost = e.disruptedMin > 0 ? ` (−${Math.round(e.disruptedMin)}m)` : '';
+    tags.push(`<span class="tt-tag tt-tag-bad">Disrupted${lost}</span>`);
+  }
+  const napMin = S.napMinutes(e);
+  if (napMin > 0) tags.push(`<span class="tt-tag">Nap ${Math.round(napMin)}m</span>`);
+
+  const notes = [e.sleepNote, e.screenNote].filter(Boolean);
+  const scoreHtml = sc == null
+    ? '<span class="tt-score tt-muted">No score</span>'
+    : `<span class="tt-score${activeMetric === 'score' ? ' is-active' : ''}" style="color:${scoreColor(sc)}">${Math.round(sc)}<small>/100</small></span>`;
+
+  return `<div class="tt-day">
+    <div class="tt-head"><span class="tt-date">${shortDate(key)}<span class="tt-rel">${rel}</span></span>${scoreHtml}</div>
+    <div class="tt-list">${metricRows}</div>
+    ${tags.length ? `<div class="tt-tags">${tags.join('')}</div>` : ''}
+    ${notes.length ? `<div class="tt-notes">${esc(notes.join(' · '))}</div>` : ''}
+    <div class="tt-hint">Click to open day log</div>
   </div>`;
 }
 
 function weeklyObjectives(week, weekKeys) {
   const o = state.settings.objectives;
   const e = entries();
+  const daily = weekKeys.map((k) => ({
+    key: k,
+    label: shortDate(k),
+    metrics: S.dayMetrics(e, k),
+    score: S.dayScore(e, k, state.settings)?.score ?? null,
+  }));
+
   const rows = CHIP_ORDER.map((metric) => {
     const def = METRICS[metric];
     const t = S.tiers(o, metric);
     const val = week[metric];
-    const st = S.tierStatus(val, t);
-    const sc = S.tierScore(val, t);
+    const { st, progress, status, color } = metricBarState(val, t);
     const met = st === 'ideal' || st === 'goal';
     const goalText = `${t.lowerIsBetter ? '≤ ' : '≥ '}${def.fmt(t.goal)}`;
-    const p = sc == null ? 0 : Math.max(0.04, sc / 100);
-    const status = sc != null && sc < 25 ? 'severe' : st;
-    const color = status ? STATUS_COLOR[status] : 'var(--accent)';
     const check = met ? ` <span class="t-${st}">${ico('check')}</span>` : '';
+    const markers = daily
+      .filter((d) => d.metrics[metric] != null)
+      .map((d) => {
+        const v = d.metrics[metric];
+        const m = metricBarState(v, t);
+        return { key: d.key, metric, progress: m.progress, color: m.color, title: `${d.label}: ${def.fmt(v)}` };
+      });
     return weekRow({
       icon: def.icon,
       label: `Avg ${def.label.toLowerCase()}`,
       value: val == null ? '—' : def.fmt(val),
       target: goalText,
-      progress: p,
+      progress,
       color,
       status,
       check,
       title: objectiveText(metric),
+      markers,
     });
   });
 
   if (week.score != null) {
-    const scoreP = week.score / 70;
+    const scoreProgress = (s) => Math.max(0.04, Math.min(1, s / 70));
+    const scoreP = scoreProgress(week.score);
     const scoreCheckClass = week.score >= 100 ? 't-perfect' : 't-ideal';
+    const scoreMarkers = daily
+      .filter((d) => d.score != null)
+      .map((d) => ({
+        key: d.key,
+        metric: 'score',
+        progress: scoreProgress(d.score),
+        color: scoreColor(d.score),
+        title: `${d.label}: ${Math.round(d.score)} / 100`,
+      }));
     rows.push(weekRow({
       icon: ico('star'),
       label: 'Avg sleep score',
@@ -479,7 +620,8 @@ function weeklyObjectives(week, weekKeys) {
       progress: scoreP,
       color: scoreColor(week.score),
       status: scoreStatus(week.score),
-      check: scoreP >= 1 ? ` <span class="${scoreCheckClass}">${ico('check')}</span>` : '',
+      check: week.score >= 70 ? ` <span class="${scoreCheckClass}">${ico('check')}</span>` : '',
+      markers: scoreMarkers,
     }));
   }
 
@@ -1397,6 +1539,7 @@ function currentRoute() {
 }
 
 function route() {
+  hideTooltip();
   const { view, arg } = currentRoute();
   const isHome = view === 'home';
   document.querySelector('.topbar')?.classList.toggle('is-home', isHome);

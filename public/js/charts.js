@@ -11,7 +11,7 @@ function el(tag, attrs = {}, parent) {
 }
 
 let tooltip;
-function showTooltip(html, x, y) {
+export function showTooltip(html, x, y, { centered = false, flipBelowY } = {}) {
   if (!tooltip) {
     tooltip = document.createElement('div');
     tooltip.className = 'chart-tooltip';
@@ -20,10 +20,14 @@ function showTooltip(html, x, y) {
   tooltip.innerHTML = html;
   tooltip.style.display = 'block';
   const r = tooltip.getBoundingClientRect();
-  tooltip.style.left = `${Math.min(window.innerWidth - r.width - 8, x + 14)}px`;
-  tooltip.style.top = `${Math.max(8, y - r.height - 10)}px`;
+  const rawLeft = centered ? x - r.width / 2 : x + 14;
+  const left = Math.max(8, Math.min(window.innerWidth - r.width - 8, rawLeft));
+  let top = y - r.height - 10;
+  if (top < 8 && flipBelowY != null) top = flipBelowY + 10;
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${Math.max(8, top)}px`;
 }
-function hideTooltip() {
+export function hideTooltip() {
   if (tooltip) tooltip.style.display = 'none';
 }
 
