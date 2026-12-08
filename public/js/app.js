@@ -35,6 +35,8 @@ const ICONS = {
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
   chevronUp: '<path d="m18 15-6-6-6 6"/>',
   sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  moonStars: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/>',
 };
 const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -208,18 +210,33 @@ function renderDashboard() {
   const weekKeys = S.dateRange(S.weekStart(today), today);
   const week = S.periodSummary(e, weekKeys, state.settings);
   const name = state.settings.profile.name;
-  const hour = new Date().getHours();
+  const now = new Date();
+  const hour = now.getHours();
+  const nowHHMM = `${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const quickAction = A.quickStampAction(e, { today, hour, time: nowHHMM });
 
   main.innerHTML = `
-  <section class="hero">
-    <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
-    <p class="muted">${longDate(today)}</p>
-    <p class="motivation">${I.motivationMessage(ctx)}</p>
-    <div class="hero-actions">
-      <a class="btn primary big" href="#/assist">${ico('sparkles')} Assisted fill</a>
-      <a class="btn hero-ghost big" href="#/log/${today}">${isLogged(today) ? `${ico('edit')} Edit today` : `${ico('plus')} Full form`}</a>
+  <section class="hero${quickAction ? ' hero-split' : ''}">
+    <div class="hero-main">
+      <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
+      <p class="muted">${longDate(today)}</p>
+      <p class="motivation">${I.motivationMessage(ctx)}</p>
+      <div class="hero-actions">
+        <a class="btn primary big" href="#/assist">${ico('sparkles')} Assisted fill</a>
+        <a class="btn hero-ghost big" href="#/log/${today}">${isLogged(today) ? `${ico('edit')} Edit today` : `${ico('plus')} Full form`}</a>
+      </div>
     </div>
+    ${quickAction ? `
+    <div class="hero-quick">
+      <button type="button" id="quick-stamp" class="quick-stamp quick-stamp-${quickAction.mode}">
+        <span class="quick-stamp-ico">${ico(quickAction.mode === 'wake' ? 'sun' : 'moonStars')}</span>
+        <span class="quick-stamp-text">
+          <strong>${esc(quickAction.label)}</strong>
+          <small>${esc(quickAction.sub)}</small>
+        </span>
+      </button>
+    </div>` : ''}
   </section>
 
   <section class="grid cards4">
@@ -305,6 +322,28 @@ function renderDashboard() {
   };
   wireCollapsible('toggle-streaks', 'streaks-body', 'streaks-summary', 'streaksOpen');
   wireCollapsible('toggle-insights', 'insights-body', 'insights-summary', 'insightsOpen');
+
+  const quickBtn = document.getElementById('quick-stamp');
+  if (quickBtn && quickAction) {
+    quickBtn.onclick = async () => {
+      quickBtn.disabled = true;
+      const clickNow = new Date();
+      const clickTime = `${String(clickNow.getHours()).padStart(2, '0')}:${String(clickNow.getMinutes()).padStart(2, '0')}`;
+      const liveAction = { ...quickAction, time: clickTime };
+      const { key: targetKey, entry: updatedEntry } = A.applyQuickStamp(entries(), liveAction);
+      const prevEntry = entries()[targetKey];
+      entries()[targetKey] = updatedEntry;
+      try {
+        await persist();
+      } catch (err) {
+        if (prevEntry !== undefined) entries()[targetKey] = prevEntry; else delete entries()[targetKey];
+        quickBtn.disabled = false;
+        return toast(`Could not save: ${esc(err.message)}`, 'error');
+      }
+      toast(liveAction.mode === 'wake' ? `Wake-up logged at ${clickTime}!` : `Bedtime logged at ${clickTime}!`);
+      renderDashboard();
+    };
+  }
 
   const hmKeys = S.dateRange(S.addDays(today, -364), today);
   heatmap(document.getElementById('hm'), {

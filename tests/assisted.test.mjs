@@ -159,3 +159,51 @@ test('addMinutesToTime computes relative times cleanly', () => {
   assert.equal(A.addMinutesToTime('23:50', 20), '00:10');
   assert.equal(A.addMinutesToTime('', 15), null);
 });
+
+test('quickStampAction selects morning wake-up, evening/after-midnight bedtime, or hides when already logged', () => {
+  const today = '2026-12-08';
+
+  // Morning without wake -> wake button
+  const morning = A.quickStampAction({}, { today, hour: 7, time: '07:35' });
+  assert.equal(morning.mode, 'wake');
+  assert.equal(morning.key, today);
+  assert.equal(morning.field, 'wake');
+  assert.equal(morning.time, '07:35');
+
+  // Morning with wake already logged -> hidden
+  assert.equal(A.quickStampAction({ [today]: { wake: '07:00' } }, { today, hour: 8, time: '08:00' }), null);
+
+  // Middle of the day (13:00 - 19:59) -> hidden
+  assert.equal(A.quickStampAction({}, { today, hour: 13, time: '13:00' }), null);
+  assert.equal(A.quickStampAction({}, { today, hour: 15, time: '15:20' }), null);
+  assert.equal(A.quickStampAction({}, { today, hour: 19, time: '19:45' }), null);
+
+  // Evening without bedtime -> sleep button for today
+  const evening = A.quickStampAction({}, { today, hour: 22, time: '22:40' });
+  assert.equal(evening.mode, 'sleep');
+  assert.equal(evening.key, today);
+  assert.equal(evening.field, 'bedtime');
+
+  // Evening with bedtime already logged -> hidden
+  assert.equal(A.quickStampAction({ [today]: { bedtime: '22:30' } }, { today, hour: 23, time: '23:10' }), null);
+
+  // After midnight without yesterday's bedtime -> sleep button targeting yesterday
+  const late = A.quickStampAction({}, { today, hour: 1, time: '01:15' });
+  assert.equal(late.mode, 'sleep');
+  assert.equal(late.key, '2026-12-07');
+  assert.equal(late.field, 'bedtime');
+
+  // After midnight with yesterday's bedtime already logged -> hidden
+  assert.equal(A.quickStampAction({ '2026-12-07': { bedtime: '00:45' } }, { today, hour: 1, time: '01:15' }), null);
+});
+
+test('applyQuickStamp updates only the stamped field and preserves unrelated fields', () => {
+  const entries = { '2026-12-08': { steps: 7500, wake: '07:00' } };
+  const action = A.quickStampAction(entries, { today: '2026-12-08', hour: 22, time: '22:55' });
+  const updated = A.applyQuickStamp(entries, action);
+  assert.deepEqual(updated, {
+    key: '2026-12-08',
+    entry: { steps: 7500, wake: '07:00', bedtime: '22:55' },
+  });
+  assert.equal(entries['2026-12-08'].bedtime, undefined);
+});

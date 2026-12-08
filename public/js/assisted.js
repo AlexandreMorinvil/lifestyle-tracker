@@ -205,6 +205,68 @@ export function buildSteps(entries, blocks, { draft = {}, expandedBlocks = new S
 }
 
 /**
+ * Determines whether the Dashboard hero should show a 1-tap quick-stamp button
+ * ("I woke up now" in the morning, or "I go to sleep now" in the evening/late night).
+ * Returns null if outside both windows or if that time is already logged.
+ */
+export function quickStampAction(entries, { today, hour, time } = {}) {
+  if (!today || hour == null || !time) return null;
+
+  // Morning wake-up window (04:00 - 12:59)
+  if (hour >= 4 && hour < 13) {
+    if (entries?.[today]?.wake) return null;
+    return {
+      mode: 'wake',
+      key: today,
+      field: 'wake',
+      time,
+      label: 'I woke up now',
+      sub: `Log wake-up at ${time}`,
+    };
+  }
+
+  // Evening bedtime window (20:00 - 23:59) -> belongs to today's night
+  if (hour >= 20) {
+    if (entries?.[today]?.bedtime) return null;
+    return {
+      mode: 'sleep',
+      key: today,
+      field: 'bedtime',
+      time,
+      label: 'I go to sleep now',
+      sub: `Log bedtime at ${time}`,
+    };
+  }
+
+  // Late-night / after-midnight window (00:00 - 03:59) -> belongs to yesterday's night
+  if (hour < 4) {
+    const prevKey = S.addDays(today, -1);
+    if (entries?.[prevKey]?.bedtime) return null;
+    return {
+      mode: 'sleep',
+      key: prevKey,
+      field: 'bedtime',
+      time,
+      label: 'I go to sleep now',
+      sub: `Log bedtime at ${time}`,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Returns the updated entry for `action.key` after applying a quick-stamp action,
+ * preserving all existing fields on that day.
+ */
+export function applyQuickStamp(entries, action) {
+  return {
+    key: action.key,
+    entry: { ...(entries?.[action.key] || {}), [action.field]: action.time },
+  };
+}
+
+/**
  * Adds `deltaMin` minutes to an "HH:MM" string, wrapping around 24h. Returns null if invalid.
  */
 export function addMinutesToTime(hhmm, deltaMin) {
