@@ -186,10 +186,12 @@ export function heatmap(container, { keys, values, onClick, label = (v) => `${v}
 function heatClass(v) {
   if (v == null) return 'hm-empty';
   if (v === -1) return 'hm-logged';
+  if (v >= 100) return 'hm-5';
   if (v >= 85) return 'hm-4';
   if (v >= 70) return 'hm-3';
   if (v >= 50) return 'hm-2';
-  return 'hm-1';
+  if (v >= 25) return 'hm-1';
+  return 'hm-0';
 }
 
 /** Circular progress ring. */
