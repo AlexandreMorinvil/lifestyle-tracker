@@ -21,17 +21,19 @@ This guide deploys the Habit Tracker on a **Google Cloud Always Free `e2-micro`*
 
 ---
 
-## 2. Install Node.js & Clone the Repository
+## 2. Install Node.js 22 LTS & Clone the Repository
 
-In the VM SSH terminal:
+The v2 server uses Node.js 22's built-in `node:sqlite` (still **zero npm dependencies**). In the VM SSH terminal:
 
 ```bash
-sudo apt update && sudo apt install -y nodejs git
-node --version
+sudo apt update && sudo apt install -y curl git ca-certificates
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+node --version   # should print v22.x.x
 git clone https://github.com/AlexandreMorinvil/lifestyle-tracker.git
 ```
 
-*(Debian 13 includes Node.js 20 in `apt`, which satisfies `engines.node >= 18` with zero npm dependencies.)*
+> **Upgrading an existing VM from Node 20 → Node 22:** Run the `curl ... setup_22.x` + `sudo apt install -y nodejs` commands above *before* merging the v2 sync branch into `main`. On first start after upgrading, `server.js` automatically backs up `data/data.json` to `data/backups/data-pre-sqlite-migration.json` and migrates all entries & settings into `data/habits.db`.
 
 ---
 
@@ -54,6 +56,9 @@ Restart=always
 RestartSec=3
 Environment=PORT=4321
 Environment=HOST=127.0.0.1
+# Optional: require Authorization: Bearer <token> on all /api/v1/* endpoints.
+# Generate a random token with: openssl rand -hex 32
+# Environment=API_TOKEN=your-secret-token-here
 
 [Install]
 WantedBy=multi-user.target
@@ -153,6 +158,7 @@ http://habit-tracker:4321
    * **Option B**: `http://habit-tracker:4321`
    * Only devices signed into your Tailscale account can reach this address.
 4. To import an existing local `data/data.json`, open the **💾 Data** tab in the app and restore the JSON file.
+5. **Android Tablet App (Capacitor):** See [`mobile/README.md`](mobile/README.md) to build and install the Android APK. Inside the tablet app, open **Data → Server connection & multi-device sync**, enter your private Tailscale HTTPS URL (and optional `API_TOKEN`), and tap **Save & sync**. Changes made offline on the tablet automatically sync whenever Tailscale reconnects, and live changes sync immediately via SSE.
 
 Useful troubleshooting commands on the VM:
 
@@ -266,5 +272,6 @@ sudo systemctl restart habit-tracker
 
 ## 7. Data & Backups
 
-* The server automatically saves a daily rolling backup in `~/lifestyle-tracker/data/backups/` (last 30 days kept).
-* You can also download a JSON or CSV backup anytime from the **💾 Data** tab in the web interface.
+* The server stores all entries, settings, field-level sync timestamps, and revisions in `~/lifestyle-tracker/data/habits.db` (SQLite WAL mode).
+* The server automatically saves a daily rolling JSON backup in `~/lifestyle-tracker/data/backups/` (last 30 days kept).
+* You can also download a JSON or CSV backup anytime from the **💾 Data** tab in the web or tablet interface.

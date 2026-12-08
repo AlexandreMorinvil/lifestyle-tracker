@@ -1,0 +1,228 @@
+openapi: 3.1.0
+info:
+  title: Habits Tracker Sync API
+  version: 2.0.0
+  description: >
+    Offline-first, multi-device synchronization API for the Habits Tracker web client
+    and Capacitor Android tablet application.
+servers:
+  - url: http://127.0.0.1:4321
+    description: Local development
+  - url: https://habit-tracker.tailnet.ts.net
+    description: Private Tailscale HTTPS server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Optional API token configured via the server's API_TOKEN environment variable.
+  schemas:
+    EntryRecord:
+      type: object
+      required: [dateKey, data, rev, updatedAt]
+      properties:
+        dateKey:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+        data:
+          type: object
+          additionalProperties: true
+        rev:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+    SettingsRecord:
+      type: object
+      required: [section, value, rev, updatedAt]
+      properties:
+        section:
+          type: string
+        value: {}
+        rev:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+    SyncMutation:
+      type: object
+      required: [id, type, clientUpdatedAt]
+      properties:
+        id:
+          type: string
+          description: Client-generated UUID for idempotent retry deduplication.
+        type:
+          type: string
+          enum: [entry.patch, entry.delete, settings.patch]
+        dateKey:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+        fields:
+          type: object
+          additionalProperties: true
+          description: Map of entry fields to set, or null to clear.
+        sections:
+          type: object
+          additionalProperties: true
+          description: Map of settings sections (profile, objectives) to merge.
+        clientUpdatedAt:
+          type: string
+          format: date-time
+    SyncRequest:
+      type: object
+      properties:
+        clientId:
+          type: string
+        lastSyncedRev:
+          type: integer
+          minimum: 0
+        mutations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncMutation'
+    SyncResponse:
+      type: object
+      required: [serverRev, appliedMutationIds, rejectedMutations, changes]
+      properties:
+        serverRev:
+          type: integer
+        appliedMutationIds:
+          type: array
+          items:
+            type: string
+        rejectedMutations:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: [string, 'null']
+              error:
+                type: string
+        changes:
+          type: object
+          properties:
+            entries:
+              type: array
+              items:
+                $ref: '#/components/schemas/EntryRecord'
+            settings:
+              type: array
+              items:
+                $ref: '#/components/schemas/SettingsRecord'
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/health:
+    get:
+      summary: Server health and authentication check
+      security: []
+      responses:
+        '200':
+          description: Server status
+  /api/v1/sync:
+    post:
+      summary: Atomic batch push of offline mutations + delta pull since lastSyncedRev
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncRequest'
+      responses:
+        '200':
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncResponse'
+  /api/v1/events:
+    get:
+      summary: Server-Sent Events (SSE) stream notifying clients of new server revisions
+      responses:
+        '200':
+          description: text/event-stream emitting `ready` and `sync` events
+  /api/v1/entries:
+    get:
+      summary: List entries (optionally filtered by sinceRev, from, to)
+      parameters:
+        - name: sinceRev
+          in: query
+          schema:
+            type: integer
+        - name: from
+          in: query
+          schema:
+            type: string
+        - name: to
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Entry list
+  /api/v1/entries/{dateKey}:
+    get:
+      summary: Fetch a single entry
+      parameters:
+        - name: dateKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Entry record
+        '404':
+          description: Not found
+    patch:
+      summary: Field-level LWW upsert/update for a single day
+      parameters:
+        - name: dateKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated entry
+    delete:
+      summary: Soft-delete managed sleep fields for a single day (preserves archived fields)
+      parameters:
+        - name: dateKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated/tombstoned entry
+  /api/v1/settings:
+    get:
+      summary: Fetch merged raw settings sections
+      responses:
+        '200':
+          description: Settings object
+    patch:
+      summary: Property-level LWW merge into settings sections
+      responses:
+        '200':
+          description: Updated settings object
+  /api/v1/export:
+    get:
+      summary: Export full JSON document (compatible with legacy data.json backups)
+      responses:
+        '200':
+          description: Full JSON document
+  /api/v1/import:
+    post:
+      summary: Import full JSON document (merge or replace mode)
+      responses:
+        '200':
+          description: Import result

@@ -1,8 +1,8 @@
 {
   "name": "habit-tracker",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Local sleep tracker with statistics, objectives, sleep debt and insights.",
+  "description": "Sleep & habits tracker with multi-device offline sync, SQLite storage, and Capacitor Android support.",
   "type": "module",
   "scripts": {
     "start": "node server.js",
@@ -10,6 +10,6 @@
     "import-excel": "python tools/import_excel.py"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.5.0"
   }
 }

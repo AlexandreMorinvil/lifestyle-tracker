@@ -1,0 +1,11 @@
+{
+  "appId": "com.habitstracker.app",
+  "appName": "Habits Tracker",
+  "webDir": "../public",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

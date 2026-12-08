@@ -6,7 +6,7 @@ out of bed, night disruptions, naps and screens in bed. It shows statistics, sle
 > Other trackers (activity, work, habits, mood, body measurements, gamification) were removed to keep the app
 > simple. They are documented in [docs/FUTURE_FEATURES.md](docs/FUTURE_FEATURES.md) so they can be added back later.
 
-You only need **Node.js 18+** to run it. Your data stays on your computer, in `data/data.json`.
+You only need **Node.js 22.5+** (built-in `node:sqlite`, zero npm dependencies for the server). Your server data stays in `data/habits.db` (automatically migrated from `data/data.json` on first run), and clients cache data locally in IndexedDB for full offline support and multi-device synchronization.
 
 ## Start
 
@@ -58,15 +58,14 @@ python tools/import_excel.py "..\Habits Template.xlsx" --force   # overwrites th
 
 Without a path, the importer looks for `Habits Template.xlsx` in this folder, then in its parent folder.
 
-## Data & backups
+## Data, sync & Android tablet app
 
-- `data/data.json` holds all your entries and settings. Saves are atomic. The `data/` folder is excluded from git
-  because it holds personal data. It is created automatically on the first save.
-- Fields from removed features that are already in `data/data.json` (for example old `steps` values) are
-  **kept** when you edit a day, so they can be reused if those features come back.
-- `data/backups/` gets an automatic copy of the previous version once per day. The last 30 copies are kept.
-- To use the app from your phone on the same Wi-Fi, start it with `$env:HOST="0.0.0.0"; node server.js` and open
-  `http://<your-pc-ip>:4321`. Anyone on that network can then open the app, because it has no login.
+- **SQLite storage:** `data/habits.db` stores all entries, settings, and per-field sync timestamps (`data/` is excluded from git). On first startup with an existing `data/data.json`, the server automatically backs it up and migrates everything into SQLite.
+- **Multi-device offline sync:** Clients persist entries and pending changes in IndexedDB, push/pull field-level diffs via `POST /api/v1/sync`, and receive live cross-device updates over Server-Sent Events (`GET /api/v1/events`). Full API spec: [docs/openapi.yaml](docs/openapi.yaml).
+- **Optional Bearer auth:** Set `API_TOKEN=<secret>` in the server environment to require `Authorization: Bearer <secret>` on `/api/v1/*` endpoints, then enter the token in **Data → Server connection**.
+- **Android tablet app (Capacitor):** See [mobile/README.md](mobile/README.md) to build and install the Android APK synced with your Tailscale server.
+- **Preserved legacy fields:** Archived fields from removed features (e.g. `steps`, `sport`) are preserved across edits and syncs.
+- **Daily backups:** `data/backups/` gets an automatic JSON snapshot once per day (last 30 days kept).
 
 ## Deployment
 

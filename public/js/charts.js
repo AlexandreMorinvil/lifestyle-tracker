@@ -1,5 +1,5 @@
 // Tiny dependency-free SVG chart helpers.
-import { fromKey } from './stats.js';
+import { fromKey } from '../shared/stats.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 

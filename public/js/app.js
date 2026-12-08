@@ -1,8 +1,11 @@
-import * as S from './stats.js';
-import * as I from './insights.js';
-import * as A from './assisted.js';
+import * as S from '../shared/stats.js';
+import * as I from '../shared/insights.js';
+import * as A from '../shared/assisted.js';
 import { timeChart, heatmap, ring, movingAverage, showTooltip, hideTooltip } from './charts.js';
+import { createSyncStore } from './sync.js';
+import { normalizeServerUrl } from './config.js';
 
+const store = createSyncStore();
 const state = { doc: null, settings: null, statsRange: '30', streaksOpen: false, insightsOpen: false, expandedChart: null };
 const main = document.getElementById('view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -56,22 +59,80 @@ const STATUS_COLOR = { perfect: 'var(--perfect)', ideal: 'var(--ideal)', goal: '
 
 // ---------------- data ----------------
 
-async function load() {
-  const r = await fetch('/api/data');
-  if (!r.ok) throw new Error(`Server returned ${r.status}`);
-  state.doc = await r.json();
+function refreshStateFromStore() {
+  state.doc = store.doc;
   state.doc.entries ||= {};
   state.doc.settings ||= {};
   state.settings = S.mergeSettings(state.doc.settings);
 }
 
-async function persist() {
-  const r = await fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state.doc) });
-  if (!r.ok) {
-    const e = await r.json().catch(() => ({}));
-    throw new Error(e.error || r.statusText);
+async function load() {
+  await store.init();
+  refreshStateFromStore();
+}
+
+async function saveEntries(updatedEntriesByKey) {
+  await store.commitEntries(updatedEntriesByKey);
+  refreshStateFromStore();
+}
+
+async function saveSettings(sectionsPatch) {
+  await store.commitSettings(sectionsPatch);
+  refreshStateFromStore();
+}
+
+function updateSyncPill(info = store.getStatus()) {
+  const pill = document.getElementById('sync-pill');
+  if (!pill) return;
+  const labelEl = pill.querySelector('.sync-label');
+  let cls = 'sync-idle';
+  let text = 'Synced';
+  let title = 'Synced with server — click to sync now';
+
+  if (info.status === 'syncing') {
+    cls = 'sync-syncing';
+    text = 'Syncing…';
+    title = 'Synchronizing with server…';
+  } else if (info.status === 'synced') {
+    cls = 'sync-ok';
+    text = info.pendingCount ? `Pending (${info.pendingCount})` : 'Synced';
+    title = info.lastSyncedAt
+      ? `Synced at ${new Date(info.lastSyncedAt).toLocaleTimeString()} (rev ${info.lastSyncedRev}) — click to sync`
+      : 'Synced — click to sync now';
+  } else if (info.status === 'offline') {
+    cls = 'sync-offline';
+    text = info.pendingCount ? `Offline (${info.pendingCount})` : 'Offline';
+    title = info.pendingCount
+      ? `Offline — ${info.pendingCount} change(s) queued locally and will sync automatically`
+      : 'Offline — changes are saved locally and sync automatically when reconnected';
+  } else if (info.status === 'auth-required') {
+    cls = 'sync-warn';
+    text = 'Token needed';
+    title = 'Server requires an API token — click to configure in Data';
+  } else if (info.status === 'unconfigured') {
+    cls = 'sync-warn';
+    text = 'Connect server';
+    title = 'Set your server URL to enable multi-device sync';
+  } else if (info.status === 'error') {
+    cls = 'sync-err';
+    text = info.pendingCount ? `Retry (${info.pendingCount})` : 'Sync error';
+    title = info.lastError || 'Sync failed — click to retry';
   }
-  state.settings = S.mergeSettings(state.doc.settings);
+
+  pill.className = `sync-pill ${cls}`;
+  pill.title = title;
+  if (labelEl) labelEl.textContent = text;
+}
+
+function connectionBannerHtml() {
+  const info = store.getStatus();
+  if (info.status === 'unconfigured') {
+    return `<div class="card sync-banner"><div><strong>Connect your Habits Tracker server</strong><p class="muted small">You can log offline right now. Add your Tailscale server URL in <b>Data → Server connection</b> to sync with your other devices.</p></div><a class="btn primary" href="#/data">Configure server</a></div>`;
+  }
+  if (info.status === 'auth-required') {
+    return `<div class="card sync-banner sync-banner-warn"><div><strong>API token required</strong><p class="muted small">Your server requires a Bearer token to sync. Enter your token in <b>Data → Server connection</b>.</p></div><a class="btn primary" href="#/data">Enter token</a></div>`;
+  }
+  return '';
 }
 
 const entries = () => state.doc.entries;
@@ -208,6 +269,7 @@ function renderHome() {
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
   main.innerHTML = `
+  ${connectionBannerHtml()}
   <section class="hero home-hero">
     <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
     <p class="muted">${longDate(today)}</p>
@@ -255,6 +317,7 @@ function renderDashboard() {
   const quickAction = A.quickStampAction(e, { today, hour, time: nowHHMM });
 
   main.innerHTML = `
+  ${connectionBannerHtml()}
   <section class="hero${quickAction ? ' hero-split' : ''}">
     <div class="hero-main">
       <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
@@ -369,12 +432,9 @@ function renderDashboard() {
       const clickTime = `${String(clickNow.getHours()).padStart(2, '0')}:${String(clickNow.getMinutes()).padStart(2, '0')}`;
       const liveAction = { ...quickAction, time: clickTime };
       const { key: targetKey, entry: updatedEntry } = A.applyQuickStamp(entries(), liveAction);
-      const prevEntry = entries()[targetKey];
-      entries()[targetKey] = updatedEntry;
       try {
-        await persist();
+        await saveEntries({ [targetKey]: updatedEntry });
       } catch (err) {
-        if (prevEntry !== undefined) entries()[targetKey] = prevEntry; else delete entries()[targetKey];
         quickBtn.disabled = false;
         return toast(`Could not save: ${esc(err.message)}`, 'error');
       }
@@ -762,15 +822,9 @@ function renderLog(key) {
       return toast('Nothing to save yet – fill in at least one field.', 'warn');
     }
     const { prevKey, prevEntry: nextPrev, curEntry: nextCur } = S.mergeNightLog(entries(), key, draft);
-    const oldPrev = entries()[prevKey];
-    const oldCur = entries()[key];
-    if (nextPrev) entries()[prevKey] = nextPrev; else delete entries()[prevKey];
-    if (nextCur) entries()[key] = nextCur; else delete entries()[key];
     try {
-      await persist();
+      await saveEntries({ [prevKey]: nextPrev, [key]: nextCur });
     } catch (err) {
-      if (oldPrev !== undefined) entries()[prevKey] = oldPrev; else delete entries()[prevKey];
-      if (oldCur !== undefined) entries()[key] = oldCur; else delete entries()[key];
       return toast(`Could not save: ${esc(err.message)}`, 'error');
     }
     toast('Saved!');
@@ -784,17 +838,11 @@ function renderLog(key) {
   if (del) del.onclick = async () => {
     if (!confirm(`Delete the sleep data shown for ${longDate(key)}?`)) return;
     const { prevKey, prevEntry: nextPrev, curEntry: nextCur } = S.mergeNightLog(entries(), key, { night: {}, morning: {}, tonight: {} });
-    const oldPrev = entries()[prevKey];
-    const oldCur = entries()[key];
-    if (nextPrev) entries()[prevKey] = nextPrev; else delete entries()[prevKey];
-    if (nextCur) entries()[key] = nextCur; else delete entries()[key];
     try {
-      await persist();
+      await saveEntries({ [prevKey]: nextPrev, [key]: nextCur });
       toast('Day deleted');
       renderLog(key);
     } catch (err) {
-      if (oldPrev !== undefined) entries()[prevKey] = oldPrev; else delete entries()[prevKey];
-      if (oldCur !== undefined) entries()[key] = oldCur; else delete entries()[key];
       toast(`Could not delete: ${esc(err.message)}`, 'error');
     }
   };
@@ -1225,17 +1273,9 @@ function renderAssist(targetKey) {
         return;
       }
       const touched = A.mergeAssistedDraft(entries(), draft);
-      const backups = {};
-      for (const [k, v] of Object.entries(touched)) {
-        backups[k] = entries()[k];
-        if (v) entries()[k] = v; else delete entries()[k];
-      }
       try {
-        await persist();
+        await saveEntries(touched);
       } catch (err) {
-        for (const [k, old] of Object.entries(backups)) {
-          if (old !== undefined) entries()[k] = old; else delete entries()[k];
-        }
         return toast(`Could not save: ${esc(err.message)}`, 'error');
       }
       toast('Saved!');
@@ -1627,9 +1667,8 @@ function renderGoals() {
   document.getElementById('reset').onclick = async () => {
     if (!confirm('Reset all sleep objectives to their default values? Your profile is kept.')) return;
     // Only drop the sleep objectives; settings of removed features are preserved.
-    const current = state.doc.settings.objectives || {};
-    state.doc.settings.objectives = Object.fromEntries(Object.entries(current).filter(([k]) => !(k in S.DEFAULT_OBJECTIVES)));
-    await persist();
+    const resetPatch = Object.fromEntries(Object.keys(S.DEFAULT_OBJECTIVES).map((k) => [k, null]));
+    await saveSettings({ objectives: resetPatch });
     toast('Objectives reset');
     renderGoals();
   };
@@ -1637,18 +1676,17 @@ function renderGoals() {
     ev.preventDefault();
     const f = new FormData(form);
     const num = (k) => (f.get(k) === '' || f.get(k) == null ? null : Number(f.get(k)));
-    // Start from the stored objectives so settings of removed features are preserved.
-    const objectives = { ...(state.doc.settings.objectives || {}) };
+    // Only patch sleep objectives so settings of removed features are preserved.
+    const objectivesPatch = {};
     for (const [k, , type] of TIERED) {
-      objectives[k] = Object.fromEntries(['ideal', 'goal', 'critical'].map((t) => [t, type === 'time' ? f.get(`${k}.${t}`) : num(`${k}.${t}`)]));
+      objectivesPatch[k] = Object.fromEntries(['ideal', 'goal', 'critical'].map((t) => [t, type === 'time' ? f.get(`${k}.${t}`) : num(`${k}.${t}`)]));
     }
-    objectives.sleepNeed = num('sleepNeed');
-    state.doc.settings = {
-      ...state.doc.settings, objectives,
-      profile: { ...(state.doc.settings.profile || {}), name: f.get('name').trim() },
-    };
+    objectivesPatch.sleepNeed = num('sleepNeed');
     try {
-      await persist();
+      await saveSettings({
+        objectives: objectivesPatch,
+        profile: { name: f.get('name').trim() },
+      });
       toast('Objectives saved');
     } catch (err) {
       toast(`Could not save: ${esc(err.message)}`, 'error');
@@ -1668,21 +1706,94 @@ function download(name, content, type) {
 
 function renderData() {
   const keys = loggedKeys();
+  const cfg = store.getConnectionConfig();
+  const syncInfo = store.getStatus();
+  const lastSyncLabel = syncInfo.lastSyncedAt ? new Date(syncInfo.lastSyncedAt).toLocaleString() : 'Never';
   main.innerHTML = `
-  <div class="page-head"><h1>${ico('database')} Your data</h1></div>
+  <div class="page-head"><h1>${ico('database')} Your data & sync</h1></div>
+  <section class="card">
+    <div class="card-head">
+      <h3>Server connection & multi-device sync</h3>
+      <span class="small muted">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${esc(lastSyncLabel)}</span>
+    </div>
+    <p class="muted small">${cfg.isNative
+      ? 'Enter your private Tailscale server URL (e.g. <code>https://habit-tracker.&lt;tailnet&gt;.ts.net</code>) to synchronize this tablet with your server.'
+      : 'Leave Server URL blank when opening this app directly from your server. On a tablet app, enter your Tailscale HTTPS URL.'}</p>
+    <form id="conn-form" class="conn-form">
+      <div class="grid cards2">
+        <label>Server URL
+          <input type="url" name="serverUrl" value="${esc(cfg.serverUrl)}" placeholder="${cfg.isNative ? 'https://habit-tracker.tailnet.ts.net' : 'Same origin (blank)'}">
+        </label>
+        <label>API Bearer Token <span class="muted small">(optional)</span>
+          <input type="password" name="apiToken" value="${esc(cfg.apiToken)}" placeholder="Leave blank if API_TOKEN is not set" autocomplete="off">
+        </label>
+      </div>
+      <div class="row">
+        <button type="submit" class="btn primary">${ico('save')} Save & sync</button>
+        <button type="button" class="btn" id="conn-test">Test connection</button>
+        <button type="button" class="btn" id="conn-sync">Sync now</button>
+      </div>
+      <p class="muted small" id="conn-msg">Device ID: <code>${esc(cfg.clientId)}</code>${syncInfo.lastError ? ` · Last issue: ${esc(syncInfo.lastError)}` : ''}</p>
+    </form>
+  </section>
+
   <section class="grid cards2">
     <div class="card">
       <h3>Export</h3>
-      <p class="muted">${keys.length} days logged${keys.length ? ` (${shortDate(keys[0])} → ${shortDate(keys.at(-1))})` : ''}. Data is stored locally in <code>data/data.json</code>, with a daily backup in <code>data/backups/</code>.</p>
+      <p class="muted">${keys.length} days logged${keys.length ? ` (${shortDate(keys[0])} → ${shortDate(keys.at(-1))})` : ''}. Server data is stored in SQLite (<code>data/habits.db</code>) with daily JSON backups in <code>data/backups/</code>, and cached locally on this device for offline use.</p>
       <div class="row"><button class="btn primary" id="exp-json">${ico('download')} Download JSON backup</button><button class="btn" id="exp-csv">${ico('download')} Export CSV (Excel)</button></div>
     </div>
     <div class="card">
       <h3>Import</h3>
-      <p class="muted">Restore a JSON backup exported from this app. Existing days with the same date are replaced.</p>
+      <p class="muted">Restore a JSON backup exported from this app. Matching dates are merged cleanly and synced across all devices.</p>
       <input type="file" id="imp" accept=".json,application/json">
       <p class="muted small">To import an Excel workbook in the original template format, run:<br><code>python tools/import_excel.py "path\\to\\Habits Template.xlsx"</code></p>
     </div>
   </section>`;
+
+  const connForm = document.getElementById('conn-form');
+  const connMsg = document.getElementById('conn-msg');
+  connForm.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(connForm);
+    const serverUrl = normalizeServerUrl(f.get('serverUrl'));
+    const apiToken = String(f.get('apiToken') || '').trim();
+    const res = await store.updateConnection({ serverUrl, apiToken });
+    refreshStateFromStore();
+    if (res.ok) {
+      toast('Connected & synced!');
+      renderData();
+    } else {
+      const msg = res.status?.lastError || 'Could not sync with server';
+      toast(esc(msg), 'warn');
+      renderData();
+    }
+  };
+  document.getElementById('conn-test').onclick = async () => {
+    const f = new FormData(connForm);
+    const serverUrl = normalizeServerUrl(f.get('serverUrl'));
+    const apiToken = String(f.get('apiToken') || '').trim();
+    connMsg.textContent = 'Testing connection…';
+    try {
+      const h = await store.testConnection({ serverUrl, apiToken });
+      if (h.authRequired && !h.authenticated) {
+        connMsg.textContent = `Server v${h.version} reachable, but a valid API Bearer token is required.`;
+        toast('Server reachable — valid API token required', 'warn');
+      } else {
+        connMsg.textContent = `Connected to server v${h.version} (rev ${h.serverRev ?? 0}${h.authRequired ? ', token verified' : ''}).`;
+        toast('Connection successful!');
+      }
+    } catch (err) {
+      connMsg.textContent = `Connection failed: ${err.message}`;
+      toast(`Connection failed: ${esc(err.message)}`, 'error');
+    }
+  };
+  document.getElementById('conn-sync').onclick = async () => {
+    const ok = await store.syncNow();
+    refreshStateFromStore();
+    toast(ok ? 'Synced!' : (store.getStatus().lastError || 'Offline — will sync when connected'), ok ? 'ok' : 'warn');
+    renderData();
+  };
 
   document.getElementById('exp-json').onclick = () => download(`sleep-backup-${todayKey()}.json`, JSON.stringify(state.doc, null, 2), 'application/json');
   document.getElementById('exp-csv').onclick = () => {
@@ -1702,18 +1813,11 @@ function renderData() {
       const doc = JSON.parse(await file.text());
       if (!doc.entries || typeof doc.entries !== 'object') throw new Error('No "entries" found in file');
       const n = Object.keys(doc.entries).length;
-      if (!confirm(`Import ${n} days from ${file.name}? Days with the same date will be replaced.`)) return;
-      const backup = JSON.parse(JSON.stringify(state.doc));
-      Object.assign(state.doc.entries, doc.entries);
-      if (doc.settings && confirm('Also import objectives and profile from this file?')) state.doc.settings = doc.settings;
-      try {
-        await persist();
-      } catch (err) {
-        state.doc = backup;
-        state.settings = S.mergeSettings(state.doc.settings);
-        throw err;
-      }
-      toast(`Imported ${n} days`);
+      if (!confirm(`Import ${n} days from ${file.name}? Matching dates will be updated.`)) return;
+      const importSettings = Boolean(doc.settings && confirm('Also import objectives and profile from this file?'));
+      const res = await store.importBackup(doc, { importSettings });
+      refreshStateFromStore();
+      toast(res.mode === 'offline-queued' ? `Imported ${n} days offline (queued to sync)` : `Imported ${n} days`);
       renderData();
     } catch (err) {
       toast(`Import failed: ${esc(err.message)}`, 'error');
@@ -1777,6 +1881,70 @@ document.getElementById('theme').onclick = () => {
   localStorage.setItem('theme', dark ? 'dark' : 'light');
 };
 
-load().then(route).catch((err) => {
-  main.innerHTML = `<div class="card"><h2>${ico('alert')} Could not load your data</h2><p>${esc(err.message)}</p><p>Make sure the app is started with <code>node server.js</code> (or <code>start.bat</code>) and open <a href="http://localhost:4321">http://localhost:4321</a>.</p></div>`;
+document.getElementById('sync-pill')?.addEventListener('click', async () => {
+  const info = store.getStatus();
+  if (info.status === 'unconfigured' || info.status === 'auth-required') {
+    location.hash = '#/data';
+    return;
+  }
+  const ok = await store.syncNow();
+  refreshStateFromStore();
+  if (ok) toast('Synced!');
+  else if (store.getStatus().status === 'offline') toast('Offline — changes stay queued locally', 'warn');
+});
+
+store.onStatus((info) => {
+  updateSyncPill(info);
+});
+
+const READ_ONLY_VIEWS = new Set(['home', 'dashboard', 'stats', 'history', 'data']);
+store.onRemoteChange(() => {
+  refreshStateFromStore();
+  const { view, arg } = currentRoute();
+  if (READ_ONLY_VIEWS.has(view)) {
+    const y = window.scrollY;
+    ROUTES[view](arg);
+    window.scrollTo(0, y);
+  } else {
+    toast('Updated from another device');
+  }
+});
+
+// Capacitor native Android integration (safe no-op in regular browsers)
+function setupCapacitorLifecycle() {
+  const capApp = window.Capacitor?.Plugins?.App;
+  if (!capApp) return;
+  capApp.addListener('appStateChange', ({ isActive }) => {
+    if (isActive) store.syncNow();
+  });
+  capApp.addListener('backButton', ({ canGoBack }) => {
+    if (state.expandedChart) {
+      closeChartModal();
+      return;
+    }
+    const { view } = currentRoute();
+    if (view !== 'home') {
+      if (canGoBack) history.back();
+      else location.hash = '#/home';
+    } else {
+      capApp.exitApp();
+    }
+  });
+}
+
+// Register PWA Service Worker when running in browser (skip inside Capacitor native WebView)
+function registerServiceWorker() {
+  if (window.Capacitor?.isNativePlatform?.()) return;
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+load().then(() => {
+  updateSyncPill();
+  setupCapacitorLifecycle();
+  registerServiceWorker();
+  route();
+}).catch((err) => {
+  main.innerHTML = `<div class="card"><h2>${ico('alert')} Could not initialize local store</h2><p>${esc(err.message)}</p></div>`;
 });

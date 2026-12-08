@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as A from '../public/js/assisted.js';
+import * as A from '../public/shared/assisted.js';
 
 test('blockStatus detects empty, partial, and complete night and morning blocks', () => {
   const entries = {

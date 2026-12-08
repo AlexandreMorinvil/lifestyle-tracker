@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import re
 import sys
+import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -143,7 +144,26 @@ def convert_objectives(obj):
 
 def main(argv):
     force = "--force" in argv
-    args = [a for a in argv if a != "--force"]
+    server_url = None
+    api_token = None
+    args = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--force":
+            i += 1
+            continue
+        if a == "--server" and i + 1 < len(argv):
+            server_url = argv[i + 1].rstrip("/")
+            i += 2
+            continue
+        if a == "--token" and i + 1 < len(argv):
+            api_token = argv[i + 1]
+            i += 2
+            continue
+        args.append(a)
+        i += 1
+
     if args:
         xlsx = Path(args[0])
     else:
@@ -180,6 +200,16 @@ def main(argv):
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8")
     print("Imported %d day(s), skipped %d existing day(s) -> %s" % (imported, skipped, out))
+
+    if server_url:
+        payload = json.dumps({"mode": "merge", "importSettings": True, "document": doc}).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if api_token:
+            headers["Authorization"] = "Bearer " + api_token
+        req = urllib.request.Request(server_url + "/api/v1/import", data=payload, headers=headers, method="POST")
+        with urllib.request.urlopen(req) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+        print("Synced to server %s (rev %s, %d entries)" % (server_url, res.get("serverRev"), res.get("importedEntries", 0)))
 
 
 if __name__ == "__main__":
