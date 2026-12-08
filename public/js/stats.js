@@ -132,6 +132,20 @@ export function hasNightLog(entries, key) {
 }
 
 /**
+ * Sorted list of morning dates `k` that have any logged night (`k - 1`) or morning (`k`) sleep data.
+ * Ensures every logged night field appears on the morning row it belongs to, and no sleep data is omitted.
+ */
+export function nightLogKeys(entries) {
+  const keys = new Set();
+  for (const [k, e] of Object.entries(entries || {})) {
+    if (!e) continue;
+    if (MORNING_AND_LEGACY.some((f) => e[f] != null && e[f] !== '')) keys.add(k);
+    if (NIGHT_FIELDS.some((f) => e[f] != null && e[f] !== '')) keys.add(addDays(k, 1));
+  }
+  return [...keys].sort();
+}
+
+/**
  * Returns updated entry objects (or null when empty) for `prevKey` (`key - 1`) and `key`
  * after applying `night` fields to `prevKey`, `morning` fields to `key`, and optionally
  * `tonight` fields to `key` (preserving all unrelated fields such as `prevKey`'s morning,

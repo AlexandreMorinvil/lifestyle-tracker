@@ -211,3 +211,15 @@ test('hasNightLog checks previous night fields and current morning fields only',
   assert.equal(S.hasNightLog({ ...entries, '2026-01-01': { ...entries['2026-01-01'], bedtime: '22:30' } }, '2026-01-02'), true);
   assert.equal(S.hasNightLog({ ...entries, '2026-01-02': { ...entries['2026-01-02'], wake: '06:45' } }, '2026-01-02'), true);
 });
+
+test('nightLogKeys pairs night fields with the next morning and ignores archived-only entries', () => {
+  const entries = {
+    '2026-12-06': { steps: 5000, sport: 'Run' },
+    '2026-12-07': { bedtime: '04:00', screenInBedMin: 20, screenNote: 'Phone' },
+    '2026-12-08': { wake: '09:30', outOfBed: '10:15', disrupted: true, disruptedMin: 30, napMin: 0, sleepNote: 'Nightmare' },
+    '2026-12-09': { bedtime: '23:15' },
+  };
+  // Dec 7 night + Dec 8 morning collapse into a single row '2026-12-08';
+  // Dec 9 night (with no Dec 10 morning yet) still appears under '2026-12-10'.
+  assert.deepEqual(S.nightLogKeys(entries), ['2026-12-08', '2026-12-10']);
+});
