@@ -1,0 +1,289 @@
+// Pure guided / assisted fill planning and merging logic. No DOM access so it can be unit-tested.
+import * as S from './stats.js';
+
+export const NIGHT_CORE_FIELDS = ['bedtime', 'screenInBedMin'];
+export const MORNING_CORE_FIELDS = ['wake', 'outOfBed', 'disrupted', 'napMin'];
+
+/**
+ * Inspects a single block (`night` or `morning` on `key`) and returns:
+ * - status: 'empty' | 'partial' | 'complete'
+ * - filled: array of core field names that already have values
+ * - missing: array of core field names that are missing
+ * - values: normalized current values for the block
+ */
+export function blockStatus(entries, key, part) {
+  const e = entries?.[key] || {};
+  if (part === 'night') {
+    const values = {
+      bedtime: e.bedtime || '',
+      screenInBedMin: e.screenInBedMin ?? null,
+      screenNote: e.screenNote || '',
+    };
+    const filled = [];
+    const missing = [];
+    if (values.bedtime) filled.push('bedtime'); else missing.push('bedtime');
+    if (values.screenInBedMin != null) filled.push('screenInBedMin'); else missing.push('screenInBedMin');
+    const hasAny = filled.length > 0 || Boolean(values.screenNote);
+    const status = missing.length === 0 ? 'complete' : hasAny ? 'partial' : 'empty';
+    return { status, filled, missing, values };
+  }
+
+  const napMin = S.napMinutes(e);
+  const values = {
+    wake: e.wake || '',
+    outOfBed: e.outOfBed || '',
+    disrupted: typeof e.disrupted === 'boolean' ? e.disrupted : null,
+    disruptedMin: e.disrupted === true ? (e.disruptedMin ?? 0) : null,
+    napMin,
+    sleepNote: e.sleepNote || '',
+  };
+  const filled = [];
+  const missing = [];
+  if (values.wake) filled.push('wake'); else missing.push('wake');
+  if (values.outOfBed) filled.push('outOfBed'); else missing.push('outOfBed');
+  if (values.disrupted !== null) filled.push('disrupted'); else missing.push('disrupted');
+  if (values.napMin != null) filled.push('napMin'); else missing.push('napMin');
+  const hasAny = filled.length > 0 || Boolean(values.sleepNote);
+  const status = missing.length === 0 ? 'complete' : hasAny ? 'partial' : 'empty';
+  return { status, filled, missing, values };
+}
+
+/**
+ * Chooses the ordered list of blocks (`{ key, part }`) to guide the user through,
+ * based on the time of day (`hour`: 0..23) and optional explicit `targetKey`.
+ */
+export function planBlocks(entries, { today, hour = 12, targetKey = null } = {}) {
+  const key = targetKey && /^\d{4}-\d{2}-\d{2}$/.test(targetKey) ? targetKey : today;
+  const prevKey = S.addDays(key, -1);
+
+  // Explicit past day (e.g. opened from a specific day's Log page or catch-up chip)
+  if (targetKey && targetKey !== today) {
+    return [
+      { key: prevKey, part: 'night' },
+      { key, part: 'morning' },
+    ];
+  }
+
+  // After midnight (00:00 - 03:59): user is likely still awake from yesterday's night.
+  // Only include yesterday's morning if it's still incomplete; focus on last night (prevKey night).
+  if (hour < 4) {
+    const blocks = [];
+    const yMorning = blockStatus(entries, prevKey, 'morning');
+    if (yMorning.status !== 'complete') {
+      blocks.push({ key: prevKey, part: 'morning' });
+    }
+    blocks.push({ key: prevKey, part: 'night' });
+    return blocks;
+  }
+
+  // Morning & daytime (04:00 - 20:59): yesterday night + this morning.
+  const blocks = [
+    { key: prevKey, part: 'night' },
+    { key: today, part: 'morning' },
+  ];
+
+  // Late evening (21:00 - 23:59): also offer tonight's bedtime/screen block.
+  if (hour >= 21) {
+    blocks.push({ key: today, part: 'night' });
+  }
+
+  return blocks;
+}
+
+/**
+ * Finds recent days (before `today`, up to `lookbackDays` back) where the sleep log
+ * for the night ending on that day (`d - 1` night or `d` morning) is not complete.
+ * Returned most-recent first.
+ */
+export function findRecentIncompleteDays(entries, today, { lookbackDays = 5, excludeKeys = [] } = {}) {
+  const excluded = new Set(excludeKeys);
+  const out = [];
+  for (let i = 1; i <= lookbackDays; i++) {
+    const key = S.addDays(today, -i);
+    if (excluded.has(key)) continue;
+    const night = blockStatus(entries, S.addDays(key, -1), 'night');
+    const morning = blockStatus(entries, key, 'morning');
+    if (night.status !== 'complete' || morning.status !== 'complete') {
+      out.push({
+        key,
+        nightStatus: night.status,
+        morningStatus: morning.status,
+        missingCount: night.missing.length + morning.missing.length,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Human-friendly label for a block relative to `today`.
+ */
+export function blockLabel(key, part, today, formatShortDate) {
+  const yesterday = S.addDays(today, -1);
+  if (part === 'night') {
+    if (key === today) return 'Tonight';
+    if (key === yesterday) return 'Yesterday night';
+    return `Night of ${formatShortDate ? formatShortDate(key) : key}`;
+  }
+  if (key === today) return 'This morning';
+  if (key === yesterday) return 'Yesterday morning';
+  return `Morning of ${formatShortDate ? formatShortDate(key) : key}`;
+}
+
+/**
+ * Builds the flat list of wizard steps for the given `blocks`.
+ *
+ * - Complete blocks emit a single `confirm` step unless their `blockId` (`${key}:${part}`)
+ *   is in `expandedBlocks`.
+ * - Partial blocks ask only the missing fields (plus optional note if not yet filled),
+ *   unless expanded (in which case all fields are asked).
+ * - Empty blocks ask all fields one by one.
+ * - A conditional `disruptedMin` step is included right after `disrupted` when `disrupted === true`
+ *   in the current draft (or existing entry).
+ * - Ends with a `review` step.
+ */
+export function buildSteps(entries, blocks, { draft = {}, expandedBlocks = new Set() } = {}) {
+  const steps = [];
+
+  for (const block of blocks) {
+    const { key, part } = block;
+    const blockId = `${key}:${part}`;
+    const info = blockStatus(entries, key, part);
+    const expanded = expandedBlocks.has(blockId);
+
+    if (info.status === 'complete' && !expanded) {
+      steps.push({
+        id: `${blockId}:confirm`,
+        type: 'confirm',
+        blockId,
+        key,
+        part,
+        info,
+      });
+      continue;
+    }
+
+    const askAll = expanded || info.status === 'empty';
+    const d = draft[blockId] || {};
+
+    if (part === 'night') {
+      if (askAll || info.missing.includes('bedtime')) {
+        steps.push({ id: `${blockId}:bedtime`, type: 'question', field: 'bedtime', blockId, key, part });
+      }
+      if (askAll || info.missing.includes('screenInBedMin')) {
+        steps.push({ id: `${blockId}:screenInBedMin`, type: 'question', field: 'screenInBedMin', blockId, key, part });
+      }
+      if (askAll || !info.values.screenNote) {
+        steps.push({ id: `${blockId}:screenNote`, type: 'question', field: 'screenNote', blockId, key, part, optional: true });
+      }
+    } else {
+      if (askAll || info.missing.includes('wake')) {
+        steps.push({ id: `${blockId}:wake`, type: 'question', field: 'wake', blockId, key, part });
+      }
+      if (askAll || info.missing.includes('outOfBed')) {
+        steps.push({ id: `${blockId}:outOfBed`, type: 'question', field: 'outOfBed', blockId, key, part });
+      }
+      const askDisrupted = askAll || info.missing.includes('disrupted');
+      if (askDisrupted) {
+        steps.push({ id: `${blockId}:disrupted`, type: 'question', field: 'disrupted', blockId, key, part });
+      }
+      const curDisrupted = d.disrupted !== undefined ? d.disrupted : info.values.disrupted;
+      if (curDisrupted === true && (askDisrupted || expanded)) {
+        steps.push({ id: `${blockId}:disruptedMin`, type: 'question', field: 'disruptedMin', blockId, key, part });
+      }
+      if (askAll || info.missing.includes('napMin')) {
+        steps.push({ id: `${blockId}:napMin`, type: 'question', field: 'napMin', blockId, key, part });
+      }
+      if (askAll || !info.values.sleepNote) {
+        steps.push({ id: `${blockId}:sleepNote`, type: 'question', field: 'sleepNote', blockId, key, part, optional: true });
+      }
+    }
+  }
+
+  steps.push({ id: 'review', type: 'review' });
+  return steps;
+}
+
+/**
+ * Adds `deltaMin` minutes to an "HH:MM" string, wrapping around 24h. Returns null if invalid.
+ */
+export function addMinutesToTime(hhmm, deltaMin) {
+  const m = S.toMinutes(hhmm);
+  if (m == null) return null;
+  return S.formatMinutes(m + deltaMin);
+}
+
+/**
+ * Computes updated entry objects for every date touched by `draft` without mutating `entries`.
+ * Preserves all unrelated fields (archived non-sleep fields, and the untouched part of each day).
+ *
+ * `draft` is a map `{ [`${key}:${part}`]: { field: value, ... } }`.
+ * Returns `{ [key]: updatedEntryOrNull }`.
+ */
+export function mergeAssistedDraft(entries, draft) {
+  const touched = {};
+
+  for (const [blockId, patch] of Object.entries(draft || {})) {
+    if (!patch || !Object.keys(patch).length) continue;
+    const [key, part] = blockId.split(':');
+    if (!key || (part !== 'night' && part !== 'morning')) continue;
+
+    const base = { ...(key in touched ? (touched[key] || {}) : (entries?.[key] || {})) };
+
+    if (part === 'night') {
+      if ('bedtime' in patch) {
+        const v = String(patch.bedtime || '').trim();
+        if (v) base.bedtime = v; else delete base.bedtime;
+      }
+      if ('screenInBedMin' in patch) {
+        const v = patch.screenInBedMin;
+        if (v != null && v !== '' && !Number.isNaN(Number(v))) base.screenInBedMin = Number(v);
+        else delete base.screenInBedMin;
+      }
+      if ('screenNote' in patch) {
+        const v = String(patch.screenNote || '').trim();
+        if (v) base.screenNote = v; else delete base.screenNote;
+      }
+    } else {
+      if ('wake' in patch) {
+        const v = String(patch.wake || '').trim();
+        if (v) base.wake = v; else delete base.wake;
+      }
+      if ('outOfBed' in patch) {
+        const v = String(patch.outOfBed || '').trim();
+        if (v) base.outOfBed = v; else delete base.outOfBed;
+      }
+      if ('disrupted' in patch) {
+        if (typeof patch.disrupted === 'boolean') {
+          base.disrupted = patch.disrupted;
+          if (!patch.disrupted) delete base.disruptedMin;
+        } else {
+          delete base.disrupted;
+          delete base.disruptedMin;
+        }
+      }
+      if ('disruptedMin' in patch && base.disrupted === true) {
+        const v = patch.disruptedMin;
+        if (v != null && v !== '' && !Number.isNaN(Number(v)) && Number(v) >= 0) {
+          base.disruptedMin = Number(v);
+        } else {
+          delete base.disruptedMin;
+        }
+      }
+      if ('napMin' in patch) {
+        delete base.napHours;
+        const v = patch.napMin;
+        if (v != null && v !== '' && !Number.isNaN(Number(v))) base.napMin = Number(v);
+        else delete base.napMin;
+      }
+      if ('sleepNote' in patch) {
+        const v = String(patch.sleepNote || '').trim();
+        if (v) base.sleepNote = v; else delete base.sleepNote;
+      }
+    }
+
+    touched[key] = Object.keys(base).length ? base : null;
+  }
+
+  return touched;
+}
