@@ -147,3 +147,67 @@ test('napMinutes reads napMin and falls back to legacy napHours', () => {
   assert.equal(S.napMinutes({ napMin: 20, napHours: 0.5 }), 20);
   assert.equal(S.napMinutes({}), null);
 });
+
+test('mergeNightLog writes previous night and current morning without clobbering adjacent data', () => {
+  const entries = {
+    '2026-01-01': { wake: '07:30', bedtime: '01:00', screenInBedMin: 60, screenNote: 'old', steps: 5000 },
+    '2026-01-02': { wake: '08:00', napHours: 0.5, bedtime: '23:00', screenInBedMin: 0, sport: 'Run' },
+  };
+  const updated = S.mergeNightLog(entries, '2026-01-02', {
+    night: { bedtime: '22:45', screenInBedMin: 15 },
+    morning: { wake: '06:45', outOfBed: '06:50', disrupted: false, napMin: 0 },
+  });
+  assert.equal(updated.prevKey, '2026-01-01');
+  assert.deepEqual(updated.prevEntry, {
+    wake: '07:30',
+    steps: 5000,
+    bedtime: '22:45',
+    screenInBedMin: 15,
+  });
+  assert.deepEqual(updated.curEntry, {
+    bedtime: '23:00',
+    screenInBedMin: 0,
+    sport: 'Run',
+    wake: '06:45',
+    outOfBed: '06:50',
+    disrupted: false,
+    napMin: 0,
+  });
+
+  // Clearing a night log removes only prev's night fields and cur's morning fields, returning null when empty.
+  const cleared = S.mergeNightLog(
+    { '2026-01-01': { bedtime: '23:00' }, '2026-01-02': { wake: '07:00', bedtime: '22:30' } },
+    '2026-01-02',
+    { night: {}, morning: {} },
+  );
+  assert.equal(cleared.prevEntry, null);
+  assert.deepEqual(cleared.curEntry, { bedtime: '22:30' });
+
+  // Passing `tonight` updates cur's night fields (which become the next day's previous night) while preserving archived fields.
+  const withTonight = S.mergeNightLog(entries, '2026-01-02', {
+    night: { bedtime: '22:45', screenInBedMin: 0 },
+    morning: { wake: '06:45', napMin: 0 },
+    tonight: { bedtime: '23:30', screenInBedMin: 30, screenNote: 'Phone' },
+  });
+  assert.deepEqual(withTonight.curEntry, {
+    sport: 'Run',
+    wake: '06:45',
+    napMin: 0,
+    bedtime: '23:30',
+    screenInBedMin: 30,
+    screenNote: 'Phone',
+  });
+  const nextDayEntries = { '2026-01-01': withTonight.prevEntry, '2026-01-02': withTonight.curEntry };
+  assert.equal(S.nightMetrics(nextDayEntries, '2026-01-03').bedtime, S.bedtimeMinutes('23:30'));
+  assert.equal(S.nightMetrics(nextDayEntries, '2026-01-03').screenInBed, 30);
+});
+
+test('hasNightLog checks previous night fields and current morning fields only', () => {
+  const entries = {
+    '2026-01-01': { wake: '07:00', steps: 4000 },
+    '2026-01-02': { bedtime: '23:00', sport: 'Gym' },
+  };
+  assert.equal(S.hasNightLog(entries, '2026-01-02'), false);
+  assert.equal(S.hasNightLog({ ...entries, '2026-01-01': { ...entries['2026-01-01'], bedtime: '22:30' } }, '2026-01-02'), true);
+  assert.equal(S.hasNightLog({ ...entries, '2026-01-02': { ...entries['2026-01-02'], wake: '06:45' } }, '2026-01-02'), true);
+});

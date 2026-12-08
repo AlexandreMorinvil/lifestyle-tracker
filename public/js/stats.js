@@ -14,9 +14,12 @@ export const DEFAULT_SETTINGS = {
   objectives: DEFAULT_OBJECTIVES,
 };
 
+export const NIGHT_FIELDS = ['bedtime', 'screenInBedMin', 'screenNote'];
+export const MORNING_FIELDS = ['wake', 'outOfBed', 'napMin', 'disrupted', 'disruptedMin', 'sleepNote'];
 /** Entry fields managed by the sleep log. Any other field in an entry is preserved untouched. */
-export const SLEEP_FIELDS = ['wake', 'outOfBed', 'napMin', 'bedtime', 'disrupted', 'disruptedMin', 'sleepNote', 'screenInBedMin', 'screenNote'];
+export const SLEEP_FIELDS = [...MORNING_FIELDS, ...NIGHT_FIELDS];
 const LEGACY_SLEEP_FIELDS = ['napHours'];
+const MORNING_AND_LEGACY = [...MORNING_FIELDS, ...LEGACY_SLEEP_FIELDS];
 
 // Metrics where a lower value is better.
 const LOWER_IS_BETTER = new Set(['bedtime', 'wake', 'outOfBed', 'screenInBed']);
@@ -114,6 +117,36 @@ export function formatHours(h) {
 /** True when an entry holds at least one sleep field (entries may also carry archived non-sleep fields). */
 export function hasSleepData(entry) {
   return Boolean(entry) && [...SLEEP_FIELDS, ...LEGACY_SLEEP_FIELDS].some((f) => entry[f] != null && entry[f] !== '');
+}
+
+function omitFields(entry, fields) {
+  return Object.fromEntries(Object.entries(entry || {}).filter(([k]) => !fields.includes(k)));
+}
+
+/** True when the sleep log for the night ending on `key` (`key - 1` night + `key` morning) has any data. */
+export function hasNightLog(entries, key) {
+  const prev = entries[addDays(key, -1)];
+  const cur = entries[key];
+  return (Boolean(prev) && NIGHT_FIELDS.some((f) => prev[f] != null && prev[f] !== ''))
+    || (Boolean(cur) && MORNING_AND_LEGACY.some((f) => cur[f] != null && cur[f] !== ''));
+}
+
+/**
+ * Returns updated entry objects (or null when empty) for `prevKey` (`key - 1`) and `key`
+ * after applying `night` fields to `prevKey`, `morning` fields to `key`, and optionally
+ * `tonight` fields to `key` (preserving all unrelated fields such as `prevKey`'s morning,
+ * `key`'s night when `tonight` is omitted, and archived non-sleep fields).
+ */
+export function mergeNightLog(entries, key, { night = {}, morning = {}, tonight } = {}) {
+  const prevKey = addDays(key, -1);
+  const nextPrev = { ...omitFields(entries[prevKey], NIGHT_FIELDS), ...night };
+  const curOmit = tonight !== undefined ? [...MORNING_AND_LEGACY, ...NIGHT_FIELDS] : MORNING_AND_LEGACY;
+  const nextCur = { ...omitFields(entries[key], curOmit), ...morning, ...(tonight || {}) };
+  return {
+    prevKey,
+    prevEntry: Object.keys(nextPrev).length ? nextPrev : null,
+    curEntry: Object.keys(nextCur).length ? nextCur : null,
+  };
 }
 
 /** Nap duration in minutes (supports both `napMin` and legacy `napHours`). */

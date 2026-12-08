@@ -73,9 +73,6 @@ const isLogged = (key) => S.hasSleepData(entries()[key]);
 const loggedKeys = () => Object.keys(entries()).filter(isLogged).sort();
 const context = () => I.buildContext(entries(), state.settings, todayKey());
 
-/** Fields of an entry that the sleep log does not manage (kept from removed features, see docs/FUTURE_FEATURES.md). */
-const otherFields = (entry) => Object.fromEntries(Object.entries(entry || {}).filter(([k]) => !S.SLEEP_FIELDS.includes(k) && k !== 'napHours'));
-
 // ---------------- ui helpers ----------------
 
 function toast(msg, kind = 'ok') {
@@ -323,8 +320,7 @@ function scoreLabel(s) {
   return 'Rough night';
 }
 
-function glance(key) {
-  const all = entries();
+function glance(key, all = entries()) {
   const prevKey = S.addDays(key, -1);
   const prev = all[prevKey] || {};
   const e = all[key] || {};
@@ -476,46 +472,65 @@ function streakList(ctx) {
 
 function renderLog(key) {
   if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) key = todayKey();
-  const e = entries()[key] || {};
   const prev = S.addDays(key, -1), next = S.addDays(key, 1);
+  const prevEntry = entries()[prev] || {};
+  const e = entries()[key] || {};
+  const vp = (k) => esc(prevEntry[k] ?? '');
   const v = (k) => esc(e[k] ?? '');
-  const isToday = key === todayKey();
-  const logged = isLogged(key);
+  const today = todayKey();
+  const isToday = key === today;
+  const dayHeading = isToday
+    ? 'Today'
+    : key === S.addDays(today, -1)
+      ? 'Yesterday'
+      : key === S.addDays(today, -2)
+        ? 'Day before yesterday'
+        : shortDate(key);
+  const logged = S.hasNightLog(entries(), key) || isLogged(key);
 
   main.innerHTML = `
   <div class="log-head">
     <a class="btn" href="#/log/${prev}" title="Previous day">←</a>
-    <div class="log-title"><h1>${isToday ? 'Today' : shortDate(key)}</h1><input type="date" id="pick" value="${key}" max="${todayKey()}"></div>
-    <a class="btn ${key >= todayKey() ? 'disabled' : ''}" href="#/log/${next}" title="Next day">→</a>
+    <div class="log-title"><h1>${dayHeading}</h1><input type="date" id="pick" value="${key}" max="${today}"></div>
+    <a class="btn ${key >= today ? 'disabled' : ''}" href="#/log/${next}" title="Next day">→</a>
   </div>
   <p class="muted center">${longDate(key)} ${logged ? '· <span class="saved-tag">saved</span>' : '· not logged yet'}</p>
 
   <form id="log" class="log-grid" autocomplete="off">
     <fieldset class="card">
-      <legend>${ico('sunrise')} Morning</legend>
+      <legend>${ico('moon')} ${isToday ? 'Yesterday night' : `Night of ${shortDate(prev)}`}</legend>
+      <label>Went to sleep at <small class="muted">(${isToday ? 'last night' : shortDate(prev)} – after midnight is fine)</small><input type="time" name="prevBedtime" value="${vp('bedtime')}"></label>
+      <label>Screen in bed (minutes)<input type="number" min="0" step="5" name="prevScreenInBedMin" value="${vp('screenInBedMin')}"></label>
+      <div class="quick" data-target="prevScreenInBedMin">${[0, 15, 30, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
+      <label>Screen note<input name="prevScreenNote" value="${vp('screenNote')}" placeholder="e.g. tablet, phone"></label>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>${ico('sunrise')} ${isToday ? 'This morning' : `Morning of ${shortDate(key)}`}</legend>
       <label>Woke up at<input type="time" name="wake" value="${v('wake')}"></label>
       <label>Got out of bed at<input type="time" name="outOfBed" value="${v('outOfBed')}"></label>
       <div class="field"><span>Was the night disrupted?</span>
         <div class="seg">${radio('disrupted', 'no', 'No', e.disrupted === false)}${radio('disrupted', 'yes', 'Yes', e.disrupted === true)}</div></div>
       <div id="disrupted-min-wrap" ${e.disrupted === true ? '' : 'hidden'}>
-        <label>Sleep lost (minutes)<input type="number" min="0" step="5" name="disruptedMin" value="${v('disruptedMin')}" placeholder="e.g. 30"></label>
-        <div class="quick" data-target="disruptedMin">${[15, 30, 45, 60, 90].map((m) => `<button type="button" data-v="${m}">${m}m</button>`).join('')}</div>
+        <label>Sleep lost (minutes)<input type="number" min="0" step="5" name="disruptedMin" value="${esc(e.disruptedMin ?? 0)}"></label>
+        <div class="quick" data-target="disruptedMin">${[0, 15, 30, 45, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
       </div>
       <label>Sleep note<input name="sleepNote" value="${v('sleepNote')}" placeholder="e.g. woken up by noise"></label>
       <label>Nap (minutes)<input type="number" step="5" min="0" name="napMin" value="${esc(S.napMinutes(e) ?? 0)}"></label>
-      <div class="quick" data-target="napMin">${[0, 15, 20, 30, 45, 60].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
+      <div class="quick" data-target="napMin">${[0, 15, 30, 45, 60].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
     </fieldset>
 
-    <fieldset class="card">
-      <legend>${ico('moon')} Night</legend>
-      <label>Went to sleep at <small class="muted">(tonight – after midnight is fine)</small><input type="time" name="bedtime" value="${v('bedtime')}"></label>
-      <label>Screen in bed (minutes)<input type="number" min="0" step="5" name="screenInBedMin" value="${v('screenInBedMin')}"></label>
-      <div class="quick" data-target="screenInBedMin">${[0, 15, 30, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
-      <label>Screen note<input name="screenNote" value="${v('screenNote')}" placeholder="e.g. tablet, phone"></label>
+    <fieldset class="card log-tonight">
+      <legend>${ico('moon')} ${isToday ? 'This night' : `Night of ${shortDate(key)}`}</legend>
+      <p class="log-box-note">${isToday ? "Counts toward tomorrow's sleep score (not today's)." : `Counts toward ${shortDate(next)}'s sleep score.`}</p>
+      <label>Went to sleep at <small class="muted">(${isToday ? 'tonight' : shortDate(key)} – after midnight is fine)</small><input type="time" name="tonightBedtime" value="${v('bedtime')}"></label>
+      <label>Screen in bed (minutes)<input type="number" min="0" step="5" name="tonightScreenInBedMin" value="${v('screenInBedMin')}"></label>
+      <div class="quick" data-target="tonightScreenInBedMin">${[0, 15, 30, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
+      <label>Screen note<input name="tonightScreenNote" value="${v('screenNote')}" placeholder="e.g. tablet, phone"></label>
     </fieldset>
   </form>
 
-  <div class="card preview" id="preview"></div>
+  <div class="card glance-card preview" id="preview"></div>
 
   <div class="actions sticky">
     ${logged ? '<button class="btn danger" id="del">Delete day</button>' : '<span></span>'}
@@ -540,21 +555,16 @@ function renderLog(key) {
   function updatePreview() {
     disruptedWrap.hidden = form.elements.disrupted.value !== 'yes';
     const draft = readForm(form);
-    const tmp = { ...entries(), [key]: draft };
-    const s = S.dayScore(tmp, key, state.settings);
-    const m = S.nightMetrics(tmp, key);
-    const tonight = S.nightSleepHours(tmp, key);
-    const nightHint = isToday ? 'last night' : 'night before';
-    const previewHints = {
-      bedtime: nightHint,
-      screenInBed: nightHint,
-      sleepHours: isToday ? 'last night' : 'overnight',
-    };
+    const { prevKey, prevEntry: nextPrev, curEntry: nextCur } = S.mergeNightLog(entries(), key, draft);
+    const tmp = { ...entries() };
+    if (nextPrev) tmp[prevKey] = nextPrev; else delete tmp[prevKey];
+    if (nextCur) tmp[key] = nextCur; else delete tmp[key];
     document.getElementById('preview').innerHTML = `
-      <div class="preview-score">${ring((s?.score ?? 0) / 100, { size: 96, stroke: 9, label: s?.score ?? '—', sub: 'score', color: scoreColor(s?.score) })}
-      <div><b>Live sleep score preview</b><p class="small muted">Scores the night ending this morning (previous night's bedtime &amp; screen in bed through this morning's wake-up).
-      ${tonight != null ? `Tonight's sleep (until tomorrow's wake-up): <b>${S.formatHours(tonight)}</b>.` : ''}</p></div></div>
-      <div class="chips">${GLANCE_ORDER.map((k) => statusChip(k, m[k], previewHints[k] ?? null)).join('')}</div>`;
+      <div class="card-head">
+        <h3>Live sleep score preview</h3>
+        <span class="small muted">${isToday ? "Yesterday night's bedtime through this morning's wake-up" : "Previous night's bedtime through this morning's wake-up"}</span>
+      </div>
+      ${glance(key, tmp)}`;
   }
   form.addEventListener('input', updatePreview);
   form.addEventListener('change', updatePreview);
@@ -562,13 +572,19 @@ function renderLog(key) {
 
   const doSave = async () => {
     const draft = readForm(form);
-    if (!Object.keys(draft).length) return toast('Nothing to save yet – fill in at least one field.', 'warn');
-    const old = entries()[key];
-    entries()[key] = { ...otherFields(old), ...draft };
+    if (!Object.keys(draft.night).length && !Object.keys(draft.morning).length && !Object.keys(draft.tonight).length) {
+      return toast('Nothing to save yet – fill in at least one field.', 'warn');
+    }
+    const { prevKey, prevEntry: nextPrev, curEntry: nextCur } = S.mergeNightLog(entries(), key, draft);
+    const oldPrev = entries()[prevKey];
+    const oldCur = entries()[key];
+    if (nextPrev) entries()[prevKey] = nextPrev; else delete entries()[prevKey];
+    if (nextCur) entries()[key] = nextCur; else delete entries()[key];
     try {
       await persist();
     } catch (err) {
-      if (old) entries()[key] = old; else delete entries()[key];
+      if (oldPrev !== undefined) entries()[prevKey] = oldPrev; else delete entries()[prevKey];
+      if (oldCur !== undefined) entries()[key] = oldCur; else delete entries()[key];
       return toast(`Could not save: ${esc(err.message)}`, 'error');
     }
     toast('Saved!');
@@ -580,16 +596,19 @@ function renderLog(key) {
 
   const del = document.getElementById('del');
   if (del) del.onclick = async () => {
-    if (!confirm(`Delete the sleep data for ${longDate(key)}?`)) return;
-    const old = entries()[key];
-    const kept = otherFields(old);
-    if (Object.keys(kept).length) entries()[key] = kept; else delete entries()[key];
+    if (!confirm(`Delete the sleep data shown for ${longDate(key)}?`)) return;
+    const { prevKey, prevEntry: nextPrev, curEntry: nextCur } = S.mergeNightLog(entries(), key, { night: {}, morning: {}, tonight: {} });
+    const oldPrev = entries()[prevKey];
+    const oldCur = entries()[key];
+    if (nextPrev) entries()[prevKey] = nextPrev; else delete entries()[prevKey];
+    if (nextCur) entries()[key] = nextCur; else delete entries()[key];
     try {
       await persist();
       toast('Day deleted');
       renderLog(key);
     } catch (err) {
-      entries()[key] = old;
+      if (oldPrev !== undefined) entries()[prevKey] = oldPrev; else delete entries()[prevKey];
+      if (oldCur !== undefined) entries()[key] = oldCur; else delete entries()[key];
       toast(`Could not delete: ${esc(err.message)}`, 'error');
     }
   };
@@ -599,25 +618,40 @@ function radio(name, value, label, checked) {
   return `<label class="seg-opt"><input type="radio" name="${esc(name)}" value="${esc(value)}" ${checked ? 'checked' : ''}><span>${label}</span></label>`;
 }
 
+function readNightFields(f, prefix) {
+  const out = {};
+  const bed = (f.get(`${prefix}Bedtime`) || '').trim();
+  if (bed) out.bedtime = bed;
+  const screenNote = (f.get(`${prefix}ScreenNote`) || '').trim();
+  if (screenNote) out.screenNote = screenNote;
+  const screenVal = f.get(`${prefix}ScreenInBedMin`);
+  if (screenVal != null && screenVal !== '' && !Number.isNaN(Number(screenVal))) {
+    out.screenInBedMin = Number(screenVal);
+  }
+  return out;
+}
+
 function readForm(form) {
   const f = new FormData(form);
-  const e = {};
-  for (const k of ['wake', 'outOfBed', 'bedtime', 'sleepNote', 'screenNote']) {
+  const night = readNightFields(f, 'prev');
+  const tonight = readNightFields(f, 'tonight');
+  const morning = {};
+  for (const k of ['wake', 'outOfBed', 'sleepNote']) {
     const val = (f.get(k) || '').trim();
-    if (val) e[k] = val;
+    if (val) morning[k] = val;
   }
-  for (const k of ['napMin', 'screenInBedMin']) {
-    const val = f.get(k);
-    if (val != null && val !== '' && !Number.isNaN(Number(val))) e[k] = Number(val);
+  const napVal = f.get('napMin');
+  if (napVal != null && napVal !== '' && !Number.isNaN(Number(napVal))) {
+    morning.napMin = Number(napVal);
   }
-  if (f.get('disrupted')) e.disrupted = f.get('disrupted') === 'yes';
-  if (e.disrupted === true) {
+  if (f.get('disrupted')) morning.disrupted = f.get('disrupted') === 'yes';
+  if (morning.disrupted === true) {
     const lost = f.get('disruptedMin');
     if (lost != null && lost !== '' && !Number.isNaN(Number(lost)) && Number(lost) >= 0) {
-      e.disruptedMin = Number(lost);
+      morning.disruptedMin = Number(lost);
     }
   }
-  return e;
+  return { night, morning, tonight };
 }
 
 // ---------------- statistics ----------------
