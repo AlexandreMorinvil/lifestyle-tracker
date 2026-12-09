@@ -1,4 +1,4 @@
-// Android Capacitor bridge for native sleep reminders (safe no-op in regular browsers).
+// Android Capacitor bridge for native sleep reminders & overnight Sleep Guard (safe no-op in regular browsers).
 import * as R from '../shared/reminders.js';
 import { getConnectionConfig, isCapacitorNative } from './config.js';
 
@@ -38,7 +38,9 @@ export async function syncAndroidReminders({ settings, entries }) {
 
   const prefs = getReminderPrefs();
   const schedule = R.computeReminderSchedule(settings?.objectives, prefs);
-  const loggedNightKeys = R.recentLoggedBedtimeKeys(entries);
+  const loggedNightBedtimes = R.recentLoggedNightBedtimes(entries);
+  const loggedNightKeys = Object.keys(loggedNightBedtimes);
+  const loggedMorningWakeKeys = R.recentLoggedMorningWakeKeys(entries);
   const conn = getConnectionConfig();
 
   try {
@@ -57,7 +59,15 @@ export async function syncAndroidReminders({ settings, entries }) {
       bedtimeSubtitle: schedule.bedtimeSubtitle,
       goalBedtime: schedule.goalBedtime,
 
+      sleepGuardEnabled: schedule.sleepGuardEnabled,
+      sleepGuardStartHour: schedule.sleepGuardStartHour,
+      sleepGuardStartMinute: schedule.sleepGuardStartMinute,
+      sleepGuardEndHour: schedule.sleepGuardEndHour,
+      sleepGuardEndMinute: schedule.sleepGuardEndMinute,
+
+      loggedNightBedtimes,
       loggedNightKeys,
+      loggedMorningWakeKeys,
       serverUrl: conn.serverUrl || '',
       apiToken: conn.apiToken || '',
     });
@@ -100,6 +110,12 @@ export async function openExactAlarmSettings() {
   await plugin.openExactAlarmSettings();
 }
 
+export async function openBatterySettings() {
+  const plugin = getPlugin();
+  if (!plugin) return;
+  await plugin.openBatterySettings();
+}
+
 export async function testWindDownReminder() {
   const plugin = getPlugin();
   if (!plugin) return null;
@@ -112,6 +128,12 @@ export async function testBedtimeAlertReminder(delaySec = 0) {
   return plugin.testBedtimeAlert({ delaySec });
 }
 
+export async function testSleepGuardScreen() {
+  const plugin = getPlugin();
+  if (!plugin) return null;
+  return plugin.testSleepGuard();
+}
+
 export async function consumePendingSleepAction() {
   const plugin = getPlugin();
   if (!plugin) return null;
@@ -120,6 +142,17 @@ export async function consumePendingSleepAction() {
     return res?.action || null;
   } catch {
     return null;
+  }
+}
+
+export async function consumePendingSleepEvents() {
+  const plugin = getPlugin();
+  if (!plugin) return [];
+  try {
+    const res = await plugin.consumePendingSleepEvents();
+    return Array.isArray(res?.events) ? res.events : [];
+  } catch {
+    return [];
   }
 }
 

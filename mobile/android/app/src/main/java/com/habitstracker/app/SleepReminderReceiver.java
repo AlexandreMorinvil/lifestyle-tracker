@@ -76,6 +76,17 @@ public class SleepReminderReceiver extends BroadcastReceiver {
                 new SleepReminderStore(context).setSnoozeUntilAt(0L);
             }
             handleBedtimeAlert(context.getApplicationContext(), isTest);
+            return;
+        }
+
+        if (SleepReminderScheduler.ACTION_SLEEP_GUARD_START.equals(action)) {
+            SleepReminderScheduler.rescheduleSleepGuard(context);
+            return;
+        }
+
+        if (SleepReminderScheduler.ACTION_SLEEP_GUARD_STOP.equals(action)) {
+            SleepReminderScheduler.stopSleepGuardService(context);
+            SleepReminderScheduler.rescheduleSleepGuard(context);
         }
     }
 

@@ -1,7 +1,10 @@
-// Pure sleep reminder schedule calculations. No DOM/Capacitor access so it can be unit-tested.
+// Pure sleep reminder & overnight sleep-guard calculations. No DOM/Capacitor access so it can be unit-tested.
 import * as S from './stats.js';
 
 export const REMINDER_MODES = new Set(['ideal', 'goal', 'custom']);
+export const WAKE_CUTOFF_MODES = new Set(['idealWake', 'goalWake', 'custom']);
+
+export const BEDTIME_ACTIVE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
 export const DEFAULT_REMINDER_PREFS = {
   windDownEnabled: true,
@@ -13,6 +16,14 @@ export const DEFAULT_REMINDER_PREFS = {
   bedtimeAlertMode: 'goal',
   bedtimeAlertLeadMin: 5,
   bedtimeAlertCustomTime: '22:55',
+
+  sleepGuardEnabled: true,
+  sleepGuardStartMode: 'goal',
+  sleepGuardStartLeadMin: 0,
+  sleepGuardStartCustomTime: '23:00',
+  sleepGuardEndMode: 'idealWake',
+  sleepGuardEndLeadMin: 60,
+  sleepGuardEndCustomTime: '04:30',
 };
 
 function clampInt(val, min, max, fallback) {
@@ -21,8 +32,8 @@ function clampInt(val, min, max, fallback) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
-function normalizeMode(mode, fallback) {
-  return REMINDER_MODES.has(mode) ? mode : fallback;
+function normalizeMode(mode, allowed, fallback) {
+  return allowed.has(mode) ? mode : fallback;
 }
 
 /** Parses "HH:MM" into { hour, minute, time } or null if invalid. */
@@ -44,22 +55,30 @@ function normalizeClockTime(raw, fallback) {
 }
 
 export function normalizeReminderPrefs(raw = {}) {
-  const windDownLeadMin = clampInt(raw?.windDownLeadMin, 0, 240, DEFAULT_REMINDER_PREFS.windDownLeadMin);
-  const bedtimeAlertLeadMin = clampInt(raw?.bedtimeAlertLeadMin, 0, 120, DEFAULT_REMINDER_PREFS.bedtimeAlertLeadMin);
   return {
     windDownEnabled: typeof raw?.windDownEnabled === 'boolean'
       ? raw.windDownEnabled
       : DEFAULT_REMINDER_PREFS.windDownEnabled,
-    windDownMode: normalizeMode(raw?.windDownMode, DEFAULT_REMINDER_PREFS.windDownMode),
-    windDownLeadMin,
+    windDownMode: normalizeMode(raw?.windDownMode, REMINDER_MODES, DEFAULT_REMINDER_PREFS.windDownMode),
+    windDownLeadMin: clampInt(raw?.windDownLeadMin, 0, 240, DEFAULT_REMINDER_PREFS.windDownLeadMin),
     windDownCustomTime: normalizeClockTime(raw?.windDownCustomTime, DEFAULT_REMINDER_PREFS.windDownCustomTime),
 
     bedtimeAlertEnabled: typeof raw?.bedtimeAlertEnabled === 'boolean'
       ? raw.bedtimeAlertEnabled
       : DEFAULT_REMINDER_PREFS.bedtimeAlertEnabled,
-    bedtimeAlertMode: normalizeMode(raw?.bedtimeAlertMode, DEFAULT_REMINDER_PREFS.bedtimeAlertMode),
-    bedtimeAlertLeadMin,
+    bedtimeAlertMode: normalizeMode(raw?.bedtimeAlertMode, REMINDER_MODES, DEFAULT_REMINDER_PREFS.bedtimeAlertMode),
+    bedtimeAlertLeadMin: clampInt(raw?.bedtimeAlertLeadMin, 0, 120, DEFAULT_REMINDER_PREFS.bedtimeAlertLeadMin),
     bedtimeAlertCustomTime: normalizeClockTime(raw?.bedtimeAlertCustomTime, DEFAULT_REMINDER_PREFS.bedtimeAlertCustomTime),
+
+    sleepGuardEnabled: typeof raw?.sleepGuardEnabled === 'boolean'
+      ? raw.sleepGuardEnabled
+      : DEFAULT_REMINDER_PREFS.sleepGuardEnabled,
+    sleepGuardStartMode: normalizeMode(raw?.sleepGuardStartMode, REMINDER_MODES, DEFAULT_REMINDER_PREFS.sleepGuardStartMode),
+    sleepGuardStartLeadMin: clampInt(raw?.sleepGuardStartLeadMin, 0, 120, DEFAULT_REMINDER_PREFS.sleepGuardStartLeadMin),
+    sleepGuardStartCustomTime: normalizeClockTime(raw?.sleepGuardStartCustomTime, DEFAULT_REMINDER_PREFS.sleepGuardStartCustomTime),
+    sleepGuardEndMode: normalizeMode(raw?.sleepGuardEndMode, WAKE_CUTOFF_MODES, DEFAULT_REMINDER_PREFS.sleepGuardEndMode),
+    sleepGuardEndLeadMin: clampInt(raw?.sleepGuardEndLeadMin, 0, 240, DEFAULT_REMINDER_PREFS.sleepGuardEndLeadMin),
+    sleepGuardEndCustomTime: normalizeClockTime(raw?.sleepGuardEndCustomTime, DEFAULT_REMINDER_PREFS.sleepGuardEndCustomTime),
   };
 }
 
@@ -80,25 +99,30 @@ export function subtractMinutesFromTime(hhmm, leadMin) {
   };
 }
 
-function resolveTrigger({ mode, leadMin, customTime, idealBedtime, goalBedtime }) {
-  if (mode === 'custom') {
-    return parseClockTime(customTime);
-  }
+function resolveBedtimeTrigger({ mode, leadMin, customTime, idealBedtime, goalBedtime }) {
+  if (mode === 'custom') return parseClockTime(customTime);
   const anchor = mode === 'goal' ? goalBedtime : idealBedtime;
   return subtractMinutesFromTime(anchor, leadMin);
 }
 
+function resolveWakeCutoffTrigger({ mode, leadMin, customTime, idealWake, goalWake }) {
+  if (mode === 'custom') return parseClockTime(customTime);
+  const anchor = mode === 'goalWake' ? goalWake : idealWake;
+  return subtractMinutesFromTime(anchor, leadMin);
+}
+
 /**
- * Computes both Android reminder schedules from sleep objectives and device preferences.
- * Each reminder can be scheduled relative to Ideal bedtime, relative to Goal bedtime,
- * or at an explicit custom clock time ("HH:MM").
+ * Computes all Android reminder & overnight Sleep Guard schedules from sleep objectives
+ * and device preferences.
  */
 export function computeReminderSchedule(objectives, prefsInput = DEFAULT_REMINDER_PREFS) {
   const prefs = normalizeReminderPrefs(prefsInput);
   const idealBedtime = objectives?.bedtime?.ideal || S.DEFAULT_OBJECTIVES.bedtime.ideal;
   const goalBedtime = objectives?.bedtime?.goal || S.DEFAULT_OBJECTIVES.bedtime.goal;
+  const idealWake = objectives?.wake?.ideal || S.DEFAULT_OBJECTIVES.wake.ideal;
+  const goalWake = objectives?.wake?.goal || S.DEFAULT_OBJECTIVES.wake.goal;
 
-  const windDown = resolveTrigger({
+  const windDown = resolveBedtimeTrigger({
     mode: prefs.windDownMode,
     leadMin: prefs.windDownLeadMin,
     customTime: prefs.windDownCustomTime,
@@ -106,12 +130,28 @@ export function computeReminderSchedule(objectives, prefsInput = DEFAULT_REMINDE
     goalBedtime,
   });
 
-  const bedtimeAlert = resolveTrigger({
+  const bedtimeAlert = resolveBedtimeTrigger({
     mode: prefs.bedtimeAlertMode,
     leadMin: prefs.bedtimeAlertLeadMin,
     customTime: prefs.bedtimeAlertCustomTime,
     idealBedtime,
     goalBedtime,
+  });
+
+  const guardStart = resolveBedtimeTrigger({
+    mode: prefs.sleepGuardStartMode,
+    leadMin: prefs.sleepGuardStartLeadMin,
+    customTime: prefs.sleepGuardStartCustomTime,
+    idealBedtime,
+    goalBedtime,
+  });
+
+  const guardEnd = resolveWakeCutoffTrigger({
+    mode: prefs.sleepGuardEndMode,
+    leadMin: prefs.sleepGuardEndLeadMin,
+    customTime: prefs.sleepGuardEndCustomTime,
+    idealWake,
+    goalWake,
   });
 
   const windDownBody = prefs.windDownMode === 'goal'
@@ -144,7 +184,35 @@ export function computeReminderSchedule(objectives, prefsInput = DEFAULT_REMINDE
     bedtimeAlertCustomTime: prefs.bedtimeAlertCustomTime,
     bedtimeSubtitle,
     goalBedtime,
+
+    sleepGuardEnabled: prefs.sleepGuardEnabled && Boolean(guardStart) && Boolean(guardEnd),
+    sleepGuardStartMode: prefs.sleepGuardStartMode,
+    sleepGuardStartHour: guardStart ? guardStart.hour : 23,
+    sleepGuardStartMinute: guardStart ? guardStart.minute : 0,
+    sleepGuardStartTime: guardStart ? guardStart.time : null,
+    sleepGuardStartLeadMin: prefs.sleepGuardStartLeadMin,
+    sleepGuardStartCustomTime: prefs.sleepGuardStartCustomTime,
+
+    sleepGuardEndMode: prefs.sleepGuardEndMode,
+    sleepGuardEndHour: guardEnd ? guardEnd.hour : 4,
+    sleepGuardEndMinute: guardEnd ? guardEnd.minute : 30,
+    sleepGuardEndTime: guardEnd ? guardEnd.time : null,
+    sleepGuardEndLeadMin: prefs.sleepGuardEndLeadMin,
+    sleepGuardEndCustomTime: prefs.sleepGuardEndCustomTime,
+    idealWake,
+    goalWake,
   };
+}
+
+/**
+ * Returns true if `nowMin` (0..1439) falls inside `[startMin, endMin)`, handling overnight wrap-around.
+ */
+export function isWithinSleepWindow(nowMin, startMin, endMin) {
+  if (startMin === endMin) return false;
+  if (startMin < endMin) {
+    return nowMin >= startMin && nowMin < endMin;
+  }
+  return nowMin >= startMin || nowMin < endMin;
 }
 
 /**
@@ -157,11 +225,18 @@ export function currentNightKey(now = new Date()) {
 }
 
 /**
- * Collects recent night keys (from 2 days ago through tomorrow) that already have a logged bedtime,
- * so the native Android scheduler can suppress tonight's reminders reliably even across midnight.
+ * Collects recent night keys (from 2 days ago through tomorrow) that already have a logged bedtime.
  */
 export function recentLoggedBedtimeKeys(entries, now = new Date()) {
-  if (!entries || typeof entries !== 'object') return [];
+  return Object.keys(recentLoggedNightBedtimes(entries, now));
+}
+
+/**
+ * Returns `{ [nightKey]: bedtimeHHMM }` for recent nights (2 days ago through tomorrow).
+ */
+export function recentLoggedNightBedtimes(entries, now = new Date()) {
+  const out = {};
+  if (!entries || typeof entries !== 'object') return out;
   const today = S.toKey(now);
   const keys = [
     S.addDays(today, -2),
@@ -169,8 +244,146 @@ export function recentLoggedBedtimeKeys(entries, now = new Date()) {
     today,
     S.addDays(today, 1),
   ];
-  return keys.filter((k) => {
+  for (const k of keys) {
     const bed = entries[k]?.bedtime;
-    return typeof bed === 'string' && bed.trim().length > 0;
+    if (typeof bed === 'string' && bed.trim().length > 0) {
+      out[k] = bed.trim();
+    }
+  }
+  return out;
+}
+
+/**
+ * Returns recent morning date keys where `wake` has already been logged.
+ */
+export function recentLoggedMorningWakeKeys(entries, now = new Date()) {
+  if (!entries || typeof entries !== 'object') return [];
+  const today = S.toKey(now);
+  const keys = [S.addDays(today, -1), today, S.addDays(today, 1)];
+  return keys.filter((k) => {
+    const wake = entries[k]?.wake;
+    return typeof wake === 'string' && wake.trim().length > 0;
   });
+}
+
+/**
+ * Converts a night key ("YYYY-MM-DD") + bedtime ("HH:MM") into local epoch milliseconds.
+ * Bedtimes before noon belong to `nightKey + 1` calendar day.
+ */
+export function bedtimeToTimestampMs(nightKey, bedtimeHHMM) {
+  const parsed = parseClockTime(bedtimeHHMM);
+  if (!parsed || !/^\d{4}-\d{2}-\d{2}$/.test(String(nightKey || ''))) return null;
+  const baseDate = S.fromKey(nightKey);
+  if (parsed.hour < 12) {
+    baseDate.setDate(baseDate.getDate() + 1);
+  }
+  baseDate.setHours(parsed.hour, parsed.minute, 0, 0);
+  return baseDate.getTime();
+}
+
+function formatClockFromMs(ms) {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function formatNightInterruptionNote({ unlocked, startedAtMs, endedAtMs, durationMin, deviceLabel = 'Phone' }) {
+  const label = String(deviceLabel || 'Phone').trim() || 'Phone';
+  const startStr = formatClockFromMs(startedAtMs);
+  const endStr = formatClockFromMs(endedAtMs);
+  if (!unlocked) {
+    return `${label} screen checked at ${startStr} during the night (not unlocked)`;
+  }
+  if (durationMin < 1) {
+    return `${label} unlocked for <1 min during the night (${startStr})`;
+  }
+  return `${label} unlocked for ${durationMin} min during the night (${startStr}–${endStr})`;
+}
+
+/**
+ * Evaluates a completed screen-on -> screen-off session during the overnight sleep window
+ * against the existing `entries` map and returns `{ kind, updatedEntries, summary }` or `null`:
+ *
+ * - Requires a logged bedtime on `nightKey` (if none, returns null).
+ * - If the device was unlocked AND `startedAtMs - bedtimeMs <= 1 hour` (60 min) AND `endedAtMs > bedtimeMs`:
+ *   updates `entries[nightKey].bedtime` to `endedAtMs`'s HH:MM (user was still awake past bedtime).
+ * - If `startedAtMs - bedtimeMs > 1 hour`:
+ *   logs a night interruption on `morningKey` (`nightKey + 1`): sets `disrupted = true`,
+ *   adds elapsed minutes to `disruptedMin`, and appends a descriptive note to `sleepNote`.
+ *   Applies both to unlocked sessions AND screen-on peeks (without unlocking).
+ */
+export function applySleepGuardEvent(entries, event) {
+  if (!entries || !event || !event.nightKey) return null;
+  const nightKey = event.nightKey;
+  const morningKey = event.morningKey || S.addDays(nightKey, 1);
+  const existingNight = entries[nightKey];
+  const loggedBedtime = typeof existingNight?.bedtime === 'string' ? existingNight.bedtime.trim() : '';
+  if (!loggedBedtime) return null;
+
+  const bedtimeMs = bedtimeToTimestampMs(nightKey, loggedBedtime);
+  if (bedtimeMs == null) return null;
+
+  const startedAtMs = Number(event.startedAtMs);
+  const endedAtMs = Number(event.endedAtMs);
+  if (!Number.isFinite(startedAtMs) || !Number.isFinite(endedAtMs) || endedAtMs < startedAtMs) return null;
+
+  const unlocked = Boolean(event.unlocked);
+  const elapsedSinceBedtimeMs = startedAtMs - bedtimeMs;
+
+  // Within 1 hour of logged bedtime & unlocked -> still awake, advance bedtime to screen-off time.
+  if (unlocked && elapsedSinceBedtimeMs >= -5 * 60 * 1000 && elapsedSinceBedtimeMs <= BEDTIME_ACTIVE_WINDOW_MS) {
+    if (endedAtMs <= bedtimeMs) return null;
+    const newBedtime = formatClockFromMs(endedAtMs);
+    if (newBedtime === loggedBedtime) return null;
+    return {
+      kind: 'bedtime_updated',
+      targetKey: nightKey,
+      newBedtime,
+      updatedEntries: {
+        [nightKey]: { ...existingNight, bedtime: newBedtime },
+      },
+      summary: `Updated bedtime to ${newBedtime}`,
+    };
+  }
+
+  // More than 1 hour past logged bedtime -> user was asleep; log as a night interruption (unlock or peek).
+  if (elapsedSinceBedtimeMs > BEDTIME_ACTIVE_WINDOW_MS) {
+    const durationSec = Math.max(0, Math.round((endedAtMs - startedAtMs) / 1000));
+    const durationMin = unlocked
+      ? Math.max(1, Math.round(durationSec / 60))
+      : Math.round(durationSec / 60);
+    const note = event.note || formatNightInterruptionNote({
+      unlocked,
+      startedAtMs,
+      endedAtMs,
+      durationMin: Math.round(durationSec / 60),
+      deviceLabel: event.deviceLabel || 'Phone',
+    });
+
+    const existingMorning = entries[morningKey] || {};
+    const prevDisruptedMin = Number.isFinite(Number(existingMorning.disruptedMin))
+      ? Number(existingMorning.disruptedMin)
+      : 0;
+    const prevNote = typeof existingMorning.sleepNote === 'string' ? existingMorning.sleepNote.trim() : '';
+    const nextNote = prevNote ? `${prevNote} · ${note}` : note;
+
+    return {
+      kind: 'interruption',
+      targetKey: morningKey,
+      durationMin,
+      note,
+      updatedEntries: {
+        [morningKey]: {
+          ...existingMorning,
+          disrupted: true,
+          disruptedMin: prevDisruptedMin + durationMin,
+          sleepNote: nextNote,
+        },
+      },
+      summary: unlocked
+        ? `Logged ${durationMin} min night interruption`
+        : 'Logged overnight screen peek as night interruption',
+    };
+  }
+
+  return null;
 }

@@ -31,6 +31,22 @@
             android:launchMode="singleTop"
             android:theme="@style/AppTheme.BedtimeAlert" />
 
+        <activity
+            android:name=".SleepGuardActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@style/AppTheme.BedtimeAlert" />
+
+        <service
+            android:name=".SleepGuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Monitors overnight screen-on and unlock events during the user's sleep window to display a sleep reminder and log sleep interruptions." />
+        </service>
+
         <receiver
             android:name=".SleepReminderReceiver"
             android:exported="false" />
@@ -66,4 +82,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 </manifest>

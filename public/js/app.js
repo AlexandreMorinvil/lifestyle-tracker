@@ -2112,13 +2112,17 @@ async function renderAndroidRemindersCard() {
   const windAnchorTime = prefs.windDownMode === 'goal' ? sched.goalBedtime : sched.idealBedtime;
   const bedAnchorLabel = prefs.bedtimeAlertMode === 'ideal' ? 'Ideal' : 'Goal';
   const bedAnchorTime = prefs.bedtimeAlertMode === 'ideal' ? sched.idealBedtime : sched.goalBedtime;
+  const guardStartLabel = prefs.sleepGuardStartMode === 'ideal' ? 'Ideal' : 'Goal';
+  const guardStartAnchor = prefs.sleepGuardStartMode === 'ideal' ? sched.idealBedtime : sched.goalBedtime;
+  const guardEndLabel = prefs.sleepGuardEndMode === 'goalWake' ? 'Goal wake-up' : 'Ideal wake-up';
+  const guardEndAnchor = prefs.sleepGuardEndMode === 'goalWake' ? sched.goalWake : sched.idealWake;
 
   host.innerHTML = `
     <div class="card-head">
       <h3>${ico('bell')} Android sleep reminders</h3>
       <span class="small muted">This device only</span>
     </div>
-    <p class="muted small">Reminders automatically skip nights where you have already logged your bedtime.</p>
+    <p class="muted small">Wind-down and bedtime alerts automatically skip nights where you have already logged your bedtime.</p>
 
     <div class="rem-list">
       <div class="rem-row">
@@ -2167,6 +2171,44 @@ async function renderAndroidRemindersCard() {
           <button type="button" class="btn small" id="rem-test-bedtime-5s" title="Triggers in 5 seconds so you can switch to another app or turn off the screen">Test in 5s</button>
         </div>
       </div>
+
+      <div class="rem-row">
+        <div class="rem-info">
+          <label class="rem-toggle">
+            <input type="checkbox" id="rem-guard-toggle" ${prefs.sleepGuardEnabled ? 'checked' : ''}>
+            <strong>Overnight sleep guard</strong>
+            ${status.sleepGuardActive ? '<span class="rem-badge rem-badge-ok">Active now</span>' : ''}
+          </label>
+          <p class="small muted">Active from <b>${esc(sched.sleepGuardStartTime || '—')}</b> to <b>${esc(sched.sleepGuardEndTime || '—')}</b>. Shows <em>"You should be sleeping. You've told yourself you would."</em> on every screen wake &amp; unlock, updates bedtime if unlocked within 1h of bedtime, or logs night interruptions (including peeks) after 1h.</p>
+          <div class="rem-guard-grid">
+            <div class="rem-timing-controls">
+              <span class="rem-timing-label">Start:</span>
+              <select id="rem-guard-start-mode" aria-label="Sleep guard start schedule">
+                <option value="goal" ${prefs.sleepGuardStartMode === 'goal' ? 'selected' : ''}>At/before Goal bedtime (${esc(sched.goalBedtime)})</option>
+                <option value="ideal" ${prefs.sleepGuardStartMode === 'ideal' ? 'selected' : ''}>At/before Ideal bedtime (${esc(sched.idealBedtime)})</option>
+                <option value="custom" ${prefs.sleepGuardStartMode === 'custom' ? 'selected' : ''}>Custom time</option>
+              </select>
+              ${prefs.sleepGuardStartMode === 'custom'
+                ? `<input type="time" id="rem-guard-start-time" value="${esc(prefs.sleepGuardStartCustomTime)}" aria-label="Custom sleep guard start time">`
+                : `<label class="rem-min-field"><input type="number" id="rem-guard-start-lead" min="0" max="120" step="5" value="${esc(prefs.sleepGuardStartLeadMin)}"><span>min before ${esc(guardStartLabel)} (${esc(guardStartAnchor)})</span></label>`}
+            </div>
+            <div class="rem-timing-controls">
+              <span class="rem-timing-label">End:</span>
+              <select id="rem-guard-end-mode" aria-label="Sleep guard end schedule">
+                <option value="idealWake" ${prefs.sleepGuardEndMode === 'idealWake' ? 'selected' : ''}>Before Ideal wake-up (${esc(sched.idealWake)})</option>
+                <option value="goalWake" ${prefs.sleepGuardEndMode === 'goalWake' ? 'selected' : ''}>Before Goal wake-up (${esc(sched.goalWake)})</option>
+                <option value="custom" ${prefs.sleepGuardEndMode === 'custom' ? 'selected' : ''}>Custom time</option>
+              </select>
+              ${prefs.sleepGuardEndMode === 'custom'
+                ? `<input type="time" id="rem-guard-end-time" value="${esc(prefs.sleepGuardEndCustomTime)}" aria-label="Custom sleep guard end time">`
+                : `<label class="rem-min-field"><input type="number" id="rem-guard-end-lead" min="0" max="240" step="5" value="${esc(prefs.sleepGuardEndLeadMin)}"><span>min before ${esc(guardEndLabel)} (${esc(guardEndAnchor)})</span></label>`}
+            </div>
+          </div>
+        </div>
+        <div class="rem-actions">
+          <button type="button" class="btn small" id="rem-test-guard">Preview</button>
+        </div>
+      </div>
     </div>
 
     <div class="rem-perms">
@@ -2174,23 +2216,30 @@ async function renderAndroidRemindersCard() {
       <div class="rem-perm-row">
         <div>
           <strong>Notifications</strong> ${permBadge(status.notificationsGranted)}
-          <div class="small muted">Required for the screen wind-down reminder.</div>
+          <div class="small muted">Required for the screen wind-down reminder and overnight sleep guard indicator.</div>
         </div>
         ${status.notificationsGranted ? '' : '<button type="button" class="btn small primary" id="rem-perm-notif">Allow</button>'}
       </div>
       <div class="rem-perm-row">
         <div>
           <strong>Display over other apps</strong> ${permBadge(status.overlayGranted)}
-          <div class="small muted">Allows the bedtime screen to appear in front of whatever app you are using.</div>
+          <div class="small muted">Allows the bedtime alert and overnight sleep guard to appear on wake &amp; unlock.</div>
         </div>
         <button type="button" class="btn small ${status.overlayGranted ? '' : 'primary'}" id="rem-perm-overlay">${status.overlayGranted ? 'Settings' : 'Enable'}</button>
       </div>
       <div class="rem-perm-row">
         <div>
           <strong>Exact alarms</strong> ${permBadge(status.exactAlarmsGranted)}
-          <div class="small muted">Ensures reminders fire right on time instead of being delayed by Android.</div>
+          <div class="small muted">Ensures reminders and overnight sleep guard start right on time.</div>
         </div>
         ${status.exactAlarmsGranted ? '' : '<button type="button" class="btn small primary" id="rem-perm-alarm">Enable</button>'}
+      </div>
+      <div class="rem-perm-row">
+        <div>
+          <strong>Unrestricted battery</strong> ${permBadge(status.batteryOptimizationIgnored)}
+          <div class="small muted">Recommended so Android does not pause overnight sleep guard in the middle of the night.</div>
+        </div>
+        <button type="button" class="btn small ${status.batteryOptimizationIgnored ? '' : 'primary'}" id="rem-perm-battery">${status.batteryOptimizationIgnored ? 'Settings' : 'Enable'}</button>
       </div>
     </div>`;
 
@@ -2202,6 +2251,7 @@ async function renderAndroidRemindersCard() {
 
   document.getElementById('rem-winddown-toggle').onchange = (ev) => saveAndRefresh({ windDownEnabled: ev.target.checked });
   document.getElementById('rem-bedtime-toggle').onchange = (ev) => saveAndRefresh({ bedtimeAlertEnabled: ev.target.checked });
+  document.getElementById('rem-guard-toggle').onchange = (ev) => saveAndRefresh({ sleepGuardEnabled: ev.target.checked });
 
   document.getElementById('rem-winddown-mode').onchange = (ev) => {
     const mode = ev.target.value;
@@ -2213,6 +2263,18 @@ async function renderAndroidRemindersCard() {
     const mode = ev.target.value;
     const patch = { bedtimeAlertMode: mode };
     if (mode === 'custom' && sched.bedtimeAlertTime) patch.bedtimeAlertCustomTime = sched.bedtimeAlertTime;
+    saveAndRefresh(patch);
+  };
+  document.getElementById('rem-guard-start-mode').onchange = (ev) => {
+    const mode = ev.target.value;
+    const patch = { sleepGuardStartMode: mode };
+    if (mode === 'custom' && sched.sleepGuardStartTime) patch.sleepGuardStartCustomTime = sched.sleepGuardStartTime;
+    saveAndRefresh(patch);
+  };
+  document.getElementById('rem-guard-end-mode').onchange = (ev) => {
+    const mode = ev.target.value;
+    const patch = { sleepGuardEndMode: mode };
+    if (mode === 'custom' && sched.sleepGuardEndTime) patch.sleepGuardEndCustomTime = sched.sleepGuardEndTime;
     saveAndRefresh(patch);
   };
 
@@ -2228,6 +2290,18 @@ async function renderAndroidRemindersCard() {
   document.getElementById('rem-bedtime-time')?.addEventListener('change', (ev) => {
     if (ev.target.value) saveAndRefresh({ bedtimeAlertCustomTime: ev.target.value });
   });
+  document.getElementById('rem-guard-start-lead')?.addEventListener('change', (ev) => {
+    saveAndRefresh({ sleepGuardStartLeadMin: Number(ev.target.value) });
+  });
+  document.getElementById('rem-guard-start-time')?.addEventListener('change', (ev) => {
+    if (ev.target.value) saveAndRefresh({ sleepGuardStartCustomTime: ev.target.value });
+  });
+  document.getElementById('rem-guard-end-lead')?.addEventListener('change', (ev) => {
+    saveAndRefresh({ sleepGuardEndLeadMin: Number(ev.target.value) });
+  });
+  document.getElementById('rem-guard-end-time')?.addEventListener('change', (ev) => {
+    if (ev.target.value) saveAndRefresh({ sleepGuardEndCustomTime: ev.target.value });
+  });
 
   document.getElementById('rem-test-winddown').onclick = async () => {
     const res = await Reminders.testWindDownReminder();
@@ -2240,6 +2314,9 @@ async function renderAndroidRemindersCard() {
   document.getElementById('rem-test-bedtime-5s').onclick = async () => {
     await Reminders.testBedtimeAlertReminder(5);
     toast('Bedtime alert scheduled in 5s — switch apps or turn off screen to test');
+  };
+  document.getElementById('rem-test-guard').onclick = async () => {
+    await Reminders.testSleepGuardScreen();
   };
 
   document.getElementById('rem-perm-notif')?.addEventListener('click', async () => {
@@ -2254,6 +2331,9 @@ async function renderAndroidRemindersCard() {
   });
   document.getElementById('rem-perm-alarm')?.addEventListener('click', async () => {
     await Reminders.openExactAlarmSettings();
+  });
+  document.getElementById('rem-perm-battery')?.addEventListener('click', async () => {
+    await Reminders.openBatterySettings();
   });
 }
 
@@ -2524,7 +2604,49 @@ function handleNativeSleepAction(action) {
   });
 }
 
+async function drainPendingSleepGuardEvents() {
+  if (!Reminders.isAndroidRemindersSupported()) return;
+  const events = await Reminders.consumePendingSleepEvents();
+  if (!events.length) return;
+
+  let needsServerPull = false;
+  let workingEntries = { ...entries() };
+  const localUpdates = {};
+  const summaries = [];
+
+  for (const ev of events) {
+    if (ev.pushedToServer) {
+      needsServerPull = true;
+      continue;
+    }
+    const res = R.applySleepGuardEvent(workingEntries, ev);
+    if (!res) continue;
+    for (const [k, updated] of Object.entries(res.updatedEntries)) {
+      workingEntries[k] = updated;
+      localUpdates[k] = updated;
+    }
+    if (res.summary) summaries.push(res.summary);
+  }
+
+  if (Object.keys(localUpdates).length) {
+    await saveEntries(localUpdates);
+    const { view, arg } = currentRoute();
+    if (READ_ONLY_VIEWS.has(view)) ROUTES[view](arg);
+    toast(summaries.length === 1 ? summaries[0] : `Applied ${summaries.length} overnight sleep updates`);
+  }
+
+  if (needsServerPull) {
+    const ok = await store.syncNow();
+    if (ok) {
+      refreshStateFromStore();
+      const { view, arg } = currentRoute();
+      if (READ_ONLY_VIEWS.has(view)) ROUTES[view](arg);
+    }
+  }
+}
+
 async function checkPendingNativeAction() {
+  await drainPendingSleepGuardEvents();
   const action = await Reminders.consumePendingSleepAction();
   if (action) handleNativeSleepAction(action);
 }

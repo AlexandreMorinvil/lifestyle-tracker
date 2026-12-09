@@ -17,14 +17,21 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import org.json.JSONArray;
+
 import java.lang.ref.WeakReference;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Capacitor native bridge for Android sleep reminders:
- * - Screen wind-down notification (1h before ideal bedtime)
- * - Full-screen bedtime alert (5m before goal bedtime, only if screen is on and bedtime unlogged)
+ * Capacitor native bridge for Android sleep reminders & overnight Sleep Guard:
+ * - Screen wind-down notification (customizable, default 1h before ideal bedtime)
+ * - Full-screen bedtime alert (customizable, default 5m before goal bedtime, only if screen on & unlogged)
+ * - Overnight Sleep Guard (customizable, default Goal bedtime -> 1h before Ideal wake-up; shows on screen-on & unlock,
+ *   updates bedtime within 1h or logs night interruptions >1h past bedtime)
  */
 @CapacitorPlugin(
     name = "SleepReminder",
@@ -82,15 +89,40 @@ public class SleepReminderPlugin extends Plugin {
         String bedtimeSubtitle = call.getString("bedtimeSubtitle", "");
         String goalBedtime = call.getString("goalBedtime", "23:00");
 
+        boolean sleepGuardEnabled = Boolean.TRUE.equals(call.getBoolean("sleepGuardEnabled", true));
+        int sleepGuardStartHour = call.getInt("sleepGuardStartHour", 23);
+        int sleepGuardStartMinute = call.getInt("sleepGuardStartMinute", 0);
+        int sleepGuardEndHour = call.getInt("sleepGuardEndHour", 4);
+        int sleepGuardEndMinute = call.getInt("sleepGuardEndMinute", 30);
+
         String serverUrl = call.getString("serverUrl", "");
         String apiToken = call.getString("apiToken", "");
 
-        Set<String> loggedNightKeys = new HashSet<>();
+        Map<String, String> loggedNightBedtimes = new HashMap<>();
+        JSObject bedtimesObj = call.getObject("loggedNightBedtimes");
+        if (bedtimesObj != null) {
+            Iterator<String> it = bedtimesObj.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                String v = bedtimesObj.optString(k, "").trim();
+                if (!k.isEmpty() && !v.isEmpty()) loggedNightBedtimes.put(k, v);
+            }
+        }
+        // Backwards compatibility if only loggedNightKeys was provided
         JSArray arr = call.getArray("loggedNightKeys");
-        if (arr != null) {
+        if (arr != null && loggedNightBedtimes.isEmpty()) {
             for (int i = 0; i < arr.length(); i++) {
                 String k = arr.optString(i, "").trim();
-                if (!k.isEmpty()) loggedNightKeys.add(k);
+                if (!k.isEmpty()) loggedNightBedtimes.put(k, goalBedtime);
+            }
+        }
+
+        Set<String> loggedMorningWakes = new HashSet<>();
+        JSArray wakeArr = call.getArray("loggedMorningWakeKeys");
+        if (wakeArr != null) {
+            for (int i = 0; i < wakeArr.length(); i++) {
+                String k = wakeArr.optString(i, "").trim();
+                if (!k.isEmpty()) loggedMorningWakes.add(k);
             }
         }
 
@@ -107,7 +139,13 @@ public class SleepReminderPlugin extends Plugin {
             bedtimeAlertLeadMin,
             bedtimeSubtitle,
             goalBedtime,
-            loggedNightKeys,
+            sleepGuardEnabled,
+            sleepGuardStartHour,
+            sleepGuardStartMinute,
+            sleepGuardEndHour,
+            sleepGuardEndMinute,
+            loggedNightBedtimes,
+            loggedMorningWakes,
             serverUrl,
             apiToken
         );
@@ -183,11 +221,40 @@ public class SleepReminderPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openBatterySettings(PluginCall call) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Intent intent = new Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + ctx.getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                ctx.startActivity(intent);
+            } catch (Exception ignored) {
+                Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(fallback);
+            }
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public void consumePendingAction(PluginCall call) {
         SleepReminderStore store = new SleepReminderStore(getContext());
         String action = store.consumePendingAction();
         JSObject res = new JSObject();
         res.put("action", action);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void consumePendingSleepEvents(PluginCall call) {
+        SleepReminderStore store = new SleepReminderStore(getContext());
+        JSONArray events = store.consumePendingSleepEvents();
+        JSObject res = new JSObject();
+        res.put("events", events);
         call.resolve(res);
     }
 
@@ -225,6 +292,18 @@ public class SleepReminderPlugin extends Plugin {
         call.resolve(res);
     }
 
+    @PluginMethod
+    public void testSleepGuard(PluginCall call) {
+        Context ctx = getContext();
+        Intent guardIntent = new Intent(ctx, SleepGuardActivity.class);
+        guardIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        guardIntent.putExtra(SleepGuardActivity.EXTRA_TRIGGER, "unlock");
+        ctx.startActivity(guardIntent);
+        JSObject res = new JSObject();
+        res.put("opened", true);
+        call.resolve(res);
+    }
+
     private void openAppNotificationSettings(Context ctx) {
         Intent intent = new Intent();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -243,9 +322,13 @@ public class SleepReminderPlugin extends Plugin {
         obj.put("notificationsGranted", SleepReminderReceiver.hasNotificationPermission(ctx));
         obj.put("overlayGranted", SleepReminderReceiver.canDrawOverlays(ctx));
         obj.put("exactAlarmsGranted", SleepReminderScheduler.canScheduleExactAlarms(ctx));
+        obj.put("batteryOptimizationIgnored", SleepReminderScheduler.isBatteryOptimizationIgnored(ctx));
+        obj.put("sleepGuardActive", SleepGuardService.isRunning());
         obj.put("sdkInt", Build.VERSION.SDK_INT);
         obj.put("nextWindDownAt", store.getNextWindDownAt());
         obj.put("nextBedtimeAlertAt", store.getNextBedtimeAlertAt());
+        obj.put("nextSleepGuardStartAt", store.getNextSleepGuardStartAt());
+        obj.put("nextSleepGuardStopAt", store.getNextSleepGuardStopAt());
         obj.put("snoozeUntilAt", store.getSnoozeUntilAt());
         return obj;
     }

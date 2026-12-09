@@ -7,31 +7,41 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.PowerManager;
+
+import androidx.core.content.ContextCompat;
 
 import java.util.Calendar;
 
 /**
- * Schedules and cancels Android alarms and notification channels for:
+ * Schedules and cancels Android alarms, notification channels, and the overnight SleepGuardService:
  * 1) Wind-down screen reminder notification (default 60 min before ideal bedtime)
  * 2) Full-screen bedtime alert (default 5 min before goal bedtime)
- * 3) Snooze / delayed test alarms
+ * 3) Overnight Sleep Guard window (default Goal bedtime -> 1 hour before Ideal wake-up)
+ * 4) Snooze / delayed test alarms
  */
 public final class SleepReminderScheduler {
     public static final String ACTION_WIND_DOWN = "com.habitstracker.app.ACTION_WIND_DOWN";
     public static final String ACTION_BEDTIME_ALERT = "com.habitstracker.app.ACTION_BEDTIME_ALERT";
     public static final String ACTION_BEDTIME_SNOOZE = "com.habitstracker.app.ACTION_BEDTIME_SNOOZE";
+    public static final String ACTION_SLEEP_GUARD_START = "com.habitstracker.app.ACTION_SLEEP_GUARD_START";
+    public static final String ACTION_SLEEP_GUARD_STOP = "com.habitstracker.app.ACTION_SLEEP_GUARD_STOP";
     public static final String EXTRA_IS_TEST = "ht_is_test";
 
     public static final String CHANNEL_WIND_DOWN = "ht_wind_down";
     public static final String CHANNEL_BEDTIME_ALERT = "ht_bedtime_alert";
+    public static final String CHANNEL_SLEEP_GUARD = "ht_sleep_guard";
 
     public static final int NOTIF_ID_WIND_DOWN = 4101;
     public static final int NOTIF_ID_BEDTIME_FALLBACK = 4102;
+    public static final int NOTIF_ID_SLEEP_GUARD = 4103;
 
     private static final int REQ_WIND_DOWN = 4101;
     private static final int REQ_BEDTIME_ALERT = 4102;
     private static final int REQ_BEDTIME_SNOOZE = 4103;
     private static final int REQ_BEDTIME_TEST = 4104;
+    private static final int REQ_SLEEP_GUARD_START = 4105;
+    private static final int REQ_SLEEP_GUARD_STOP = 4106;
 
     private SleepReminderScheduler() {}
 
@@ -58,6 +68,16 @@ public final class SleepReminderScheduler {
         bedtime.enableVibration(true);
         bedtime.setVibrationPattern(new long[] { 0, 140, 120, 180 });
         nm.createNotificationChannel(bedtime);
+
+        NotificationChannel guard = new NotificationChannel(
+            CHANNEL_SLEEP_GUARD,
+            "Overnight sleep guard",
+            NotificationManager.IMPORTANCE_LOW
+        );
+        guard.setDescription("Quiet ongoing indicator shown only during your overnight sleep window.");
+        guard.setSound(null, null);
+        guard.enableVibration(false);
+        nm.createNotificationChannel(guard);
     }
 
     public static void rescheduleAll(Context context) {
@@ -68,9 +88,9 @@ public final class SleepReminderScheduler {
 
         long nowMs = System.currentTimeMillis();
 
-        // Wind-down notification
+        // 1) Wind-down notification
         if (store.isWindDownEnabled() && isValidTime(store.getWindDownHour(), store.getWindDownMinute())) {
-            long triggerMs = computeNextTriggerMs(store, store.getWindDownHour(), store.getWindDownMinute(), nowMs);
+            long triggerMs = computeNextTriggerMs(store, store.getWindDownHour(), store.getWindDownMinute(), nowMs, true);
             scheduleAlarm(am, triggerMs, buildReceiverPendingIntent(context, ACTION_WIND_DOWN, REQ_WIND_DOWN, false));
             store.setNextWindDownAt(triggerMs);
         } else {
@@ -78,9 +98,9 @@ public final class SleepReminderScheduler {
             store.setNextWindDownAt(0L);
         }
 
-        // Full-screen bedtime alert
+        // 2) Full-screen bedtime alert
         if (store.isBedtimeAlertEnabled() && isValidTime(store.getBedtimeAlertHour(), store.getBedtimeAlertMinute())) {
-            long triggerMs = computeNextTriggerMs(store, store.getBedtimeAlertHour(), store.getBedtimeAlertMinute(), nowMs);
+            long triggerMs = computeNextTriggerMs(store, store.getBedtimeAlertHour(), store.getBedtimeAlertMinute(), nowMs, true);
             scheduleAlarm(am, triggerMs, buildReceiverPendingIntent(context, ACTION_BEDTIME_ALERT, REQ_BEDTIME_ALERT, false));
             store.setNextBedtimeAlertAt(triggerMs);
         } else {
@@ -93,6 +113,65 @@ public final class SleepReminderScheduler {
         if (!store.isBedtimeAlertEnabled() || store.isNightLogged(currentNight)) {
             cancelSnooze(context);
         }
+
+        // 3) Overnight Sleep Guard window (runs even when bedtime IS logged!)
+        rescheduleSleepGuard(context, am, store, nowMs);
+    }
+
+    public static void rescheduleSleepGuard(Context context) {
+        ensureNotificationChannels(context);
+        SleepReminderStore store = new SleepReminderStore(context);
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        rescheduleSleepGuard(context, am, store, System.currentTimeMillis());
+    }
+
+    private static void rescheduleSleepGuard(Context context, AlarmManager am, SleepReminderStore store, long nowMs) {
+        boolean valid = store.isSleepGuardEnabled()
+            && isValidTime(store.getSleepGuardStartHour(), store.getSleepGuardStartMinute())
+            && isValidTime(store.getSleepGuardEndHour(), store.getSleepGuardEndMinute());
+
+        if (!valid) {
+            cancelAlarm(context, am, ACTION_SLEEP_GUARD_START, REQ_SLEEP_GUARD_START);
+            cancelAlarm(context, am, ACTION_SLEEP_GUARD_STOP, REQ_SLEEP_GUARD_STOP);
+            store.setNextSleepGuardStartAt(0L);
+            store.setNextSleepGuardStopAt(0L);
+            stopSleepGuardService(context);
+            return;
+        }
+
+        long nextStartMs = computeNextTriggerMs(store, store.getSleepGuardStartHour(), store.getSleepGuardStartMinute(), nowMs, false);
+        long nextStopMs = computeNextTriggerMs(store, store.getSleepGuardEndHour(), store.getSleepGuardEndMinute(), nowMs, false);
+
+        scheduleAlarm(am, nextStartMs, buildReceiverPendingIntent(context, ACTION_SLEEP_GUARD_START, REQ_SLEEP_GUARD_START, false));
+        scheduleAlarm(am, nextStopMs, buildReceiverPendingIntent(context, ACTION_SLEEP_GUARD_STOP, REQ_SLEEP_GUARD_STOP, false));
+        store.setNextSleepGuardStartAt(nextStartMs);
+        store.setNextSleepGuardStopAt(nextStopMs);
+
+        // Immediately reconcile live service state with whether we are currently inside the sleep window.
+        if (store.isWithinSleepGuardWindow(Calendar.getInstance())) {
+            startSleepGuardService(context);
+        } else {
+            stopSleepGuardService(context);
+        }
+    }
+
+    public static void startSleepGuardService(Context context) {
+        Intent svc = new Intent(context, SleepGuardService.class);
+        svc.setAction(SleepGuardService.ACTION_START);
+        try {
+            ContextCompat.startForegroundService(context, svc);
+        } catch (Exception ignored) {
+            // Gracefully ignore if OS restricts background FGS start before permissions are granted.
+        }
+    }
+
+    public static void stopSleepGuardService(Context context) {
+        if (!SleepGuardService.isRunning()) return;
+        Intent svc = new Intent(context, SleepGuardService.class);
+        try {
+            context.stopService(svc);
+        } catch (Exception ignored) {}
     }
 
     public static void rescheduleNextWindDown(Context context) {
@@ -105,9 +184,8 @@ public final class SleepReminderScheduler {
             store.setNextWindDownAt(0L);
             return;
         }
-        // Advance past current minute so we always schedule tomorrow's occurrence.
         long baseMs = System.currentTimeMillis() + 65_000L;
-        long triggerMs = computeNextTriggerMs(store, store.getWindDownHour(), store.getWindDownMinute(), baseMs);
+        long triggerMs = computeNextTriggerMs(store, store.getWindDownHour(), store.getWindDownMinute(), baseMs, true);
         scheduleAlarm(am, triggerMs, buildReceiverPendingIntent(context, ACTION_WIND_DOWN, REQ_WIND_DOWN, false));
         store.setNextWindDownAt(triggerMs);
     }
@@ -123,7 +201,7 @@ public final class SleepReminderScheduler {
             return;
         }
         long baseMs = System.currentTimeMillis() + 65_000L;
-        long triggerMs = computeNextTriggerMs(store, store.getBedtimeAlertHour(), store.getBedtimeAlertMinute(), baseMs);
+        long triggerMs = computeNextTriggerMs(store, store.getBedtimeAlertHour(), store.getBedtimeAlertMinute(), baseMs, true);
         scheduleAlarm(am, triggerMs, buildReceiverPendingIntent(context, ACTION_BEDTIME_ALERT, REQ_BEDTIME_ALERT, false));
         store.setNextBedtimeAlertAt(triggerMs);
     }
@@ -167,11 +245,23 @@ public final class SleepReminderScheduler {
         return am != null && am.canScheduleExactAlarms();
     }
 
+    public static boolean isBatteryOptimizationIgnored(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(context.getPackageName());
+    }
+
     private static boolean isValidTime(int hour, int minute) {
         return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
     }
 
-    private static long computeNextTriggerMs(SleepReminderStore store, int hour, int minute, long nowMs) {
+    private static long computeNextTriggerMs(
+        SleepReminderStore store,
+        int hour,
+        int minute,
+        long nowMs,
+        boolean skipLoggedNight
+    ) {
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(nowMs);
         cal.set(Calendar.HOUR_OF_DAY, hour);
@@ -183,10 +273,11 @@ public final class SleepReminderScheduler {
             cal.add(Calendar.DAY_OF_MONTH, 1);
         }
 
-        // If the night corresponding to this trigger already has a logged bedtime, skip straight to tomorrow.
-        String targetNightKey = SleepReminderStore.nightKeyForCalendar(cal);
-        if (store.isNightLogged(targetNightKey)) {
-            cal.add(Calendar.DAY_OF_MONTH, 1);
+        if (skipLoggedNight) {
+            String targetNightKey = SleepReminderStore.nightKeyForCalendar(cal);
+            if (store.isNightLogged(targetNightKey)) {
+                cal.add(Calendar.DAY_OF_MONTH, 1);
+            }
         }
 
         return cal.getTimeInMillis();
