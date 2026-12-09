@@ -49,7 +49,7 @@ function applyMutationToDoc(doc, mutation) {
     else delete doc.entries[mutation.dateKey];
   } else if (mutation.type === 'entry.delete') {
     const cur = { ...(doc.entries[mutation.dateKey] || {}) };
-    for (const f of [...S.SLEEP_FIELDS, 'napHours']) delete cur[f];
+    for (const f of [...S.SLEEP_FIELDS, 'napHours', 'screenInBedPending']) delete cur[f];
     if (Object.keys(cur).length) doc.entries[mutation.dateKey] = cur;
     else delete doc.entries[mutation.dateKey];
   } else if (mutation.type === 'settings.patch') {

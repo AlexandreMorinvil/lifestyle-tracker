@@ -1,5 +1,5 @@
 // Offline app-shell Service Worker for PWA use (API requests always bypass cache).
-const CACHE_NAME = 'habits-tracker-shell-v3';
+const CACHE_NAME = 'habits-tracker-shell-v4';
 const SHELL_ASSETS = [
   './',
   './index.html',

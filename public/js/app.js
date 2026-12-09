@@ -223,7 +223,7 @@ function closeStampModal({ cancelled = true } = {}) {
   if (cancelled && onCancel) onCancel();
 }
 
-function openSleepScreenModal({ time, onComplete, onCancel }) {
+function openSleepScreenModal({ time, startWithDefer = false, onComplete, onCancel }) {
   closeStampModal({ cancelled: false });
   const modal = document.createElement('div');
   modal.id = 'stamp-modal';
@@ -233,17 +233,24 @@ function openSleepScreenModal({ time, onComplete, onCancel }) {
   modal.setAttribute('aria-labelledby', 'stamp-modal-title');
   document.body.appendChild(modal);
 
-  let step = 'choice';
+  let step = startWithDefer ? 'defer' : 'choice';
+  let delayMin = 0;
+  let selectedTime = time;
   let busy = false;
   activeStampModal = { el: modal, onCancel };
   syncModalScrollLock();
 
-  const submitAnswer = async (screenInBedMin) => {
+  const submitAnswer = async ({ screenInBedMin = null, screenInBedPending = false } = {}) => {
     if (busy) return;
     busy = true;
     modal.querySelectorAll('button, input').forEach((n) => { n.disabled = true; });
     try {
-      const ok = await onComplete(screenInBedMin);
+      const ok = await onComplete({
+        time: selectedTime,
+        delayMin,
+        screenInBedMin,
+        screenInBedPending,
+      });
       if (ok !== false) {
         closeStampModal({ cancelled: false });
       } else {
@@ -258,10 +265,31 @@ function openSleepScreenModal({ time, onComplete, onCancel }) {
   };
 
   const render = () => {
-    const bodyHtml = step === 'choice'
-      ? `
+    const isDeferred = delayMin > 0;
+    const pillHtml = step === 'defer'
+      ? `${ico('clock')} Deferred bedtime · Now ${esc(time)}`
+      : `${ico('moonStars')} Bedtime · ${esc(selectedTime)}${isDeferred ? ` (+${delayMin}m)` : ''}`;
+
+    let bodyHtml = '';
+    if (step === 'defer') {
+      const deferChoices = [5, 10, 15].map((m) => {
+        const target = A.addMinutesToTime(time, m) || time;
+        return `<button type="button" class="stamp-defer-btn" data-delay="${m}"><strong>+${m} min</strong><small>at ${esc(target)}</small></button>`;
+      }).join('');
+      bodyHtml = `
         <div class="stamp-modal-head">
-          <h2 id="stamp-modal-title">Did you use a screen in bed?</h2>
+          <h2 id="stamp-modal-title">In how many minutes are you going to sleep?</h2>
+          <p>Your bedtime will be registered automatically for that time.</p>
+        </div>
+        <div class="stamp-defer-grid">${deferChoices}</div>
+        <button type="button" class="stamp-now-btn" id="stamp-defer-now">
+          <span class="stamp-now-btn-main">${ico('moonStars')} I am going to sleep right now</span>
+          <span class="stamp-now-btn-time">at ${esc(time)}</span>
+        </button>`;
+    } else if (step === 'choice') {
+      bodyHtml = `
+        <div class="stamp-modal-head">
+          <h2 id="stamp-modal-title">${isDeferred ? 'Will you use a screen in bed?' : 'Did you use a screen in bed?'}</h2>
           <p>Phone, tablet, or laptop before going to sleep.</p>
         </div>
         <div class="stamp-yn-grid">
@@ -274,13 +302,15 @@ function openSleepScreenModal({ time, onComplete, onCancel }) {
             <span><strong>Yes</strong><br><small>Set duration</small></span>
           </button>
         </div>
-        <div class="stamp-modal-foot is-single">
+        <div class="stamp-modal-foot${startWithDefer ? '' : ' is-single'}">
+          ${startWithDefer ? '<button type="button" class="stamp-foot-link" id="stamp-back">← Back</button>' : ''}
           <button type="button" class="stamp-foot-link" id="stamp-skip">Skip — just log bedtime</button>
-        </div>`
-      : `
+        </div>`;
+    } else {
+      bodyHtml = `
         <div class="stamp-modal-head">
-          <h2 id="stamp-modal-title">How long did you use a screen?</h2>
-          <p>Tap a duration or enter exact minutes.</p>
+          <h2 id="stamp-modal-title">${isDeferred ? 'How long will you use a screen?' : 'How long did you use a screen?'}</h2>
+          <p>Tap a duration, enter exact minutes, or decide tomorrow morning.</p>
         </div>
         <div class="stamp-duration-grid">
           ${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="stamp-dur-btn" data-min="${m}">${m} min</button>`).join('')}
@@ -292,25 +322,56 @@ function openSleepScreenModal({ time, onComplete, onCancel }) {
             <button type="submit" class="btn primary">${ico('check')} Confirm</button>
           </div>
         </form>
+        <button type="button" class="stamp-idk-btn" id="stamp-idk">
+          ${ico('clock')}
+          <span class="stamp-idk-text">
+            <span>I don't know yet</span>
+            <small>Ask me tomorrow morning</small>
+          </span>
+        </button>
         <div class="stamp-modal-foot">
           <button type="button" class="stamp-foot-link" id="stamp-back">← Back</button>
           <button type="button" class="stamp-foot-link" id="stamp-skip">Skip — just log bedtime</button>
         </div>`;
+    }
 
     modal.innerHTML = `
       <div class="stamp-modal-panel">
         <div class="stamp-modal-top">
-          <span class="stamp-time-pill">${ico('moonStars')} Bedtime · ${esc(time)}</span>
+          <span class="stamp-time-pill">${pillHtml}</span>
           <button type="button" class="stamp-modal-close" id="stamp-modal-close" aria-label="Cancel">${ico('x')}</button>
         </div>
         ${bodyHtml}
       </div>`;
 
     document.getElementById('stamp-modal-close').onclick = () => closeStampModal({ cancelled: true });
-    document.getElementById('stamp-skip').onclick = () => submitAnswer(null);
+    const skipBtn = document.getElementById('stamp-skip');
+    if (skipBtn) skipBtn.onclick = () => submitAnswer({ screenInBedMin: null, screenInBedPending: false });
 
-    if (step === 'choice') {
-      document.getElementById('stamp-ans-no').onclick = () => submitAnswer(0);
+    if (step === 'defer') {
+      modal.querySelectorAll('.stamp-defer-btn').forEach((btn) => {
+        btn.onclick = () => {
+          delayMin = Number(btn.dataset.delay);
+          selectedTime = A.addMinutesToTime(time, delayMin) || time;
+          step = 'choice';
+          render();
+        };
+      });
+      document.getElementById('stamp-defer-now').onclick = () => {
+        delayMin = 0;
+        selectedTime = time;
+        step = 'choice';
+        render();
+      };
+    } else if (step === 'choice') {
+      const backBtn = document.getElementById('stamp-back');
+      if (backBtn) {
+        backBtn.onclick = () => {
+          step = 'defer';
+          render();
+        };
+      }
+      document.getElementById('stamp-ans-no').onclick = () => submitAnswer({ screenInBedMin: 0, screenInBedPending: false });
       document.getElementById('stamp-ans-yes').onclick = () => {
         step = 'duration';
         render();
@@ -320,8 +381,9 @@ function openSleepScreenModal({ time, onComplete, onCancel }) {
         step = 'choice';
         render();
       };
+      document.getElementById('stamp-idk').onclick = () => submitAnswer({ screenInBedMin: null, screenInBedPending: true });
       modal.querySelectorAll('.stamp-dur-btn').forEach((btn) => {
-        btn.onclick = () => submitAnswer(Number(btn.dataset.min));
+        btn.onclick = () => submitAnswer({ screenInBedMin: Number(btn.dataset.min), screenInBedPending: false });
       });
       const customForm = document.getElementById('stamp-custom-form');
       const customInput = document.getElementById('stamp-custom-min');
@@ -333,7 +395,7 @@ function openSleepScreenModal({ time, onComplete, onCancel }) {
           customInput.focus();
           return;
         }
-        submitAnswer(Math.round(val));
+        submitAnswer({ screenInBedMin: Math.round(val), screenInBedPending: false });
       };
     }
   };
@@ -624,7 +686,12 @@ function renderDashboard() {
 
   const quickBtn = document.getElementById('quick-stamp');
   if (quickBtn && quickAction) {
-    const commitQuickStamp = async (liveAction, extra = null) => {
+    const getLiveTime = () => {
+      const clickNow = new Date();
+      return `${String(clickNow.getHours()).padStart(2, '0')}:${String(clickNow.getMinutes()).padStart(2, '0')}`;
+    };
+
+    const commitQuickStamp = async (liveAction, extra = null, { delayMin = 0 } = {}) => {
       const { key: targetKey, entry: updatedEntry } = A.applyQuickStamp(entries(), liveAction, extra);
       await saveEntries({ [targetKey]: updatedEntry });
       closeStampModal({ cancelled: false });
@@ -638,35 +705,93 @@ function renderDashboard() {
           if (diff === 0) detailHtml = `${ico('clock')} Right out of bed`;
           else if (diff > 0 && diff < 360) detailHtml = `${ico('clock')} ${diff} min after wake-up`;
         }
-      } else if (liveAction.mode === 'sleep' && extra && extra.screenInBedMin != null) {
-        detailHtml = extra.screenInBedMin === 0
-          ? `${ico('noScreen')} No screen in bed`
-          : `${ico('screen')} Screen in bed: ${extra.screenInBedMin} min`;
+      } else if (liveAction.mode === 'sleep') {
+        const parts = [];
+        if (delayMin > 0) parts.push(`${ico('clock')} In ${delayMin} min`);
+        if (extra?.screenInBedMin === 0) parts.push(`${ico('noScreen')} No screen in bed`);
+        else if (extra?.screenInBedMin > 0) parts.push(`${ico('screen')} Screen: ${extra.screenInBedMin} min`);
+        else if (extra?.screenInBedPending) parts.push(`${ico('screen')} Screen time: ask tomorrow`);
+        detailHtml = parts.join(' · ');
       }
       showStampConfirm({ mode: liveAction.mode, time: liveAction.time, detailHtml });
     };
 
-    quickBtn.onclick = async () => {
+    const openSleepFlow = ({ startWithDefer = false } = {}) => {
       quickBtn.disabled = true;
-      const clickNow = new Date();
-      const clickTime = `${String(clickNow.getHours()).padStart(2, '0')}:${String(clickNow.getMinutes()).padStart(2, '0')}`;
-      const liveAction = { ...quickAction, time: clickTime };
+      const clickTime = getLiveTime();
+      openSleepScreenModal({
+        time: clickTime,
+        startWithDefer,
+        onComplete: async ({ time: chosenTime, delayMin, screenInBedMin, screenInBedPending }) => {
+          const liveAction = { ...quickAction, time: chosenTime };
+          const extra = screenInBedMin != null
+            ? { screenInBedMin }
+            : screenInBedPending
+              ? { screenInBedPending: true }
+              : null;
+          await commitQuickStamp(liveAction, extra, { delayMin });
+          return true;
+        },
+        onCancel: () => {
+          quickBtn.disabled = false;
+        },
+      });
+    };
 
-      if (liveAction.mode === 'sleep') {
-        openSleepScreenModal({
-          time: clickTime,
-          onComplete: async (screenInBedMin) => {
-            const extra = screenInBedMin != null ? { screenInBedMin } : null;
-            await commitQuickStamp(liveAction, extra);
-            return true;
-          },
-          onCancel: () => {
-            quickBtn.disabled = false;
-          },
-        });
+    let longPressTriggered = false;
+    if (quickAction.mode === 'sleep') {
+      const HOLD_MS = 480;
+      quickBtn.style.setProperty('--hold-ms', `${HOLD_MS}ms`);
+      let holdTimer = null;
+      let startX = 0;
+      let startY = 0;
+      let activePointerId = null;
+
+      const clearHold = () => {
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        activePointerId = null;
+        quickBtn.classList.remove('is-holding');
+      };
+
+      quickBtn.addEventListener('pointerdown', (ev) => {
+        if (quickBtn.disabled) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        longPressTriggered = false;
+        activePointerId = ev.pointerId;
+        startX = ev.clientX;
+        startY = ev.clientY;
+        quickBtn.classList.add('is-holding');
+        holdTimer = setTimeout(() => {
+          clearHold();
+          longPressTriggered = true;
+          navigator.vibrate?.(20);
+          openSleepFlow({ startWithDefer: true });
+        }, HOLD_MS);
+      });
+      quickBtn.addEventListener('pointermove', (ev) => {
+        if (activePointerId !== ev.pointerId || !holdTimer) return;
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 12) clearHold();
+      });
+      quickBtn.addEventListener('pointerup', clearHold);
+      quickBtn.addEventListener('pointercancel', clearHold);
+      quickBtn.addEventListener('pointerleave', clearHold);
+      quickBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    }
+
+    quickBtn.onclick = async () => {
+      if (longPressTriggered) {
+        longPressTriggered = false;
         return;
       }
-
+      if (quickAction.mode === 'sleep') {
+        openSleepFlow({ startWithDefer: false });
+        return;
+      }
+      quickBtn.disabled = true;
+      const liveAction = { ...quickAction, time: getLiveTime() };
       try {
         await commitQuickStamp(liveAction);
       } catch (err) {
@@ -761,6 +886,7 @@ function glance(key, all = entries()) {
     const subParts = [];
     if (glanceHints[metric]) subParts.push(glanceHints[metric]);
     subParts.push(`goal ${goalOp} ${def.fmt(t.goal)}`);
+    const isPendingScreen = metric === 'screenInBed' && val == null && Boolean(prev.screenInBedPending);
     return `<div class="glance-row ${st ? `st-${st}` : 'st-none'}" title="${esc(objectiveText(metric))}">
       <span class="glance-ico">${def.icon}</span>
       <div class="glance-info">
@@ -769,7 +895,7 @@ function glance(key, all = entries()) {
       </div>
       <div class="glance-right">
         <b class="glance-val">${val == null ? '—' : def.fmt(val)}</b>
-        <span class="glance-badge">${st ? STATUS_TEXT[st] : 'No data'}</span>
+        <span class="glance-badge${isPendingScreen ? ' is-pending' : ''}">${st ? STATUS_TEXT[st] : isPendingScreen ? 'To fill' : 'No data'}</span>
       </div>
     </div>`;
   }).join('');
@@ -979,7 +1105,7 @@ function renderLog(key) {
     <fieldset class="card">
       <legend>${ico('moon')} ${isToday ? 'Yesterday night' : `Night of ${shortDate(prev)}`}</legend>
       <label>Went to sleep at <small class="muted">(${isToday ? 'last night' : shortDate(prev)} – after midnight is fine)</small><input type="time" name="prevBedtime" value="${vp('bedtime')}"></label>
-      <label>Screen in bed (minutes)<input type="number" min="0" step="5" name="prevScreenInBedMin" value="${vp('screenInBedMin')}"></label>
+      <label>Screen in bed (minutes)${prevEntry.screenInBedPending && prevEntry.screenInBedMin == null ? `<span class="pill-pending">${ico('clock')} Pending from last night</span>` : ''}<input type="number" min="0" step="5" name="prevScreenInBedMin" value="${vp('screenInBedMin')}"></label>
       <div class="quick" data-target="prevScreenInBedMin">${[0, 15, 30, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
       <label>Screen note<input name="prevScreenNote" value="${vp('screenNote')}" placeholder="e.g. tablet, phone"></label>
     </fieldset>
@@ -1003,7 +1129,7 @@ function renderLog(key) {
       <legend>${ico('moon')} ${isToday ? 'This night' : `Night of ${shortDate(key)}`}</legend>
       <p class="log-box-note">${isToday ? "Counts toward tomorrow's sleep score (not today's)." : `Counts toward ${shortDate(next)}'s sleep score.`}</p>
       <label>Went to sleep at <small class="muted">(${isToday ? 'tonight' : shortDate(key)} – after midnight is fine)</small><input type="time" name="tonightBedtime" value="${v('bedtime')}"></label>
-      <label>Screen in bed (minutes)<input type="number" min="0" step="5" name="tonightScreenInBedMin" value="${v('screenInBedMin')}"></label>
+      <label>Screen in bed (minutes)${e.screenInBedPending && e.screenInBedMin == null ? `<span class="pill-pending">${ico('clock')} Ask tomorrow morning</span>` : ''}<input type="number" min="0" step="5" name="tonightScreenInBedMin" value="${v('screenInBedMin')}"></label>
       <div class="quick" data-target="tonightScreenInBedMin">${[0, 15, 30, 60, 90].map((m) => `<button type="button" data-v="${m}">${m ? `${m}m` : 'None'}</button>`).join('')}</div>
       <label>Screen note<input name="tonightScreenNote" value="${v('screenNote')}" placeholder="e.g. tablet, phone"></label>
     </fieldset>
@@ -1257,14 +1383,27 @@ function renderAssist(targetKey) {
           <input type="time" class="assist-input assist-time" id="a-input" value="${esc(vals.bedtime)}">
           <div class="assist-chips">${chips.map((c) => `<button type="button" class="assist-chip${vals.bedtime === c.value ? ' active' : ''}" data-val="${c.value}">${esc(c.label)}</button>`).join('')}</div>`;
       } else if (step.field === 'screenInBedMin') {
-        qTitle = `${label}, did you use a screen in bed?`;
-        qSub = 'Phone, tablet, or laptop in bed before sleeping.';
-        inputHtml = `
-          <div class="assist-choices">
-            <button type="button" class="assist-choice${vals.screenInBedMin === 0 ? ' active' : ''}" data-quick-advance="0">${ico('noScreen')} <span>No screen (0 min)</span></button>
-          </div>
-          <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="assist-chip${vals.screenInBedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`).join('')}</div>
-          <label class="assist-custom-label">Or enter minutes<input type="number" min="0" step="5" class="assist-input" id="a-input" value="${vals.screenInBedMin ?? ''}" placeholder="0"></label>`;
+        const isPendingScreen = Boolean(vals.screenInBedPending && vals.screenInBedMin == null);
+        if (isPendingScreen) {
+          qTitle = `${label}, how long did you use your phone or screen in bed?`;
+          qSub = 'You selected "I don\'t know yet" last night — enter how long you ended up using a screen.';
+          inputHtml = `
+            <div class="assist-pending-banner">${ico('clock')} Saved to fill in this morning</div>
+            <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="assist-chip${vals.screenInBedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`).join('')}</div>
+            <label class="assist-custom-label">Or enter minutes<input type="number" min="0" step="1" class="assist-input" id="a-input" value="${vals.screenInBedMin ?? ''}" placeholder="0"></label>
+            <div class="assist-choices assist-secondary-choice">
+              <button type="button" class="assist-choice${vals.screenInBedMin === 0 ? ' active' : ''}" data-quick-advance="0">${ico('noScreen')} <span>Actually, no screen (0 min)</span></button>
+            </div>`;
+        } else {
+          qTitle = `${label}, did you use a screen in bed?`;
+          qSub = 'Phone, tablet, or laptop in bed before sleeping.';
+          inputHtml = `
+            <div class="assist-choices">
+              <button type="button" class="assist-choice${vals.screenInBedMin === 0 ? ' active' : ''}" data-quick-advance="0">${ico('noScreen')} <span>No screen (0 min)</span></button>
+            </div>
+            <div class="assist-chips">${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="assist-chip${vals.screenInBedMin === m ? ' active' : ''}" data-val="${m}">${m} min</button>`).join('')}</div>
+            <label class="assist-custom-label">Or enter minutes<input type="number" min="0" step="5" class="assist-input" id="a-input" value="${vals.screenInBedMin ?? ''}" placeholder="0"></label>`;
+        }
       } else if (step.field === 'screenNote') {
         qTitle = 'Do you want to add a note?';
         qSub = `Optional note about ${label.toLowerCase()} (bedtime or screen use).`;

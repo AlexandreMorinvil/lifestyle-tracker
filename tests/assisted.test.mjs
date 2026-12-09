@@ -221,6 +221,31 @@ test('applyQuickStamp updates stamped field and optional extra fields while pres
     entry: { steps: 7500, wake: '07:00', bedtime: '22:55', screenInBedMin: 30 },
   });
 
+  // With screenInBedPending ("I don't know yet") and clearing it when resolved next morning
+  const pending = A.applyQuickStamp(entries, { ...action, time: '23:05' }, { screenInBedPending: true });
+  assert.deepEqual(pending, {
+    key: '2026-12-08',
+    entry: { steps: 7500, wake: '07:00', bedtime: '23:05', screenInBedPending: true },
+  });
+
+  const nextMorningEntries = { '2026-12-08': pending.entry };
+  const nightInfo = A.blockStatus(nextMorningEntries, '2026-12-08', 'night');
+  assert.equal(nightInfo.status, 'partial');
+  assert.equal(nightInfo.values.screenInBedPending, true);
+  assert.deepEqual(nightInfo.missing, ['screenInBedMin']);
+
+  const morningSteps = A.buildSteps(
+    nextMorningEntries,
+    A.planBlocks(nextMorningEntries, { today: '2026-12-09', hour: 8 }),
+  );
+  assert.equal(morningSteps[0].id, '2026-12-08:night:screenInBedMin');
+
+  const resolved = A.mergeAssistedDraft(nextMorningEntries, {
+    '2026-12-08:night': { screenInBedMin: 25 },
+  });
+  assert.equal(resolved['2026-12-08'].screenInBedMin, 25);
+  assert.equal(resolved['2026-12-08'].screenInBedPending, undefined);
+
   // With morning out-of-bed action
   const outAction = A.quickStampAction(entries, { today: '2026-12-08', hour: 7, time: '07:12' });
   const updatedOut = A.applyQuickStamp(entries, outAction);

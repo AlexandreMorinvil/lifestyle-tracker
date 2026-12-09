@@ -15,11 +15,13 @@ export const DEFAULT_SETTINGS = {
 };
 
 export const NIGHT_FIELDS = ['bedtime', 'screenInBedMin', 'screenNote'];
+const NIGHT_META_FIELDS = ['screenInBedPending'];
 export const MORNING_FIELDS = ['wake', 'outOfBed', 'napMin', 'disrupted', 'disruptedMin', 'sleepNote'];
 /** Entry fields managed by the sleep log. Any other field in an entry is preserved untouched. */
 export const SLEEP_FIELDS = [...MORNING_FIELDS, ...NIGHT_FIELDS];
 const LEGACY_SLEEP_FIELDS = ['napHours'];
 const MORNING_AND_LEGACY = [...MORNING_FIELDS, ...LEGACY_SLEEP_FIELDS];
+const NIGHT_AND_META = [...NIGHT_FIELDS, ...NIGHT_META_FIELDS];
 
 // Metrics where a lower value is better.
 const LOWER_IS_BETTER = new Set(['bedtime', 'wake', 'outOfBed', 'screenInBed']);
@@ -153,9 +155,25 @@ export function nightLogKeys(entries) {
  */
 export function mergeNightLog(entries, key, { night = {}, morning = {}, tonight } = {}) {
   const prevKey = addDays(key, -1);
-  const nextPrev = { ...omitFields(entries[prevKey], NIGHT_FIELDS), ...night };
-  const curOmit = tonight !== undefined ? [...MORNING_AND_LEGACY, ...NIGHT_FIELDS] : MORNING_AND_LEGACY;
-  const nextCur = { ...omitFields(entries[key], curOmit), ...morning, ...(tonight || {}) };
+  const keepPrevPending = Boolean(entries[prevKey]?.screenInBedPending)
+    && night.screenInBedMin == null
+    && Object.keys(night).length > 0;
+  const nextPrev = {
+    ...omitFields(entries[prevKey], NIGHT_AND_META),
+    ...night,
+    ...(keepPrevPending ? { screenInBedPending: true } : {}),
+  };
+  const curOmit = tonight !== undefined ? [...MORNING_AND_LEGACY, ...NIGHT_AND_META] : MORNING_AND_LEGACY;
+  const keepTonightPending = tonight !== undefined
+    && Boolean(entries[key]?.screenInBedPending)
+    && tonight.screenInBedMin == null
+    && Object.keys(tonight).length > 0;
+  const nextCur = {
+    ...omitFields(entries[key], curOmit),
+    ...morning,
+    ...(tonight || {}),
+    ...(keepTonightPending ? { screenInBedPending: true } : {}),
+  };
   return {
     prevKey,
     prevEntry: Object.keys(nextPrev).length ? nextPrev : null,

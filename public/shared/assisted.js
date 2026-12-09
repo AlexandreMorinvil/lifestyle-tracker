@@ -17,13 +17,14 @@ export function blockStatus(entries, key, part) {
     const values = {
       bedtime: e.bedtime || '',
       screenInBedMin: e.screenInBedMin ?? null,
+      screenInBedPending: Boolean(e.screenInBedPending && e.screenInBedMin == null),
       screenNote: e.screenNote || '',
     };
     const filled = [];
     const missing = [];
     if (values.bedtime) filled.push('bedtime'); else missing.push('bedtime');
     if (values.screenInBedMin != null) filled.push('screenInBedMin'); else missing.push('screenInBedMin');
-    const hasAny = filled.length > 0 || Boolean(values.screenNote);
+    const hasAny = filled.length > 0 || Boolean(values.screenNote) || values.screenInBedPending;
     const status = missing.length === 0 ? 'complete' : hasAny ? 'partial' : 'empty';
     return { status, filled, missing, values };
   }
@@ -248,7 +249,7 @@ export function quickStampAction(entries, { today, hour, time } = {}) {
       field: 'bedtime',
       time,
       label: 'I go to sleep now',
-      sub: `Log bedtime at ${time}`,
+      sub: `Log bedtime at ${time} · Hold to defer`,
     };
   }
 
@@ -262,7 +263,7 @@ export function quickStampAction(entries, { today, hour, time } = {}) {
       field: 'bedtime',
       time,
       label: 'I go to sleep now',
-      sub: `Log bedtime at ${time}`,
+      sub: `Log bedtime at ${time} · Hold to defer`,
     };
   }
 
@@ -271,13 +272,19 @@ export function quickStampAction(entries, { today, hour, time } = {}) {
 
 /**
  * Returns the updated entry for `action.key` after applying a quick-stamp action
- * (and optional `extra` fields like `{ screenInBedMin }`), preserving all existing fields on that day.
+ * (and optional `extra` fields like `{ screenInBedMin }` or `{ screenInBedPending: true }`),
+ * preserving all existing fields on that day.
+ * When `screenInBedMin` is provided, any previous `screenInBedPending` flag is cleared.
  */
 export function applyQuickStamp(entries, action, extra = null) {
   const entry = { ...(entries?.[action.key] || {}), [action.field]: action.time };
   if (extra && typeof extra === 'object') {
     for (const [k, v] of Object.entries(extra)) {
-      if (v !== undefined) entry[k] = v;
+      if (v === null) delete entry[k];
+      else if (v !== undefined) entry[k] = v;
+    }
+    if (extra.screenInBedMin != null) {
+      delete entry.screenInBedPending;
     }
   }
   return {
@@ -319,8 +326,12 @@ export function mergeAssistedDraft(entries, draft) {
       }
       if ('screenInBedMin' in patch) {
         const v = patch.screenInBedMin;
-        if (v != null && v !== '' && !Number.isNaN(Number(v))) base.screenInBedMin = Number(v);
-        else delete base.screenInBedMin;
+        if (v != null && v !== '' && !Number.isNaN(Number(v))) {
+          base.screenInBedMin = Number(v);
+          delete base.screenInBedPending;
+        } else {
+          delete base.screenInBedMin;
+        }
       }
       if ('screenNote' in patch) {
         const v = String(patch.screenNote || '').trim();

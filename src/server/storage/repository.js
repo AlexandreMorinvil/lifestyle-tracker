@@ -1,6 +1,6 @@
 import { SLEEP_FIELDS } from '../../../public/shared/stats.js';
 
-const ALL_MANAGED_SLEEP_FIELDS = [...SLEEP_FIELDS, 'napHours'];
+const ALL_MANAGED_SLEEP_FIELDS = [...SLEEP_FIELDS, 'napHours', 'screenInBedPending'];
 export const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function normalizeTimestamp(ts, fallback = new Date().toISOString()) {
