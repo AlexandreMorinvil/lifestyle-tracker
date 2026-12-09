@@ -160,7 +160,7 @@ test('addMinutesToTime computes relative times cleanly', () => {
   assert.equal(A.addMinutesToTime('', 15), null);
 });
 
-test('quickStampAction selects morning wake-up, evening/after-midnight bedtime, or hides when already logged', () => {
+test('quickStampAction selects morning wake-up, then out-of-bed, evening/after-midnight bedtime, or hides when already logged', () => {
   const today = '2026-12-08';
 
   // Morning without wake -> wake button
@@ -170,12 +170,19 @@ test('quickStampAction selects morning wake-up, evening/after-midnight bedtime, 
   assert.equal(morning.field, 'wake');
   assert.equal(morning.time, '07:35');
 
-  // Morning with wake already logged -> hidden
-  assert.equal(A.quickStampAction({ [today]: { wake: '07:00' } }, { today, hour: 8, time: '08:00' }), null);
+  // Morning with wake logged but outOfBed missing -> outOfBed button
+  const morningOut = A.quickStampAction({ [today]: { wake: '07:00' } }, { today, hour: 8, time: '08:00' });
+  assert.equal(morningOut.mode, 'outOfBed');
+  assert.equal(morningOut.key, today);
+  assert.equal(morningOut.field, 'outOfBed');
+  assert.equal(morningOut.time, '08:00');
 
-  // Middle of the day (13:00 - 19:59) -> hidden
+  // Morning with both wake and outOfBed logged -> hidden
+  assert.equal(A.quickStampAction({ [today]: { wake: '07:00', outOfBed: '07:15' } }, { today, hour: 8, time: '08:00' }), null);
+
+  // Middle of the day (13:00 - 19:59) -> hidden (even if wake logged and outOfBed missing)
   assert.equal(A.quickStampAction({}, { today, hour: 13, time: '13:00' }), null);
-  assert.equal(A.quickStampAction({}, { today, hour: 15, time: '15:20' }), null);
+  assert.equal(A.quickStampAction({ [today]: { wake: '07:00' } }, { today, hour: 15, time: '15:20' }), null);
   assert.equal(A.quickStampAction({}, { today, hour: 19, time: '19:45' }), null);
 
   // Evening without bedtime -> sleep button for today
@@ -197,7 +204,7 @@ test('quickStampAction selects morning wake-up, evening/after-midnight bedtime, 
   assert.equal(A.quickStampAction({ '2026-12-07': { bedtime: '00:45' } }, { today, hour: 1, time: '01:15' }), null);
 });
 
-test('applyQuickStamp updates only the stamped field and preserves unrelated fields', () => {
+test('applyQuickStamp updates stamped field and optional extra fields while preserving unrelated fields', () => {
   const entries = { '2026-12-08': { steps: 7500, wake: '07:00' } };
   const action = A.quickStampAction(entries, { today: '2026-12-08', hour: 22, time: '22:55' });
   const updated = A.applyQuickStamp(entries, action);
@@ -206,4 +213,19 @@ test('applyQuickStamp updates only the stamped field and preserves unrelated fie
     entry: { steps: 7500, wake: '07:00', bedtime: '22:55' },
   });
   assert.equal(entries['2026-12-08'].bedtime, undefined);
+
+  // With screenInBedMin extra field
+  const withScreen = A.applyQuickStamp(entries, action, { screenInBedMin: 30 });
+  assert.deepEqual(withScreen, {
+    key: '2026-12-08',
+    entry: { steps: 7500, wake: '07:00', bedtime: '22:55', screenInBedMin: 30 },
+  });
+
+  // With morning out-of-bed action
+  const outAction = A.quickStampAction(entries, { today: '2026-12-08', hour: 7, time: '07:12' });
+  const updatedOut = A.applyQuickStamp(entries, outAction);
+  assert.deepEqual(updatedOut, {
+    key: '2026-12-08',
+    entry: { steps: 7500, wake: '07:00', outOfBed: '07:12' },
+  });
 });

@@ -147,6 +147,17 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
 }
 .quick-stamp-wake:hover { box-shadow: 0 14px 32px rgba(234, 88, 12, .52), inset 0 1px 0 rgba(255, 255, 255, .45); }
 
+/* active morning out-of-bed mode */
+.quick-stamp-outOfBed {
+  background:
+    radial-gradient(circle at 84% 18%, rgba(167, 243, 208, .48) 0%, rgba(167, 243, 208, 0) 46%),
+    radial-gradient(circle at 16% 86%, rgba(52, 211, 153, .36) 0%, rgba(52, 211, 153, 0) 50%),
+    linear-gradient(135deg, #10b981 0%, #059669 56%, #047857 100%);
+  border-color: rgba(167, 243, 208, .42);
+  box-shadow: 0 10px 26px rgba(5, 150, 105, .4), inset 0 1px 0 rgba(255, 255, 255, .36);
+}
+.quick-stamp-outOfBed:hover { box-shadow: 0 14px 32px rgba(5, 150, 105, .52), inset 0 1px 0 rgba(255, 255, 255, .44); }
+
 /* starry night mode */
 .quick-stamp-sleep {
   background:
@@ -459,6 +470,181 @@ fieldset.card.log-tonight input { background: var(--card); }
 .assist-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--border); }
 .assist-skip { color: var(--muted); }
 
+/* quick-stamp night screen-in-bed modal */
+.stamp-modal {
+  position: fixed; inset: 0; z-index: 110;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: rgba(7, 11, 24, .74); backdrop-filter: blur(8px);
+  animation: stampFadeIn .18s ease-out;
+}
+.stamp-modal-panel {
+  position: relative; width: min(560px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border); border-radius: 24px; padding: 28px 28px 24px;
+  box-shadow: 0 24px 68px rgba(4, 8, 22, .52);
+  animation: stampPopIn .22s cubic-bezier(.16, 1, .3, 1);
+}
+.stamp-modal-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px;
+}
+.stamp-time-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 999px;
+  background: linear-gradient(135deg, #0f214a 0%, #1c3d7c 100%); color: #e2eeff;
+  font-size: .88rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(147, 197, 253, .35);
+}
+.stamp-modal-close {
+  width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--bg); color: var(--muted); display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; font: inherit; transition: background .15s, color .15s, border-color .15s;
+}
+.stamp-modal-close:hover { background: var(--accent-soft); color: var(--text); border-color: var(--accent); }
+.stamp-modal-head { text-align: center; margin-bottom: 24px; }
+.stamp-modal-head h2 { margin: 0 0 6px; font-size: 1.65rem; font-weight: 800; line-height: 1.2; letter-spacing: -.015em; }
+.stamp-modal-head p { margin: 0; font-size: .96rem; color: var(--muted); }
+.stamp-yn-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 20px; }
+.stamp-yn-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 28px 18px; border-radius: 20px; border: 2px solid var(--border);
+  background: var(--bg); color: var(--text); font: inherit; text-align: center; cursor: pointer;
+  transition: transform .14s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.stamp-yn-btn:hover { transform: translateY(-2px); }
+.stamp-yn-btn:active { transform: scale(.98); }
+.stamp-yn-btn strong { font-size: 1.35rem; font-weight: 800; line-height: 1.15; }
+.stamp-yn-btn small { font-size: .88rem; color: var(--muted); font-weight: 500; }
+.stamp-yn-ico {
+  width: 60px; height: 60px; border-radius: 18px;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 1.85rem;
+}
+.stamp-yn-no .stamp-yn-ico { background: color-mix(in srgb, var(--ideal) 16%, transparent); color: var(--ideal); }
+.stamp-yn-no:hover {
+  border-color: var(--ideal);
+  background: color-mix(in srgb, var(--ideal) 10%, var(--bg));
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--ideal) 22%, transparent);
+}
+.stamp-yn-yes .stamp-yn-ico { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+.stamp-yn-yes:hover {
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, var(--bg));
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--warning) 22%, transparent);
+}
+.stamp-duration-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px;
+}
+.stamp-dur-btn {
+  padding: 16px 10px; border-radius: 14px; border: 1.5px solid var(--border);
+  background: var(--bg); color: var(--text); font: inherit; font-size: 1.05rem; font-weight: 700;
+  font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: transform .12s ease, border-color .15s, background .15s, color .15s;
+}
+.stamp-dur-btn:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); transform: translateY(-1px); }
+.stamp-dur-btn:active { transform: scale(.97); }
+.stamp-custom-form {
+  padding: 14px 16px; border-radius: 16px; background: var(--bg); border: 1px solid var(--border);
+  margin-bottom: 18px;
+}
+.stamp-custom-form label { margin: 0 0 8px; font-size: .86rem; color: var(--muted); font-weight: 600; }
+.stamp-custom-row { display: flex; gap: 10px; align-items: stretch; }
+.stamp-custom-row input {
+  flex: 1; min-width: 0; font-size: 1.12rem; font-weight: 700; padding: 11px 14px; border-radius: 12px;
+  background: var(--card); font-variant-numeric: tabular-nums;
+}
+.stamp-custom-row .btn { padding: 11px 20px; border-radius: 12px; font-size: 1rem; white-space: nowrap; }
+.stamp-modal-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding-top: 12px; border-top: 1px solid var(--border);
+}
+.stamp-modal-foot.is-single { justify-content: center; }
+.stamp-foot-link {
+  background: none; border: none; padding: 8px 12px; border-radius: 10px;
+  color: var(--muted); font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.stamp-foot-link:hover { background: var(--accent-soft); color: var(--text); }
+
+/* big centered quick-stamp confirmation overlay */
+.stamp-confirm {
+  position: fixed; inset: 0; z-index: 120;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: rgba(12, 10, 20, .42); backdrop-filter: blur(5px);
+  opacity: 0; transition: opacity .24s ease; cursor: pointer;
+}
+.stamp-confirm.show { opacity: 1; }
+.stamp-confirm.hide { opacity: 0; }
+.stamp-confirm-card {
+  position: relative; overflow: hidden;
+  width: min(400px, 100%); padding: 34px 28px 30px; border-radius: 26px;
+  text-align: center; color: #fff;
+  border: 1.5px solid rgba(255, 255, 255, .28);
+  transform: scale(.9) translateY(8px); opacity: 0;
+  transition: transform .28s cubic-bezier(.16, 1, .3, 1), opacity .24s ease;
+}
+.stamp-confirm.show .stamp-confirm-card { transform: scale(1) translateY(0); opacity: 1; }
+.stamp-confirm.hide .stamp-confirm-card { transform: scale(.95) translateY(-4px); opacity: 0; }
+.stamp-confirm-wake {
+  background:
+    radial-gradient(circle at 82% 16%, rgba(255, 244, 180, .52) 0%, rgba(255, 214, 102, 0) 48%),
+    linear-gradient(135deg, #f59e0b 0%, #f97316 55%, #ea580c 100%);
+  box-shadow: 0 22px 60px rgba(234, 88, 12, .5), inset 0 1px 0 rgba(255, 255, 255, .42);
+}
+.stamp-confirm-outOfBed {
+  background:
+    radial-gradient(circle at 84% 16%, rgba(167, 243, 208, .48) 0%, rgba(167, 243, 208, 0) 48%),
+    linear-gradient(135deg, #10b981 0%, #059669 56%, #047857 100%);
+  box-shadow: 0 22px 60px rgba(5, 150, 105, .48), inset 0 1px 0 rgba(255, 255, 255, .4);
+}
+.stamp-confirm-sleep {
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 255, 255, .82) 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 82% 24%, rgba(255, 255, 255, .72) 0 1.3px, transparent 1.9px),
+    radial-gradient(circle at 74% 76%, rgba(191, 219, 254, .75) 0 1.4px, transparent 2px),
+    radial-gradient(circle at 24% 78%, rgba(255, 255, 255, .58) 0 1.1px, transparent 1.7px),
+    radial-gradient(circle at 86% 18%, rgba(96, 165, 250, .38) 0%, rgba(30, 58, 138, 0) 50%),
+    linear-gradient(135deg, #0b1633 0%, #172d5e 56%, #1e4287 100%);
+  border-color: rgba(147, 197, 253, .42);
+  box-shadow: 0 22px 60px rgba(11, 22, 51, .62), inset 0 1px 0 rgba(191, 219, 254, .3);
+}
+.stamp-confirm-badge {
+  position: relative; width: 82px; height: 82px; margin: 0 auto 18px; border-radius: 50%;
+  background: rgba(255, 255, 255, .2); display: flex; align-items: center; justify-content: center;
+  font-size: 2.5rem; box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+}
+.stamp-confirm-check {
+  position: absolute; right: -4px; bottom: -4px; width: 32px; height: 32px; border-radius: 50%;
+  background: #fff; color: #059669; display: flex; align-items: center; justify-content: center;
+  font-size: 1.05rem; box-shadow: 0 4px 12px rgba(0, 0, 0, .2);
+  transform: scale(0); transition: transform .32s cubic-bezier(.34, 1.56, .64, 1) .08s;
+}
+.stamp-confirm-check .ico { stroke-width: 2.8; }
+.stamp-confirm.show .stamp-confirm-check { transform: scale(1); }
+.stamp-confirm-title { margin: 0 0 6px; font-size: 1.45rem; font-weight: 800; letter-spacing: -.015em; line-height: 1.2; }
+.stamp-confirm-time { font-size: 2.35rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; margin-bottom: 10px; letter-spacing: -.02em; }
+.stamp-confirm-detail {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 999px;
+  background: rgba(255, 255, 255, .2); font-size: .9rem; font-weight: 600; margin-bottom: 12px;
+}
+.stamp-confirm-sub { margin: 0; font-size: .96rem; color: rgba(255, 255, 255, .92); font-weight: 500; }
+.stamp-confirm-timer {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, .22);
+}
+.stamp-confirm-timer > span {
+  display: block; height: 100%; width: 100%; background: rgba(255, 255, 255, .85);
+  transform-origin: left center; transform: scaleX(1);
+}
+.stamp-confirm.show .stamp-confirm-timer > span {
+  transition: transform var(--confirm-duration, 1800ms) linear;
+  transform: scaleX(0);
+}
+
+@keyframes stampFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes stampPopIn { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .stamp-modal, .stamp-modal-panel, .stamp-confirm, .stamp-confirm-card, .stamp-confirm-check, .stamp-confirm-timer > span {
+    animation: none !important; transition: none !important;
+  }
+}
+
 /* toasts */
 #toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 200; }
 .toast { padding: 12px 18px; border-radius: 10px; background: #1f1726; color: #fff; box-shadow: var(--shadow); transform: translateY(20px); opacity: 0; transition: all .25s; }
@@ -495,8 +681,16 @@ fieldset.card.log-tonight input { background: var(--card); }
   .chart-expand-btn span { display: none; }
   .chart-modal { padding: 8px; }
   .chart-modal-panel { padding: 14px; }
+  .stamp-modal { padding: 12px; }
+  .stamp-modal-panel { padding: 22px 18px 18px; border-radius: 20px; }
+  .stamp-modal-head h2 { font-size: 1.4rem; }
+  .stamp-yn-grid { grid-template-columns: 1fr; gap: 12px; }
+  .stamp-yn-btn { flex-direction: row; justify-content: flex-start; text-align: left; padding: 18px 20px; gap: 16px; }
+  .stamp-yn-ico { width: 52px; height: 52px; flex-shrink: 0; }
+  .stamp-duration-grid { grid-template-columns: repeat(2, 1fr); }
+  .stamp-confirm-card { padding: 28px 22px 24px; }
 }
 @media (pointer: coarse) {
   .btn, nav a, .assist-chip, .sync-pill { min-height: 40px; }
-  .assist-choice { min-height: 52px; }
+  .assist-choice, .stamp-dur-btn { min-height: 52px; }
 }

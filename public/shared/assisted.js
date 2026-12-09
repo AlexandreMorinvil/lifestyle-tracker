@@ -205,24 +205,38 @@ export function buildSteps(entries, blocks, { draft = {}, expandedBlocks = new S
 }
 
 /**
- * Determines whether the Dashboard hero should show a 1-tap quick-stamp button
- * ("I woke up now" in the morning, or "I go to sleep now" in the evening/late night).
- * Returns null if outside both windows or if that time is already logged.
+ * Determines whether the Dashboard hero should show a 1-tap quick-stamp button:
+ * - Morning (04:00 - 12:59): "I woke up now" if wake is missing, then "I got out of bed now"
+ *   if wake is logged and outOfBed is still missing.
+ * - Evening / late night (20:00 - 03:59): "I go to sleep now" if bedtime is missing.
+ * Returns null if outside both windows or if the relevant time(s) are already logged.
  */
 export function quickStampAction(entries, { today, hour, time } = {}) {
   if (!today || hour == null || !time) return null;
 
-  // Morning wake-up window (04:00 - 12:59)
+  // Morning window (04:00 - 12:59): wake-up first, then out-of-bed
   if (hour >= 4 && hour < 13) {
-    if (entries?.[today]?.wake) return null;
-    return {
-      mode: 'wake',
-      key: today,
-      field: 'wake',
-      time,
-      label: 'I woke up now',
-      sub: `Log wake-up at ${time}`,
-    };
+    if (!entries?.[today]?.wake) {
+      return {
+        mode: 'wake',
+        key: today,
+        field: 'wake',
+        time,
+        label: 'I woke up now',
+        sub: `Log wake-up at ${time}`,
+      };
+    }
+    if (!entries?.[today]?.outOfBed) {
+      return {
+        mode: 'outOfBed',
+        key: today,
+        field: 'outOfBed',
+        time,
+        label: 'I got out of bed now',
+        sub: `Log out of bed at ${time}`,
+      };
+    }
+    return null;
   }
 
   // Evening bedtime window (20:00 - 23:59) -> belongs to today's night
@@ -256,13 +270,19 @@ export function quickStampAction(entries, { today, hour, time } = {}) {
 }
 
 /**
- * Returns the updated entry for `action.key` after applying a quick-stamp action,
- * preserving all existing fields on that day.
+ * Returns the updated entry for `action.key` after applying a quick-stamp action
+ * (and optional `extra` fields like `{ screenInBedMin }`), preserving all existing fields on that day.
  */
-export function applyQuickStamp(entries, action) {
+export function applyQuickStamp(entries, action, extra = null) {
+  const entry = { ...(entries?.[action.key] || {}), [action.field]: action.time };
+  if (extra && typeof extra === 'object') {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v !== undefined) entry[k] = v;
+    }
+  }
   return {
     key: action.key,
-    entry: { ...(entries?.[action.key] || {}), [action.field]: action.time },
+    entry,
   };
 }
 

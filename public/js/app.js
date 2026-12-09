@@ -18,7 +18,9 @@ const ICONS = {
   bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
   sunrise: '<path d="M12 2v8"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 6 4-4 4 4"/><path d="M16 18a4 4 0 0 0-8 0"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  screen: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
   noScreen: '<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M2 2l20 20"/>',
+  outOfBed: '<circle cx="15" cy="4.5" r="2"/><path d="m10 10.5 3-2 3 2 2.5-1.5"/><path d="m13 8.5-1.5 5.5 3.5 2.5 1.5 4.5"/><path d="m11.5 14-3 3.5-2.5 1"/><path d="M4 9h3"/><path d="M3 13h3"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   battery: '<rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" x2="22" y1="11" y2="13"/>',
@@ -149,6 +151,197 @@ function toast(msg, kind = 'ok') {
   document.getElementById('toasts').appendChild(t);
   setTimeout(() => t.classList.add('show'), 10);
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3500);
+}
+
+let activeStampModal = null;
+let activeStampConfirm = null;
+
+function syncModalScrollLock() {
+  document.body.classList.toggle('modal-open', Boolean(state.expandedChart || activeStampModal));
+}
+
+function closeStampConfirm() {
+  if (!activeStampConfirm) return;
+  const { el, hideTimer, removeTimer } = activeStampConfirm;
+  clearTimeout(hideTimer);
+  clearTimeout(removeTimer);
+  activeStampConfirm = null;
+  el.remove();
+}
+
+function showStampConfirm({ mode, time, detailHtml = '', durationMs = 1800 }) {
+  closeStampConfirm();
+  const meta = mode === 'wake'
+    ? { icon: 'sun', title: 'Wake-up registered', sub: "You're all set — good morning!" }
+    : mode === 'outOfBed'
+      ? { icon: 'outOfBed', title: 'Out of bed registered', sub: "You're all set — have a great day!" }
+      : { icon: 'moonStars', title: 'Bedtime registered', sub: "You're all set — sleep well!" };
+
+  const el = document.createElement('div');
+  el.id = 'stamp-confirm';
+  el.className = 'stamp-confirm';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
+  el.style.setProperty('--confirm-duration', `${durationMs}ms`);
+  el.innerHTML = `
+    <div class="stamp-confirm-card stamp-confirm-${esc(mode)}">
+      <div class="stamp-confirm-badge">
+        ${ico(meta.icon)}
+        <span class="stamp-confirm-check" aria-hidden="true">${ico('check')}</span>
+      </div>
+      <h2 class="stamp-confirm-title">${esc(meta.title)}</h2>
+      <div class="stamp-confirm-time">${esc(time)}</div>
+      ${detailHtml ? `<div class="stamp-confirm-detail">${detailHtml}</div>` : ''}
+      <p class="stamp-confirm-sub">${esc(meta.sub)}</p>
+      <div class="stamp-confirm-timer" aria-hidden="true"><span></span></div>
+    </div>`;
+  document.body.appendChild(el);
+
+  const dismiss = () => {
+    if (!activeStampConfirm || activeStampConfirm.el !== el) return;
+    clearTimeout(activeStampConfirm.hideTimer);
+    el.classList.remove('show');
+    el.classList.add('hide');
+    activeStampConfirm.removeTimer = setTimeout(() => {
+      if (activeStampConfirm?.el === el) activeStampConfirm = null;
+      el.remove();
+    }, 260);
+  };
+
+  el.onclick = dismiss;
+  const hideTimer = setTimeout(dismiss, durationMs);
+  activeStampConfirm = { el, hideTimer, removeTimer: null };
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+}
+
+function closeStampModal({ cancelled = true } = {}) {
+  if (!activeStampModal) return;
+  const { el, onCancel } = activeStampModal;
+  activeStampModal = null;
+  el.remove();
+  syncModalScrollLock();
+  if (cancelled && onCancel) onCancel();
+}
+
+function openSleepScreenModal({ time, onComplete, onCancel }) {
+  closeStampModal({ cancelled: false });
+  const modal = document.createElement('div');
+  modal.id = 'stamp-modal';
+  modal.className = 'stamp-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'stamp-modal-title');
+  document.body.appendChild(modal);
+
+  let step = 'choice';
+  let busy = false;
+  activeStampModal = { el: modal, onCancel };
+  syncModalScrollLock();
+
+  const submitAnswer = async (screenInBedMin) => {
+    if (busy) return;
+    busy = true;
+    modal.querySelectorAll('button, input').forEach((n) => { n.disabled = true; });
+    try {
+      const ok = await onComplete(screenInBedMin);
+      if (ok !== false) {
+        closeStampModal({ cancelled: false });
+      } else {
+        busy = false;
+        modal.querySelectorAll('button, input').forEach((n) => { n.disabled = false; });
+      }
+    } catch (err) {
+      busy = false;
+      modal.querySelectorAll('button, input').forEach((n) => { n.disabled = false; });
+      toast(`Could not save: ${esc(err.message)}`, 'error');
+    }
+  };
+
+  const render = () => {
+    const bodyHtml = step === 'choice'
+      ? `
+        <div class="stamp-modal-head">
+          <h2 id="stamp-modal-title">Did you use a screen in bed?</h2>
+          <p>Phone, tablet, or laptop before going to sleep.</p>
+        </div>
+        <div class="stamp-yn-grid">
+          <button type="button" class="stamp-yn-btn stamp-yn-no" id="stamp-ans-no">
+            <span class="stamp-yn-ico">${ico('noScreen')}</span>
+            <span><strong>No</strong><br><small>No screen · 0 min</small></span>
+          </button>
+          <button type="button" class="stamp-yn-btn stamp-yn-yes" id="stamp-ans-yes">
+            <span class="stamp-yn-ico">${ico('screen')}</span>
+            <span><strong>Yes</strong><br><small>Set duration</small></span>
+          </button>
+        </div>
+        <div class="stamp-modal-foot is-single">
+          <button type="button" class="stamp-foot-link" id="stamp-skip">Skip — just log bedtime</button>
+        </div>`
+      : `
+        <div class="stamp-modal-head">
+          <h2 id="stamp-modal-title">How long did you use a screen?</h2>
+          <p>Tap a duration or enter exact minutes.</p>
+        </div>
+        <div class="stamp-duration-grid">
+          ${[15, 30, 45, 60, 90, 120].map((m) => `<button type="button" class="stamp-dur-btn" data-min="${m}">${m} min</button>`).join('')}
+        </div>
+        <form id="stamp-custom-form" class="stamp-custom-form" autocomplete="off">
+          <label for="stamp-custom-min">Or enter exact minutes</label>
+          <div class="stamp-custom-row">
+            <input type="number" id="stamp-custom-min" min="0" step="1" inputmode="numeric" placeholder="e.g. 25" required>
+            <button type="submit" class="btn primary">${ico('check')} Confirm</button>
+          </div>
+        </form>
+        <div class="stamp-modal-foot">
+          <button type="button" class="stamp-foot-link" id="stamp-back">← Back</button>
+          <button type="button" class="stamp-foot-link" id="stamp-skip">Skip — just log bedtime</button>
+        </div>`;
+
+    modal.innerHTML = `
+      <div class="stamp-modal-panel">
+        <div class="stamp-modal-top">
+          <span class="stamp-time-pill">${ico('moonStars')} Bedtime · ${esc(time)}</span>
+          <button type="button" class="stamp-modal-close" id="stamp-modal-close" aria-label="Cancel">${ico('x')}</button>
+        </div>
+        ${bodyHtml}
+      </div>`;
+
+    document.getElementById('stamp-modal-close').onclick = () => closeStampModal({ cancelled: true });
+    document.getElementById('stamp-skip').onclick = () => submitAnswer(null);
+
+    if (step === 'choice') {
+      document.getElementById('stamp-ans-no').onclick = () => submitAnswer(0);
+      document.getElementById('stamp-ans-yes').onclick = () => {
+        step = 'duration';
+        render();
+      };
+    } else {
+      document.getElementById('stamp-back').onclick = () => {
+        step = 'choice';
+        render();
+      };
+      modal.querySelectorAll('.stamp-dur-btn').forEach((btn) => {
+        btn.onclick = () => submitAnswer(Number(btn.dataset.min));
+      });
+      const customForm = document.getElementById('stamp-custom-form');
+      const customInput = document.getElementById('stamp-custom-min');
+      customForm.onsubmit = (ev) => {
+        ev.preventDefault();
+        const raw = customInput.value.trim();
+        const val = Number(raw);
+        if (raw === '' || Number.isNaN(val) || val < 0) {
+          customInput.focus();
+          return;
+        }
+        submitAnswer(Math.round(val));
+      };
+    }
+  };
+
+  modal.onclick = (ev) => {
+    if (ev.target === modal && !busy) closeStampModal({ cancelled: true });
+  };
+  render();
 }
 
 function statusChip(metric, value, hint) {
@@ -315,6 +508,11 @@ function renderDashboard() {
   const nowHHMM = `${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const quickAction = A.quickStampAction(e, { today, hour, time: nowHHMM });
+  const quickIcon = quickAction?.mode === 'wake'
+    ? 'sun'
+    : quickAction?.mode === 'outOfBed'
+      ? 'outOfBed'
+      : 'moonStars';
 
   main.innerHTML = `
   ${connectionBannerHtml()}
@@ -331,7 +529,7 @@ function renderDashboard() {
     ${quickAction ? `
     <div class="hero-quick">
       <button type="button" id="quick-stamp" class="quick-stamp quick-stamp-${quickAction.mode}">
-        <span class="quick-stamp-ico">${ico(quickAction.mode === 'wake' ? 'sun' : 'moonStars')}</span>
+        <span class="quick-stamp-ico">${ico(quickIcon)}</span>
         <span class="quick-stamp-text">
           <strong>${esc(quickAction.label)}</strong>
           <small>${esc(quickAction.sub)}</small>
@@ -426,20 +624,55 @@ function renderDashboard() {
 
   const quickBtn = document.getElementById('quick-stamp');
   if (quickBtn && quickAction) {
+    const commitQuickStamp = async (liveAction, extra = null) => {
+      const { key: targetKey, entry: updatedEntry } = A.applyQuickStamp(entries(), liveAction, extra);
+      await saveEntries({ [targetKey]: updatedEntry });
+      closeStampModal({ cancelled: false });
+      renderDashboard();
+      let detailHtml = '';
+      if (liveAction.mode === 'outOfBed') {
+        const wakeMin = S.toMinutes(updatedEntry.wake);
+        const outMin = S.toMinutes(updatedEntry.outOfBed);
+        if (wakeMin != null && outMin != null) {
+          const diff = outMin - wakeMin;
+          if (diff === 0) detailHtml = `${ico('clock')} Right out of bed`;
+          else if (diff > 0 && diff < 360) detailHtml = `${ico('clock')} ${diff} min after wake-up`;
+        }
+      } else if (liveAction.mode === 'sleep' && extra && extra.screenInBedMin != null) {
+        detailHtml = extra.screenInBedMin === 0
+          ? `${ico('noScreen')} No screen in bed`
+          : `${ico('screen')} Screen in bed: ${extra.screenInBedMin} min`;
+      }
+      showStampConfirm({ mode: liveAction.mode, time: liveAction.time, detailHtml });
+    };
+
     quickBtn.onclick = async () => {
       quickBtn.disabled = true;
       const clickNow = new Date();
       const clickTime = `${String(clickNow.getHours()).padStart(2, '0')}:${String(clickNow.getMinutes()).padStart(2, '0')}`;
       const liveAction = { ...quickAction, time: clickTime };
-      const { key: targetKey, entry: updatedEntry } = A.applyQuickStamp(entries(), liveAction);
+
+      if (liveAction.mode === 'sleep') {
+        openSleepScreenModal({
+          time: clickTime,
+          onComplete: async (screenInBedMin) => {
+            const extra = screenInBedMin != null ? { screenInBedMin } : null;
+            await commitQuickStamp(liveAction, extra);
+            return true;
+          },
+          onCancel: () => {
+            quickBtn.disabled = false;
+          },
+        });
+        return;
+      }
+
       try {
-        await saveEntries({ [targetKey]: updatedEntry });
+        await commitQuickStamp(liveAction);
       } catch (err) {
         quickBtn.disabled = false;
-        return toast(`Could not save: ${esc(err.message)}`, 'error');
+        toast(`Could not save: ${esc(err.message)}`, 'error');
       }
-      toast(liveAction.mode === 'wake' ? `Wake-up logged at ${clickTime}!` : `Bedtime logged at ${clickTime}!`);
-      renderDashboard();
     };
   }
 
@@ -1302,8 +1535,8 @@ function rangeKeys(range) {
 function closeChartModal() {
   hideTooltip();
   state.expandedChart = null;
-  document.body.classList.remove('modal-open');
   document.getElementById('chart-modal')?.remove();
+  syncModalScrollLock();
 }
 
 function openChartModal(chart, { keys }) {
@@ -1836,6 +2069,8 @@ function currentRoute() {
 
 function route() {
   closeChartModal();
+  closeStampModal({ cancelled: false });
+  closeStampConfirm();
   const { view, arg } = currentRoute();
   const isHome = view === 'home';
   document.querySelector('.topbar')?.classList.toggle('is-home', isHome);
@@ -1852,10 +2087,22 @@ function route() {
 
 window.addEventListener('hashchange', route);
 window.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && state.expandedChart) {
-    ev.preventDefault();
-    closeChartModal();
-    return;
+  if (ev.key === 'Escape') {
+    if (activeStampModal) {
+      ev.preventDefault();
+      closeStampModal({ cancelled: true });
+      return;
+    }
+    if (activeStampConfirm) {
+      ev.preventDefault();
+      closeStampConfirm();
+      return;
+    }
+    if (state.expandedChart) {
+      ev.preventDefault();
+      closeChartModal();
+      return;
+    }
   }
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 's' && state.onSaveShortcut) {
     ev.preventDefault();
@@ -1918,6 +2165,14 @@ function setupCapacitorLifecycle() {
     if (isActive) store.syncNow();
   });
   capApp.addListener('backButton', ({ canGoBack }) => {
+    if (activeStampModal) {
+      closeStampModal({ cancelled: true });
+      return;
+    }
+    if (activeStampConfirm) {
+      closeStampConfirm();
+      return;
+    }
     if (state.expandedChart) {
       closeChartModal();
       return;
