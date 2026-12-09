@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#120F17"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="28dp"
+        android:paddingTop="40dp"
+        android:paddingEnd="28dp"
+        android:paddingBottom="40dp">
+
+        <LinearLayout
+            android:id="@+id/bedtime_card_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="84dp"
+                android:layout_height="84dp"
+                android:background="@drawable/bg_bedtime_badge">
+
+                <ImageView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Bedtime icon"
+                    android:src="@drawable/ic_stat_sleep"
+                    android:tint="#CBB2E8" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/bedtime_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:fontFamily="sans-serif-light"
+                android:letterSpacing="0.04"
+                android:text="22:55"
+                android:textColor="#CBB2E8"
+                android:textSize="54sp" />
+
+            <TextView
+                android:id="@+id/bedtime_message"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.2"
+                android:text="Now is the time you've told yourself you would sleep."
+                android:textColor="#ECE7F2"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bedtime_subtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:text="Goal bedtime: 23:00"
+                android:textColor="#9C91A8"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btn_sleep_now"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginTop="36dp"
+                android:background="@drawable/bg_bedtime_primary_btn"
+                android:text="I'm going to sleep now"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_snooze"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_bedtime_secondary_btn"
+                android:text="Remind me in 10 min"
+                android:textAllCaps="false"
+                android:textColor="#DCD3E8"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btn_dismiss"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@android:color/transparent"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
+                android:text="Dismiss"
+                android:textAllCaps="false"
+                android:textColor="#8D829B"
+                android:textSize="15sp" />
+
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

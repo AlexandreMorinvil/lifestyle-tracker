@@ -718,6 +718,26 @@ fieldset.card.log-tonight input { background: var(--card); }
   }
 }
 
+/* Android sleep reminders card (shown only inside Capacitor native app) */
+.reminders-card { margin-top: 16px; }
+.rem-list { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.rem-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.rem-info { flex: 1; min-width: 0; }
+.rem-info p { margin: 4px 0 0; }
+.rem-toggle { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; margin: 0; }
+.rem-toggle input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; flex-shrink: 0; }
+.rem-timing-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.rem-timing-controls select, .rem-timing-controls input[type="time"], .rem-timing-controls input[type="number"] { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: .88rem; }
+.rem-timing-controls input[type="number"] { width: 76px; }
+.rem-min-field { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; color: var(--muted); }
+.rem-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
+.rem-perms { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.rem-perms h4 { margin: 0 0 2px; }
+.rem-perm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+.rem-badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: middle; }
+.rem-badge-ok { background: color-mix(in srgb, var(--ideal) 16%, transparent); color: var(--ideal); }
+.rem-badge-warn { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+
 /* toasts */
 #toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 200; }
 .toast { padding: 12px 18px; border-radius: 10px; background: #1f1726; color: #fff; box-shadow: var(--shadow); transform: translateY(20px); opacity: 0; transition: all .25s; }
@@ -765,6 +785,7 @@ fieldset.card.log-tonight input { background: var(--card); }
   .stamp-defer-btn strong { font-size: 1.2rem; }
   .stamp-duration-grid { grid-template-columns: repeat(2, 1fr); }
   .stamp-confirm-card { padding: 28px 22px 24px; }
+  .rem-row { flex-direction: column; }
 }
 @media (pointer: coarse) {
   .btn, nav a, .assist-chip, .sync-pill { min-height: 40px; }

@@ -1,5 +1,5 @@
 // Offline app-shell Service Worker for PWA use (API requests always bypass cache).
-const CACHE_NAME = 'habits-tracker-shell-v4';
+const CACHE_NAME = 'habits-tracker-shell-v5';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -12,9 +12,11 @@ const SHELL_ASSETS = [
   './js/api.js',
   './js/db.js',
   './js/sync.js',
+  './js/reminders.js',
   './shared/stats.js',
   './shared/insights.js',
   './shared/assisted.js',
+  './shared/reminders.js',
 ];
 
 self.addEventListener('install', (event) => {

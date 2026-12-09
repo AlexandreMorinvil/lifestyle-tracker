@@ -1,9 +1,11 @@
 import * as S from '../shared/stats.js';
 import * as I from '../shared/insights.js';
 import * as A from '../shared/assisted.js';
+import * as R from '../shared/reminders.js';
 import { timeChart, heatmap, ring, movingAverage, showTooltip, hideTooltip } from './charts.js';
 import { createSyncStore } from './sync.js';
 import { normalizeServerUrl } from './config.js';
+import * as Reminders from './reminders.js';
 
 const store = createSyncStore();
 const state = { doc: null, settings: null, statsRange: '30', streaksOpen: false, insightsOpen: false, expandedChart: null };
@@ -44,6 +46,7 @@ const ICONS = {
   moonStars: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/>',
   maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>',
   x: '<line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
 };
 const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -61,11 +64,17 @@ const STATUS_COLOR = { perfect: 'var(--perfect)', ideal: 'var(--ideal)', goal: '
 
 // ---------------- data ----------------
 
+function syncAndroidRemindersSoon() {
+  if (!state.doc || !state.settings || !Reminders.isAndroidRemindersSupported()) return;
+  Reminders.syncAndroidReminders({ settings: state.settings, entries: state.doc.entries }).catch(() => {});
+}
+
 function refreshStateFromStore() {
   state.doc = store.doc;
   state.doc.entries ||= {};
   state.doc.settings ||= {};
   state.settings = S.mergeSettings(state.doc.settings);
+  syncAndroidRemindersSoon();
 }
 
 async function load() {
@@ -2033,7 +2042,8 @@ function renderGoals() {
     </section>
 
     <div class="actions sticky"><button type="button" class="btn" id="reset">Reset objectives to defaults</button><button class="btn primary big">${ico('save')} Save objectives</button></div>
-  </form>`;
+  </form>
+  ${Reminders.isAndroidRemindersSupported() ? '<section class="card reminders-card" id="android-reminders-card"></section>' : ''}`;
 
   const form = document.getElementById('goals');
   document.getElementById('reset').onclick = async () => {
@@ -2060,10 +2070,191 @@ function renderGoals() {
         profile: { name: f.get('name').trim() },
       });
       toast('Objectives saved');
+      renderAndroidRemindersCard();
     } catch (err) {
       toast(`Could not save: ${esc(err.message)}`, 'error');
     }
   };
+
+  renderAndroidRemindersCard();
+}
+
+async function renderAndroidRemindersCard() {
+  const host = document.getElementById('android-reminders-card');
+  if (!host || !Reminders.isAndroidRemindersSupported()) return;
+
+  const prefs = Reminders.getReminderPrefs();
+  const sched = R.computeReminderSchedule(state.settings.objectives, prefs);
+  const status = (await Reminders.getAndroidReminderStatus()) || {};
+
+  const fmtNext = (ms) => {
+    if (!ms) return 'Not scheduled';
+    const d = new Date(ms);
+    const today = S.toKey(new Date());
+    const dayKey = S.toKey(d);
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (dayKey === today) return `Tonight at ${timeStr}`;
+    if (dayKey === S.addDays(today, 1)) return `Tomorrow at ${timeStr}`;
+    return `${shortDate(dayKey)} at ${timeStr}`;
+  };
+
+  const permBadge = (ok) => (ok
+    ? '<span class="rem-badge rem-badge-ok">Allowed</span>'
+    : '<span class="rem-badge rem-badge-warn">Needs permission</span>');
+
+  const timingSummary = (mode, leadMin, anchorTime, anchorLabel, triggerTime) => {
+    if (mode === 'custom') return `Custom time: <b>${esc(triggerTime || '—')}</b>`;
+    if (leadMin === 0) return `At <b>${esc(triggerTime || '—')}</b> (at ${anchorLabel} bedtime ${esc(anchorTime)})`;
+    return `At <b>${esc(triggerTime || '—')}</b> (${leadMin} min before ${anchorLabel} bedtime ${esc(anchorTime)})`;
+  };
+
+  const windAnchorLabel = prefs.windDownMode === 'goal' ? 'Goal' : 'Ideal';
+  const windAnchorTime = prefs.windDownMode === 'goal' ? sched.goalBedtime : sched.idealBedtime;
+  const bedAnchorLabel = prefs.bedtimeAlertMode === 'ideal' ? 'Ideal' : 'Goal';
+  const bedAnchorTime = prefs.bedtimeAlertMode === 'ideal' ? sched.idealBedtime : sched.goalBedtime;
+
+  host.innerHTML = `
+    <div class="card-head">
+      <h3>${ico('bell')} Android sleep reminders</h3>
+      <span class="small muted">This device only</span>
+    </div>
+    <p class="muted small">Reminders automatically skip nights where you have already logged your bedtime.</p>
+
+    <div class="rem-list">
+      <div class="rem-row">
+        <div class="rem-info">
+          <label class="rem-toggle">
+            <input type="checkbox" id="rem-winddown-toggle" ${prefs.windDownEnabled ? 'checked' : ''}>
+            <strong>Screen wind-down notification</strong>
+          </label>
+          <p class="small muted">${timingSummary(prefs.windDownMode, prefs.windDownLeadMin, windAnchorTime, windAnchorLabel, sched.windDownTime)}. ${prefs.windDownEnabled ? `Next: ${esc(fmtNext(status.nextWindDownAt))}.` : 'Off.'}</p>
+          <div class="rem-timing-controls">
+            <select id="rem-winddown-mode" aria-label="Wind-down reminder schedule">
+              <option value="ideal" ${prefs.windDownMode === 'ideal' ? 'selected' : ''}>Before Ideal bedtime</option>
+              <option value="goal" ${prefs.windDownMode === 'goal' ? 'selected' : ''}>Before Goal bedtime</option>
+              <option value="custom" ${prefs.windDownMode === 'custom' ? 'selected' : ''}>Custom time</option>
+            </select>
+            ${prefs.windDownMode === 'custom'
+              ? `<input type="time" id="rem-winddown-time" value="${esc(prefs.windDownCustomTime)}" aria-label="Custom wind-down notification time">`
+              : `<label class="rem-min-field"><input type="number" id="rem-winddown-lead" min="0" max="240" step="5" value="${esc(prefs.windDownLeadMin)}"><span>min before</span></label>`}
+          </div>
+        </div>
+        <div class="rem-actions">
+          <button type="button" class="btn small" id="rem-test-winddown">Test</button>
+        </div>
+      </div>
+
+      <div class="rem-row">
+        <div class="rem-info">
+          <label class="rem-toggle">
+            <input type="checkbox" id="rem-bedtime-toggle" ${prefs.bedtimeAlertEnabled ? 'checked' : ''}>
+            <strong>Full-screen bedtime alert</strong>
+          </label>
+          <p class="small muted">${timingSummary(prefs.bedtimeAlertMode, prefs.bedtimeAlertLeadMin, bedAnchorTime, bedAnchorLabel, sched.bedtimeAlertTime)}. Silent with gentle vibration; only shown if your screen is on. ${prefs.bedtimeAlertEnabled ? `Next: ${esc(fmtNext(status.nextBedtimeAlertAt))}.` : 'Off.'}</p>
+          <div class="rem-timing-controls">
+            <select id="rem-bedtime-mode" aria-label="Bedtime alert schedule">
+              <option value="goal" ${prefs.bedtimeAlertMode === 'goal' ? 'selected' : ''}>Before Goal bedtime</option>
+              <option value="ideal" ${prefs.bedtimeAlertMode === 'ideal' ? 'selected' : ''}>Before Ideal bedtime</option>
+              <option value="custom" ${prefs.bedtimeAlertMode === 'custom' ? 'selected' : ''}>Custom time</option>
+            </select>
+            ${prefs.bedtimeAlertMode === 'custom'
+              ? `<input type="time" id="rem-bedtime-time" value="${esc(prefs.bedtimeAlertCustomTime)}" aria-label="Custom bedtime alert time">`
+              : `<label class="rem-min-field"><input type="number" id="rem-bedtime-lead" min="0" max="120" step="1" value="${esc(prefs.bedtimeAlertLeadMin)}"><span>min before</span></label>`}
+          </div>
+        </div>
+        <div class="rem-actions">
+          <button type="button" class="btn small" id="rem-test-bedtime-now">Preview</button>
+          <button type="button" class="btn small" id="rem-test-bedtime-5s" title="Triggers in 5 seconds so you can switch to another app or turn off the screen">Test in 5s</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="rem-perms">
+      <h4>Android permissions</h4>
+      <div class="rem-perm-row">
+        <div>
+          <strong>Notifications</strong> ${permBadge(status.notificationsGranted)}
+          <div class="small muted">Required for the screen wind-down reminder.</div>
+        </div>
+        ${status.notificationsGranted ? '' : '<button type="button" class="btn small primary" id="rem-perm-notif">Allow</button>'}
+      </div>
+      <div class="rem-perm-row">
+        <div>
+          <strong>Display over other apps</strong> ${permBadge(status.overlayGranted)}
+          <div class="small muted">Allows the bedtime screen to appear in front of whatever app you are using.</div>
+        </div>
+        <button type="button" class="btn small ${status.overlayGranted ? '' : 'primary'}" id="rem-perm-overlay">${status.overlayGranted ? 'Settings' : 'Enable'}</button>
+      </div>
+      <div class="rem-perm-row">
+        <div>
+          <strong>Exact alarms</strong> ${permBadge(status.exactAlarmsGranted)}
+          <div class="small muted">Ensures reminders fire right on time instead of being delayed by Android.</div>
+        </div>
+        ${status.exactAlarmsGranted ? '' : '<button type="button" class="btn small primary" id="rem-perm-alarm">Enable</button>'}
+      </div>
+    </div>`;
+
+  const saveAndRefresh = async (patch) => {
+    Reminders.saveReminderPrefs(patch);
+    await Reminders.syncAndroidReminders({ settings: state.settings, entries: entries() });
+    renderAndroidRemindersCard();
+  };
+
+  document.getElementById('rem-winddown-toggle').onchange = (ev) => saveAndRefresh({ windDownEnabled: ev.target.checked });
+  document.getElementById('rem-bedtime-toggle').onchange = (ev) => saveAndRefresh({ bedtimeAlertEnabled: ev.target.checked });
+
+  document.getElementById('rem-winddown-mode').onchange = (ev) => {
+    const mode = ev.target.value;
+    const patch = { windDownMode: mode };
+    if (mode === 'custom' && sched.windDownTime) patch.windDownCustomTime = sched.windDownTime;
+    saveAndRefresh(patch);
+  };
+  document.getElementById('rem-bedtime-mode').onchange = (ev) => {
+    const mode = ev.target.value;
+    const patch = { bedtimeAlertMode: mode };
+    if (mode === 'custom' && sched.bedtimeAlertTime) patch.bedtimeAlertCustomTime = sched.bedtimeAlertTime;
+    saveAndRefresh(patch);
+  };
+
+  document.getElementById('rem-winddown-lead')?.addEventListener('change', (ev) => {
+    saveAndRefresh({ windDownLeadMin: Number(ev.target.value) });
+  });
+  document.getElementById('rem-winddown-time')?.addEventListener('change', (ev) => {
+    if (ev.target.value) saveAndRefresh({ windDownCustomTime: ev.target.value });
+  });
+  document.getElementById('rem-bedtime-lead')?.addEventListener('change', (ev) => {
+    saveAndRefresh({ bedtimeAlertLeadMin: Number(ev.target.value) });
+  });
+  document.getElementById('rem-bedtime-time')?.addEventListener('change', (ev) => {
+    if (ev.target.value) saveAndRefresh({ bedtimeAlertCustomTime: ev.target.value });
+  });
+
+  document.getElementById('rem-test-winddown').onclick = async () => {
+    const res = await Reminders.testWindDownReminder();
+    if (res?.sent) toast('Wind-down notification sent');
+    else toast('Enable Notifications permission first', 'warn');
+  };
+  document.getElementById('rem-test-bedtime-now').onclick = async () => {
+    await Reminders.testBedtimeAlertReminder(0);
+  };
+  document.getElementById('rem-test-bedtime-5s').onclick = async () => {
+    await Reminders.testBedtimeAlertReminder(5);
+    toast('Bedtime alert scheduled in 5s — switch apps or turn off screen to test');
+  };
+
+  document.getElementById('rem-perm-notif')?.addEventListener('click', async () => {
+    const res = await Reminders.requestNotificationPermission();
+    if (res && !res.notificationsGranted) {
+      await Reminders.openNotificationSettings();
+    }
+    renderAndroidRemindersCard();
+  });
+  document.getElementById('rem-perm-overlay')?.addEventListener('click', async () => {
+    await Reminders.openOverlaySettings();
+  });
+  document.getElementById('rem-perm-alarm')?.addEventListener('click', async () => {
+    await Reminders.openExactAlarmSettings();
+  });
 }
 
 // ---------------- data ----------------
@@ -2296,12 +2487,64 @@ store.onRemoteChange(() => {
   }
 });
 
+function handleNativeSleepAction(action) {
+  if (action !== 'log_sleep') return;
+  if (currentRoute().view !== 'dashboard') {
+    location.hash = '#/dashboard';
+  }
+  const now = new Date();
+  const nightKey = R.currentNightKey(now);
+  const clickTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  openSleepScreenModal({
+    time: clickTime,
+    startWithDefer: false,
+    onComplete: async ({ time: chosenTime, delayMin, screenInBedMin, screenInBedPending }) => {
+      const extra = screenInBedMin != null
+        ? { screenInBedMin }
+        : screenInBedPending
+          ? { screenInBedPending: true }
+          : null;
+      const { key: targetKey, entry: updatedEntry } = A.applyQuickStamp(
+        entries(),
+        { mode: 'sleep', key: nightKey, field: 'bedtime', time: chosenTime },
+        extra,
+      );
+      await saveEntries({ [targetKey]: updatedEntry });
+      closeStampModal({ cancelled: false });
+      if (currentRoute().view === 'dashboard') renderDashboard();
+      const parts = [];
+      if (delayMin > 0) parts.push(`${ico('clock')} In ${delayMin} min`);
+      if (extra?.screenInBedMin === 0) parts.push(`${ico('noScreen')} No screen in bed`);
+      else if (extra?.screenInBedMin > 0) parts.push(`${ico('screen')} Screen: ${extra.screenInBedMin} min`);
+      else if (extra?.screenInBedPending) parts.push(`${ico('screen')} Screen time: ask tomorrow`);
+      showStampConfirm({ mode: 'sleep', time: chosenTime, detailHtml: parts.join(' · ') });
+      return true;
+    },
+    onCancel: () => {},
+  });
+}
+
+async function checkPendingNativeAction() {
+  const action = await Reminders.consumePendingSleepAction();
+  if (action) handleNativeSleepAction(action);
+}
+
 // Capacitor native Android integration (safe no-op in regular browsers)
 function setupCapacitorLifecycle() {
   const capApp = window.Capacitor?.Plugins?.App;
   if (!capApp) return;
   capApp.addListener('appStateChange', ({ isActive }) => {
-    if (isActive) store.syncNow();
+    if (isActive) {
+      store.syncNow();
+      syncAndroidRemindersSoon();
+      checkPendingNativeAction();
+      if (currentRoute().view === 'goals') renderAndroidRemindersCard();
+    }
+  });
+  Reminders.onAndroidSleepAction((action) => {
+    // Consume persisted copy too so it isn't processed twice on resume.
+    Reminders.consumePendingSleepAction().catch(() => {});
+    handleNativeSleepAction(action);
   });
   capApp.addListener('backButton', ({ canGoBack }) => {
     if (activeStampModal) {
@@ -2339,6 +2582,7 @@ load().then(() => {
   setupCapacitorLifecycle();
   registerServiceWorker();
   route();
+  checkPendingNativeAction();
 }).catch((err) => {
   main.innerHTML = `<div class="card"><h2>${ico('alert')} Could not initialize local store</h2><p>${esc(err.message)}</p></div>`;
 });
