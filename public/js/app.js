@@ -2724,7 +2724,8 @@ async function renderAndroidRemindersCard() {
       <div class="rem-row">
         <div class="rem-info">
           <label class="rem-toggle">
-            <input type="checkbox" id="rem-winddown-toggle" ${prefs.windDownEnabled ? 'checked' : ''}>
+            <input type="checkbox" role="switch" class="rem-switch-input" id="rem-winddown-toggle" ${prefs.windDownEnabled ? 'checked' : ''}>
+            <span class="rem-switch" aria-hidden="true"></span>
             <strong>Screen wind-down notification</strong>
           </label>
           <p class="small muted">${timingSummary(prefs.windDownMode, prefs.windDownLeadMin, windAnchorTime, windAnchorLabel, sched.windDownTime)}. ${prefs.windDownEnabled ? `Next: ${esc(fmtNext(status.nextWindDownAt))}.` : 'Off.'}</p>
@@ -2747,7 +2748,8 @@ async function renderAndroidRemindersCard() {
       <div class="rem-row">
         <div class="rem-info">
           <label class="rem-toggle">
-            <input type="checkbox" id="rem-bedtime-toggle" ${prefs.bedtimeAlertEnabled ? 'checked' : ''}>
+            <input type="checkbox" role="switch" class="rem-switch-input" id="rem-bedtime-toggle" ${prefs.bedtimeAlertEnabled ? 'checked' : ''}>
+            <span class="rem-switch" aria-hidden="true"></span>
             <strong>Full-screen bedtime alert</strong>
           </label>
           <p class="small muted">${timingSummary(prefs.bedtimeAlertMode, prefs.bedtimeAlertLeadMin, bedAnchorTime, bedAnchorLabel, sched.bedtimeAlertTime)}. Silent with gentle vibration; only shown if your screen is on. ${prefs.bedtimeAlertEnabled ? `Next: ${esc(fmtNext(status.nextBedtimeAlertAt))}.` : 'Off.'}</p>
@@ -2771,7 +2773,8 @@ async function renderAndroidRemindersCard() {
       <div class="rem-row">
         <div class="rem-info">
           <label class="rem-toggle">
-            <input type="checkbox" id="rem-guard-toggle" ${prefs.sleepGuardEnabled ? 'checked' : ''}>
+            <input type="checkbox" role="switch" class="rem-switch-input" id="rem-guard-toggle" ${prefs.sleepGuardEnabled ? 'checked' : ''}>
+            <span class="rem-switch" aria-hidden="true"></span>
             <strong>Overnight sleep guard</strong>
             ${status.sleepGuardActive ? '<span class="rem-badge rem-badge-ok">Active now</span>' : ''}
           </label>
