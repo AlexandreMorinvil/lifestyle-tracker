@@ -5,6 +5,22 @@ const KEYS = {
   apiToken: 'la.apiToken',
   clientId: 'la.clientId',
 };
+const LEGACY_KEYS = {
+  serverUrl: 'ht.serverUrl',
+  apiToken: 'ht.apiToken',
+  clientId: 'ht.clientId',
+};
+
+function readMigratedKey(name) {
+  const current = localStorage.getItem(KEYS[name]);
+  if (current != null && current !== '') return current;
+  const legacy = localStorage.getItem(LEGACY_KEYS[name]);
+  if (legacy != null && legacy !== '') {
+    try { localStorage.setItem(KEYS[name], legacy); } catch {}
+    return legacy;
+  }
+  return '';
+}
 
 export function isCapacitorNative() {
   try {
@@ -22,7 +38,7 @@ export function normalizeServerUrl(raw) {
 }
 
 export function getClientId() {
-  let id = localStorage.getItem(KEYS.clientId);
+  let id = readMigratedKey('clientId');
   if (!id) {
     id = typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
@@ -33,8 +49,8 @@ export function getClientId() {
 }
 
 export function getConnectionConfig() {
-  const savedUrl = localStorage.getItem(KEYS.serverUrl) || '';
-  const apiToken = localStorage.getItem(KEYS.apiToken) || '';
+  const savedUrl = readMigratedKey('serverUrl');
+  const apiToken = readMigratedKey('apiToken');
   return {
     serverUrl: normalizeServerUrl(savedUrl),
     apiToken: apiToken.trim(),
@@ -47,10 +63,12 @@ export function saveConnectionConfig({ serverUrl, apiToken }) {
   const normalized = normalizeServerUrl(serverUrl);
   if (normalized) localStorage.setItem(KEYS.serverUrl, normalized);
   else localStorage.removeItem(KEYS.serverUrl);
+  localStorage.removeItem(LEGACY_KEYS.serverUrl);
 
   const token = String(apiToken ?? '').trim();
   if (token) localStorage.setItem(KEYS.apiToken, token);
   else localStorage.removeItem(KEYS.apiToken);
+  localStorage.removeItem(LEGACY_KEYS.apiToken);
 
   return getConnectionConfig();
 }

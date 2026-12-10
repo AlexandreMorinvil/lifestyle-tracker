@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createConfig } from './config.js';
 import { openDatabase } from './storage/db.js';
 import { createRepository } from './storage/repository.js';
-import { migrateFromJsonIfNeeded } from './storage/migrate.js';
+import { migrateFromJsonIfNeeded, migrateFromLegacyDbIfNeeded } from './storage/migrate.js';
 import { createEventHub } from './events.js';
 import { applyCorsHeaders, sendJson, sendText } from './middleware.js';
 import { createApiRouter, isValidLegacyDoc } from './router.js';
@@ -52,6 +52,10 @@ export function createApp(overrides = {}) {
   const config = createConfig(overrides);
   const db = openDatabase(config.dbFile);
   const repo = createRepository(db);
+  const legacyDbMigration = migrateFromLegacyDbIfNeeded(repo, {
+    legacyDbFile: config.legacyDbFile,
+    dbFile: config.dbFile,
+  });
   const migration = migrateFromJsonIfNeeded(repo, {
     legacyDataFile: config.legacyDataFile,
     backupDir: config.backupDir,
@@ -108,7 +112,7 @@ export function createApp(overrides = {}) {
     });
   }
 
-  return { server, db, repo, config, events, migration, close };
+  return { server, db, repo, config, events, legacyDbMigration, migration, close };
 }
 
 export { isValidLegacyDoc };

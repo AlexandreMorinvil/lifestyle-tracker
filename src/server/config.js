@@ -21,6 +21,11 @@ export function createConfig(overrides = {}) {
       ? corsRaw.split(',').map((s) => s.trim()).filter(Boolean)
       : [];
 
+  const dbFile = overrides.dbFile ?? env.DB_FILE ?? path.join(dataDir, 'lifestyle.db');
+  const legacyDbFile = overrides.legacyDbFile !== undefined
+    ? overrides.legacyDbFile
+    : env.LEGACY_DB_FILE ?? (dbFile === ':memory:' ? null : path.join(dataDir, 'habits.db'));
+
   return {
     appVersion: '2.0.0',
     port: Number(overrides.port ?? env.PORT) || 4321,
@@ -28,7 +33,8 @@ export function createConfig(overrides = {}) {
     rootDir: ROOT,
     publicDir: overrides.publicDir ?? path.join(ROOT, 'public'),
     dataDir,
-    dbFile: overrides.dbFile ?? env.DB_FILE ?? path.join(dataDir, 'lifestyle.db'),
+    dbFile,
+    legacyDbFile,
     legacyDataFile: overrides.legacyDataFile ?? path.join(dataDir, 'data.json'),
     backupDir: overrides.backupDir ?? path.join(dataDir, 'backups'),
     keepBackups: Number(overrides.keepBackups ?? env.KEEP_BACKUPS) || 30,

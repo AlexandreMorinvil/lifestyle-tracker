@@ -3,6 +3,7 @@ import * as R from '../shared/reminders.js';
 import { getConnectionConfig, isCapacitorNative } from './config.js';
 
 const PREFS_KEY = 'la.androidReminders';
+const LEGACY_PREFS_KEY = 'ht.androidReminders';
 
 function getPlugin() {
   if (!isCapacitorNative()) return null;
@@ -15,7 +16,13 @@ export function isAndroidRemindersSupported() {
 
 export function getReminderPrefs() {
   try {
-    const raw = localStorage.getItem(PREFS_KEY);
+    let raw = localStorage.getItem(PREFS_KEY);
+    if (raw == null) {
+      raw = localStorage.getItem(LEGACY_PREFS_KEY);
+      if (raw != null) {
+        try { localStorage.setItem(PREFS_KEY, raw); } catch {}
+      }
+    }
     return R.normalizeReminderPrefs(raw ? JSON.parse(raw) : {});
   } catch {
     return { ...R.DEFAULT_REMINDER_PREFS };

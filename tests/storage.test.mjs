@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { openDatabase } from '../src/server/storage/db.js';
 import { createRepository } from '../src/server/storage/repository.js';
-import { migrateFromJsonIfNeeded } from '../src/server/storage/migrate.js';
+import { migrateFromJsonIfNeeded, migrateFromLegacyDbIfNeeded } from '../src/server/storage/migrate.js';
+import { createApp } from '../src/server/index.js';
 import { backupOncePerDay } from '../src/server/storage/backup.js';
 
 function tempDir() {
@@ -116,6 +117,93 @@ test('migrateFromJsonIfNeeded migrates legacy data.json once, preserving archive
     assert.deepEqual(dailyFiles, ['data-2026-12-02.json', 'data-2026-12-03.json']);
 
     db.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('migrateFromLegacyDbIfNeeded copies legacy habits.db into empty lifestyle.db once', () => {
+  const dir = tempDir();
+  try {
+    const legacyDbFile = path.join(dir, 'habits.db');
+    const dbFile = path.join(dir, 'lifestyle.db');
+
+    // Populate legacy habits.db with 2 days of sleep data, settings, and an applied mutation
+    const legacyDb = openDatabase(legacyDbFile);
+    const legacyRepo = createRepository(legacyDb);
+    legacyRepo.patchEntryFields('2026-12-08', { bedtime: '23:00', wake: '07:10' }, '2026-12-08T07:15:00.000Z');
+    legacyRepo.patchEntryFields('2026-12-09', { bedtime: '22:45', wake: '06:55', screenInBedMin: 0 }, '2026-12-09T07:00:00.000Z');
+    legacyRepo.patchSettings({ profile: { name: 'Alex' } }, '2026-12-08T08:00:00.000Z');
+    legacyRepo.recordMutation('mut-legacy-1', 'phone-1', '2026-12-09T07:00:00.000Z');
+    const expectedRev = legacyRepo.getCurrentRev();
+    legacyDb.close();
+
+    // Simulate an empty lifestyle.db already created by an earlier boot after the rename
+    const preBootDb = openDatabase(dbFile);
+    preBootDb.close();
+
+    // Booting createApp should automatically migrate habits.db -> lifestyle.db
+    const app = createApp({ dataDir: dir, heartbeatMs: 60_000 });
+    try {
+      assert.equal(app.legacyDbMigration.migrated, true);
+      assert.equal(app.legacyDbMigration.mode, 'copy');
+      assert.equal(app.legacyDbMigration.importedEntries, 2);
+      assert.equal(app.repo.getCurrentRev(), expectedRev);
+      assert.equal(app.repo.hasMutation('mut-legacy-1'), true);
+
+      const doc = app.repo.getFullDocument();
+      assert.deepEqual(Object.keys(doc.entries).sort(), ['2026-12-08', '2026-12-09']);
+      assert.equal(doc.entries['2026-12-08'].wake, '07:10');
+      assert.equal(doc.entries['2026-12-09'].bedtime, '22:45');
+      assert.equal(doc.settings.profile.name, 'Alex');
+
+      // Re-running migration is a no-op
+      const again = migrateFromLegacyDbIfNeeded(app.repo, { legacyDbFile, dbFile });
+      assert.equal(again.migrated, false);
+      assert.equal(again.reason, 'already-migrated');
+    } finally {
+      app.db.close();
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('migrateFromLegacyDbIfNeeded merges legacy habits.db non-destructively when lifestyle.db already has revisions', () => {
+  const dir = tempDir();
+  try {
+    const legacyDbFile = path.join(dir, 'habits.db');
+    const dbFile = path.join(dir, 'lifestyle.db');
+
+    // Legacy habits.db has 2 recorded days + older wake time on 2026-12-09
+    const legacyDb = openDatabase(legacyDbFile);
+    const legacyRepo = createRepository(legacyDb);
+    legacyRepo.patchEntryFields('2026-12-08', { bedtime: '23:10', wake: '07:05' }, '2026-12-08T07:10:00.000Z');
+    legacyRepo.patchEntryFields('2026-12-09', { bedtime: '22:50', wake: '07:00' }, '2026-12-09T07:05:00.000Z');
+    legacyRepo.patchSettings({ profile: { name: 'Alex' } }, '2026-12-08T08:00:00.000Z');
+    legacyDb.close();
+
+    // Target lifestyle.db already received a newer edit to 2026-12-09 wake + a brand new 2026-12-10 entry
+    const targetDb = openDatabase(dbFile);
+    const targetRepo = createRepository(targetDb);
+    targetRepo.patchEntryFields('2026-12-09', { wake: '06:45' }, '2026-12-09T09:00:00.000Z');
+    targetRepo.patchEntryFields('2026-12-10', { wake: '07:20' }, '2026-12-10T07:25:00.000Z');
+    const revBefore = targetRepo.getCurrentRev();
+
+    const res = migrateFromLegacyDbIfNeeded(targetRepo, { legacyDbFile, dbFile });
+    assert.equal(res.migrated, true);
+    assert.equal(res.mode, 'merge');
+    assert.ok(targetRepo.getCurrentRev() > revBefore, 'merge should bump rev so clients pull recovered rows');
+
+    const doc = targetRepo.getFullDocument();
+    assert.deepEqual(Object.keys(doc.entries).sort(), ['2026-12-08', '2026-12-09', '2026-12-10']);
+    assert.equal(doc.entries['2026-12-08'].bedtime, '23:10');
+    assert.equal(doc.entries['2026-12-09'].bedtime, '22:50'); // recovered from habits.db
+    assert.equal(doc.entries['2026-12-09'].wake, '06:45');    // newer lifestyle.db value preserved
+    assert.equal(doc.entries['2026-12-10'].wake, '07:20');    // new entry preserved
+    assert.equal(doc.settings.profile.name, 'Alex');
+
+    targetDb.close();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
