@@ -61,6 +61,9 @@ const ICONS = {
   maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>',
   x: '<line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   trendUp: '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>',
   trendDown: '<path d="m7 7 10 10"/><path d="M17 7v10H7"/>',
   trendFlat: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
@@ -136,11 +139,11 @@ function updateSyncPill(info = store.getStatus()) {
   } else if (info.status === 'auth-required') {
     cls = 'sync-warn';
     text = 'Token needed';
-    title = 'Server requires an API token — click to configure in Data';
+    title = 'Server requires an API token — click to configure in Settings';
   } else if (info.status === 'unconfigured') {
     cls = 'sync-warn';
     text = 'Connect server';
-    title = 'Set your server URL to enable multi-device sync';
+    title = 'Set your server URL in Settings → Backend connection';
   } else if (info.status === 'error') {
     cls = 'sync-err';
     text = info.pendingCount ? `Retry (${info.pendingCount})` : 'Sync error';
@@ -155,10 +158,10 @@ function updateSyncPill(info = store.getStatus()) {
 function connectionBannerHtml() {
   const info = store.getStatus();
   if (info.status === 'unconfigured') {
-    return `<div class="card sync-banner"><div><strong>Connect your Lifestyle Assistant server</strong><p class="muted small">You can log offline right now. Add your Tailscale server URL in <b>Data → Server connection</b> to sync with your other devices.</p></div><a class="btn primary" href="#/data">Configure server</a></div>`;
+    return `<div class="card sync-banner"><div><strong>Connect your Lifestyle Assistant server</strong><p class="muted small">You can log offline right now. Add your Tailscale server URL in <b>Settings → Backend connection</b> to sync with your other devices.</p></div><a class="btn primary" href="#/settings/backend">Configure server</a></div>`;
   }
   if (info.status === 'auth-required') {
-    return `<div class="card sync-banner sync-banner-warn"><div><strong>API token required</strong><p class="muted small">Your server requires a Bearer token to sync. Enter your token in <b>Data → Server connection</b>.</p></div><a class="btn primary" href="#/data">Enter token</a></div>`;
+    return `<div class="card sync-banner sync-banner-warn"><div><strong>API token required</strong><p class="muted small">Your server requires a Bearer token to sync. Enter your token in <b>Settings → Backend connection</b>.</p></div><a class="btn primary" href="#/settings/backend">Enter token</a></div>`;
   }
   return '';
 }
@@ -181,9 +184,197 @@ function toast(msg, kind = 'ok') {
 
 let activeStampModal = null;
 let activeStampConfirm = null;
+let sidebarOpen = false;
 
 function syncModalScrollLock() {
-  document.body.classList.toggle('modal-open', Boolean(state.expandedChart || activeStampModal));
+  document.body.classList.toggle('modal-open', Boolean(state.expandedChart || activeStampModal || sidebarOpen));
+}
+
+function getSidebarEls() {
+  return {
+    sidebar: document.getElementById('app-sidebar'),
+    backdrop: document.getElementById('sidebar-backdrop'),
+    trigger: document.getElementById('sidebar-open'),
+  };
+}
+
+function setSidebarOpen(next) {
+  const { sidebar, backdrop, trigger } = getSidebarEls();
+  if (!sidebar || !backdrop) return;
+  sidebarOpen = Boolean(next);
+  sidebar.classList.remove('is-dragging');
+  backdrop.classList.remove('is-dragging');
+  sidebar.style.transform = '';
+  backdrop.style.opacity = '';
+  sidebar.classList.toggle('is-open', sidebarOpen);
+  sidebar.setAttribute('aria-hidden', String(!sidebarOpen));
+  backdrop.hidden = !sidebarOpen;
+  if (sidebarOpen) {
+    requestAnimationFrame(() => backdrop.classList.add('is-open'));
+  } else {
+    backdrop.classList.remove('is-open');
+  }
+  if (trigger) trigger.setAttribute('aria-expanded', String(sidebarOpen));
+  syncModalScrollLock();
+}
+
+function openSidebar() {
+  if (state.expandedChart || activeStampModal || activeStampConfirm) return;
+  setSidebarOpen(true);
+}
+
+function closeSidebar() {
+  if (!sidebarOpen) {
+    const { sidebar, backdrop } = getSidebarEls();
+    sidebar?.classList.remove('is-dragging', 'is-open');
+    if (sidebar) sidebar.style.transform = '';
+    if (backdrop) {
+      backdrop.classList.remove('is-dragging', 'is-open');
+      backdrop.style.opacity = '';
+      backdrop.hidden = true;
+    }
+    return;
+  }
+  setSidebarOpen(false);
+}
+
+function updateSidebarActive(view, arg) {
+  const activeKey = view === 'home'
+    ? 'home'
+    : view === 'settings'
+      ? 'settings'
+      : 'sleep';
+  document.querySelectorAll('#app-sidebar [data-sidebar-route]').forEach((a) => {
+    a.classList.toggle('active', a.dataset.sidebarRoute === activeKey);
+  });
+}
+
+function hasScrolledHorizontalAncestor(target) {
+  let el = target instanceof Element ? target : null;
+  while (el && el !== document.body) {
+    if (el.scrollWidth > el.clientWidth + 2 && el.scrollLeft > 0) {
+      return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
+function setupSidebar() {
+  const { sidebar, backdrop, trigger } = getSidebarEls();
+  if (!sidebar || !backdrop) return;
+
+  trigger?.addEventListener('click', () => setSidebarOpen(!sidebarOpen));
+  document.getElementById('sidebar-close')?.addEventListener('click', closeSidebar);
+  backdrop.addEventListener('click', closeSidebar);
+  sidebar.querySelectorAll('a, [data-sidebar-close]').forEach((el) => {
+    el.addEventListener('click', () => closeSidebar());
+  });
+
+  // Left-edge swipe-to-open and swipe-left-to-close for touch / tablet devices
+  const EDGE_ZONE_PX = 56;
+  const LOCK_PX = 10;
+  let gesture = null;
+
+  const resetGesture = () => {
+    if (!gesture) return;
+    const { wasDragging } = gesture;
+    gesture = null;
+    if (wasDragging) {
+      sidebar.classList.remove('is-dragging');
+      backdrop.classList.remove('is-dragging');
+      sidebar.style.transform = '';
+      backdrop.style.opacity = '';
+    }
+  };
+
+  window.addEventListener('touchstart', (ev) => {
+    if (ev.touches.length !== 1) {
+      resetGesture();
+      return;
+    }
+    if (state.expandedChart || activeStampModal || activeStampConfirm) return;
+    const t = ev.touches[0];
+    if (!sidebarOpen) {
+      if (t.clientX > EDGE_ZONE_PX) return;
+      if (hasScrolledHorizontalAncestor(ev.target)) return;
+      gesture = {
+        mode: 'open',
+        startX: t.clientX,
+        startY: t.clientY,
+        lastX: t.clientX,
+        startTime: performance.now(),
+        locked: false,
+        wasDragging: false,
+        width: sidebar.getBoundingClientRect().width || 290,
+      };
+    } else {
+      gesture = {
+        mode: 'close',
+        startX: t.clientX,
+        startY: t.clientY,
+        lastX: t.clientX,
+        startTime: performance.now(),
+        locked: false,
+        wasDragging: false,
+        width: sidebar.getBoundingClientRect().width || 290,
+      };
+    }
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (ev) => {
+    if (!gesture || ev.touches.length !== 1) return;
+    const t = ev.touches[0];
+    const dx = t.clientX - gesture.startX;
+    const dy = t.clientY - gesture.startY;
+    gesture.lastX = t.clientX;
+
+    if (!gesture.locked) {
+      if (Math.hypot(dx, dy) < LOCK_PX) return;
+      const isHorizontal = Math.abs(dx) > Math.abs(dy) * 1.15;
+      const rightDir = gesture.mode === 'open' ? dx > 0 : dx < 0;
+      if (!isHorizontal || !rightDir) {
+        gesture = null;
+        return;
+      }
+      gesture.locked = true;
+      gesture.wasDragging = true;
+      sidebar.classList.add('is-dragging');
+      backdrop.classList.add('is-dragging');
+      backdrop.hidden = false;
+    }
+
+    ev.preventDefault();
+    const w = gesture.width;
+    const progress = gesture.mode === 'open'
+      ? Math.max(0, Math.min(1, dx / w))
+      : Math.max(0, Math.min(1, 1 + dx / w));
+    const offsetX = (progress - 1) * w;
+    sidebar.style.transform = `translate3d(${offsetX.toFixed(1)}px, 0, 0)`;
+    backdrop.style.opacity = String(progress.toFixed(3));
+  }, { passive: false });
+
+  const finishGesture = () => {
+    if (!gesture) return;
+    const g = gesture;
+    gesture = null;
+    if (!g.wasDragging) return;
+    const dx = g.lastX - g.startX;
+    const elapsed = Math.max(1, performance.now() - g.startTime);
+    const vx = dx / elapsed;
+    const shouldOpen = g.mode === 'open'
+      ? (dx > g.width * 0.28 || vx > 0.35)
+      : !(Math.abs(dx) > g.width * 0.26 || vx < -0.35);
+    setSidebarOpen(shouldOpen);
+  };
+
+  window.addEventListener('touchend', finishGesture, { passive: true });
+  window.addEventListener('touchcancel', () => {
+    if (!gesture) return;
+    const shouldStayOpen = sidebarOpen;
+    resetGesture();
+    setSidebarOpen(shouldStayOpen);
+  }, { passive: true });
 }
 
 function closeStampConfirm() {
@@ -2149,8 +2340,7 @@ function renderGoals() {
     </section>
 
     <div class="actions sticky"><button type="button" class="btn" id="reset">Reset objectives to defaults</button><button class="btn primary big">${ico('save')} Save objectives</button></div>
-  </form>
-  ${Reminders.isAndroidRemindersSupported() ? '<section class="card reminders-card" id="android-reminders-card"></section>' : ''}`;
+  </form>`;
 
   const form = document.getElementById('goals');
   document.getElementById('reset').onclick = async () => {
@@ -2177,13 +2367,221 @@ function renderGoals() {
         profile: { name: f.get('name').trim() },
       });
       toast('Objectives saved');
-      renderAndroidRemindersCard();
     } catch (err) {
       toast(`Could not save: ${esc(err.message)}`, 'error');
     }
   };
+}
 
-  renderAndroidRemindersCard();
+// ---------------- settings ----------------
+
+function backendStatusBadge(info = store.getStatus()) {
+  if (info.status === 'synced') return { cls: 'rem-badge-ok', label: info.pendingCount ? `Pending (${info.pendingCount})` : 'Synced' };
+  if (info.status === 'syncing') return { cls: 'rem-badge-muted', label: 'Syncing…' };
+  if (info.status === 'offline') return { cls: 'rem-badge-warn', label: info.pendingCount ? `Offline (${info.pendingCount})` : 'Offline' };
+  if (info.status === 'auth-required') return { cls: 'rem-badge-warn', label: 'Token needed' };
+  if (info.status === 'unconfigured') return { cls: 'rem-badge-warn', label: 'Not connected' };
+  if (info.status === 'error') return { cls: 'rem-badge-err', label: 'Sync error' };
+  return { cls: 'rem-badge-muted', label: 'Ready' };
+}
+
+function renderSettings(section) {
+  if (section === 'sleep') {
+    renderSleepSettings();
+    return;
+  }
+  if (section === 'backend') {
+    renderBackendSettings();
+    return;
+  }
+  renderSettingsHub();
+}
+
+function renderSettingsHub() {
+  const isAndroid = Reminders.isAndroidRemindersSupported();
+  const prefs = Reminders.getReminderPrefs();
+  const enabledCount = [prefs.windDownEnabled, prefs.bedtimeAlertEnabled, prefs.sleepGuardEnabled].filter(Boolean).length;
+  const sleepBadge = isAndroid
+    ? (enabledCount > 0
+      ? `<span class="rem-badge rem-badge-ok">${enabledCount} active</span>`
+      : '<span class="rem-badge rem-badge-muted">All off</span>')
+    : '<span class="rem-badge rem-badge-muted">Android app</span>';
+
+  const cfg = store.getConnectionConfig();
+  const syncInfo = store.getStatus();
+  const bBadge = backendStatusBadge(syncInfo);
+  let serverLabel = cfg.isNative ? 'No server configured' : 'Same-origin server';
+  if (cfg.serverUrl) {
+    try { serverLabel = new URL(cfg.serverUrl).host || cfg.serverUrl; } catch { serverLabel = cfg.serverUrl; }
+  }
+
+  main.innerHTML = `
+  <div class="settings-hub">
+    <div class="page-head"><h1>${ico('settings')} Settings</h1></div>
+    <p class="muted">Choose a settings category to configure this device.</p>
+
+    <div class="settings-list">
+      <a href="#/settings/sleep" class="settings-card">
+        <span class="settings-card-ico is-sleep">${ico('bell')}</span>
+        <div class="settings-card-body">
+          <div class="settings-card-head">
+            <h3>Sleep settings</h3>
+            ${sleepBadge}
+          </div>
+          <p class="muted small">Android wind-down notification, full-screen bedtime alert, overnight sleep guard, and device permissions.</p>
+        </div>
+        <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
+      </a>
+
+      <a href="#/settings/backend" class="settings-card">
+        <span class="settings-card-ico is-backend">${ico('server')}</span>
+        <div class="settings-card-body">
+          <div class="settings-card-head">
+            <h3>Backend connection</h3>
+            <span class="rem-badge ${bBadge.cls}">${esc(bBadge.label)}</span>
+          </div>
+          <p class="muted small">Server URL, API Bearer token, and multi-device synchronization · <span>${esc(serverLabel)}</span></p>
+        </div>
+        <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
+      </a>
+    </div>
+  </div>`;
+}
+
+function renderSleepSettings() {
+  const isAndroid = Reminders.isAndroidRemindersSupported();
+  if (isAndroid) {
+    main.innerHTML = `
+    <div class="page-head">
+      <h1>${ico('settings')} Sleep settings</h1>
+      <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
+    </div>
+    <section class="card reminders-card" id="android-reminders-card"></section>`;
+    renderAndroidRemindersCard();
+    return;
+  }
+
+  const sched = R.computeReminderSchedule(state.settings.objectives, Reminders.getReminderPrefs());
+  main.innerHTML = `
+  <div class="page-head">
+    <h1>${ico('settings')} Sleep settings</h1>
+    <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
+  </div>
+  <section class="card">
+    <div class="card-head">
+      <h3>${ico('bell')} Android sleep reminders</h3>
+      <span class="rem-badge rem-badge-muted">Android app only</span>
+    </div>
+    <p class="muted">Screen wind-down notifications, full-screen bedtime alerts, overnight Sleep Guard, and Android permissions are configured directly inside the Lifestyle Assistant Android app on your tablet or phone.</p>
+    <div class="rem-list">
+      <div class="rem-row">
+        <div class="rem-info">
+          <strong>Screen wind-down notification</strong>
+          <p class="small muted">Default schedule from your sleep objectives: <b>${esc(sched.windDownTime || '—')}</b> (${sched.windDownLeadMin} min before Ideal bedtime ${esc(sched.idealBedtime)}).</p>
+        </div>
+      </div>
+      <div class="rem-row">
+        <div class="rem-info">
+          <strong>Full-screen bedtime alert</strong>
+          <p class="small muted">Default schedule from your sleep objectives: <b>${esc(sched.bedtimeAlertTime || '—')}</b> (${sched.bedtimeAlertLeadMin} min before Goal bedtime ${esc(sched.goalBedtime)}).</p>
+        </div>
+      </div>
+      <div class="rem-row">
+        <div class="rem-info">
+          <strong>Overnight sleep guard</strong>
+          <p class="small muted">Default window from your sleep objectives: <b>${esc(sched.sleepGuardStartTime || '—')}</b> to <b>${esc(sched.sleepGuardEndTime || '—')}</b>.</p>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <a class="btn" href="#/goals">${ico('target')} Edit sleep objectives</a>
+    </div>
+  </section>`;
+}
+
+function renderBackendSettings() {
+  const cfg = store.getConnectionConfig();
+  const syncInfo = store.getStatus();
+  const lastSyncLabel = syncInfo.lastSyncedAt ? new Date(syncInfo.lastSyncedAt).toLocaleString() : 'Never';
+  const badge = backendStatusBadge(syncInfo);
+
+  main.innerHTML = `
+  <div class="settings-nav-top">
+    <a class="btn btn-sm" href="#/settings">${ico('arrowLeft')} Settings</a>
+  </div>
+  <div class="page-head">
+    <h1>${ico('server')} Backend connection</h1>
+    <span class="rem-badge ${badge.cls}">${esc(badge.label)}</span>
+  </div>
+  <section class="card">
+    <div class="card-head">
+      <h3>Server connection &amp; multi-device sync</h3>
+      <span class="small muted">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${esc(lastSyncLabel)}</span>
+    </div>
+    <p class="muted small">${cfg.isNative
+      ? 'Enter your private Tailscale server URL (e.g. <code>https://lifestyle-assistant.&lt;tailnet&gt;.ts.net</code>) to synchronize this tablet with your server.'
+      : 'Leave Server URL blank when opening this app directly from your server. On a tablet app, enter your Tailscale HTTPS URL.'}</p>
+    <form id="conn-form" class="conn-form">
+      <div class="grid cards2">
+        <label>Server URL
+          <input type="url" name="serverUrl" value="${esc(cfg.serverUrl)}" placeholder="${cfg.isNative ? 'https://lifestyle-assistant.tailnet.ts.net' : 'Same origin (blank)'}">
+        </label>
+        <label>API Bearer Token <span class="muted small">(optional)</span>
+          <input type="password" name="apiToken" value="${esc(cfg.apiToken)}" placeholder="Leave blank if API_TOKEN is not set" autocomplete="off">
+        </label>
+      </div>
+      <div class="row">
+        <button type="submit" class="btn primary">${ico('save')} Save &amp; sync</button>
+        <button type="button" class="btn" id="conn-test">Test connection</button>
+        <button type="button" class="btn" id="conn-sync">Sync now</button>
+      </div>
+      <p class="muted small" id="conn-msg">Device ID: <code>${esc(cfg.clientId)}</code>${syncInfo.lastError ? ` · Last issue: ${esc(syncInfo.lastError)}` : ''}</p>
+    </form>
+  </section>`;
+
+  const connForm = document.getElementById('conn-form');
+  const connMsg = document.getElementById('conn-msg');
+  connForm.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(connForm);
+    const serverUrl = normalizeServerUrl(f.get('serverUrl'));
+    const apiToken = String(f.get('apiToken') || '').trim();
+    const res = await store.updateConnection({ serverUrl, apiToken });
+    refreshStateFromStore();
+    if (res.ok) {
+      toast('Connected & synced!');
+      renderBackendSettings();
+    } else {
+      const msg = res.status?.lastError || 'Could not sync with server';
+      toast(esc(msg), 'warn');
+      renderBackendSettings();
+    }
+  };
+  document.getElementById('conn-test').onclick = async () => {
+    const f = new FormData(connForm);
+    const serverUrl = normalizeServerUrl(f.get('serverUrl'));
+    const apiToken = String(f.get('apiToken') || '').trim();
+    connMsg.textContent = 'Testing connection…';
+    try {
+      const h = await store.testConnection({ serverUrl, apiToken });
+      if (h.authRequired && !h.authenticated) {
+        connMsg.textContent = `Server v${h.version} reachable, but a valid API Bearer token is required.`;
+        toast('Server reachable — valid API token required', 'warn');
+      } else {
+        connMsg.textContent = `Connected to server v${h.version} (rev ${h.serverRev ?? 0}${h.authRequired ? ', token verified' : ''}).`;
+        toast('Connection successful!');
+      }
+    } catch (err) {
+      connMsg.textContent = `Connection failed: ${err.message}`;
+      toast(`Connection failed: ${esc(err.message)}`, 'error');
+    }
+  };
+  document.getElementById('conn-sync').onclick = async () => {
+    const ok = await store.syncNow();
+    refreshStateFromStore();
+    toast(ok ? 'Synced!' : (store.getStatus().lastError || 'Offline — will sync when connected'), ok ? 'ok' : 'warn');
+    renderBackendSettings();
+  };
 }
 
 async function renderAndroidRemindersCard() {
@@ -2456,36 +2854,11 @@ function download(name, content, type) {
 
 function renderData() {
   const keys = loggedKeys();
-  const cfg = store.getConnectionConfig();
   const syncInfo = store.getStatus();
   const lastSyncLabel = syncInfo.lastSyncedAt ? new Date(syncInfo.lastSyncedAt).toLocaleString() : 'Never';
+  const badge = backendStatusBadge(syncInfo);
   main.innerHTML = `
-  <div class="page-head"><h1>${ico('database')} Your data & sync</h1></div>
-  <section class="card">
-    <div class="card-head">
-      <h3>Server connection & multi-device sync</h3>
-      <span class="small muted">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${esc(lastSyncLabel)}</span>
-    </div>
-    <p class="muted small">${cfg.isNative
-      ? 'Enter your private Tailscale server URL (e.g. <code>https://lifestyle-assistant.&lt;tailnet&gt;.ts.net</code>) to synchronize this tablet with your server.'
-      : 'Leave Server URL blank when opening this app directly from your server. On a tablet app, enter your Tailscale HTTPS URL.'}</p>
-    <form id="conn-form" class="conn-form">
-      <div class="grid cards2">
-        <label>Server URL
-          <input type="url" name="serverUrl" value="${esc(cfg.serverUrl)}" placeholder="${cfg.isNative ? 'https://lifestyle-assistant.tailnet.ts.net' : 'Same origin (blank)'}">
-        </label>
-        <label>API Bearer Token <span class="muted small">(optional)</span>
-          <input type="password" name="apiToken" value="${esc(cfg.apiToken)}" placeholder="Leave blank if API_TOKEN is not set" autocomplete="off">
-        </label>
-      </div>
-      <div class="row">
-        <button type="submit" class="btn primary">${ico('save')} Save & sync</button>
-        <button type="button" class="btn" id="conn-test">Test connection</button>
-        <button type="button" class="btn" id="conn-sync">Sync now</button>
-      </div>
-      <p class="muted small" id="conn-msg">Device ID: <code>${esc(cfg.clientId)}</code>${syncInfo.lastError ? ` · Last issue: ${esc(syncInfo.lastError)}` : ''}</p>
-    </form>
-  </section>
+  <div class="page-head"><h1>${ico('database')} Your data</h1></div>
 
   <section class="grid cards2">
     <div class="card">
@@ -2499,46 +2872,23 @@ function renderData() {
       <input type="file" id="imp" accept=".json,application/json">
       <p class="muted small">To import an Excel workbook in the original template format, run:<br><code>python tools/import_excel.py "path\\to\\Habits Template.xlsx"</code></p>
     </div>
+  </section>
+
+  <section class="card data-sync-strip">
+    <div>
+      <div class="data-sync-title">
+        <strong>${ico('server')} Backend connection</strong>
+        <span class="rem-badge ${badge.cls}">${esc(badge.label)}</span>
+      </div>
+      <p class="muted small">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${esc(lastSyncLabel)}</p>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" id="data-sync-now">Sync now</button>
+      <a class="btn primary" href="#/settings/backend">${ico('settings')} Backend settings</a>
+    </div>
   </section>`;
 
-  const connForm = document.getElementById('conn-form');
-  const connMsg = document.getElementById('conn-msg');
-  connForm.onsubmit = async (ev) => {
-    ev.preventDefault();
-    const f = new FormData(connForm);
-    const serverUrl = normalizeServerUrl(f.get('serverUrl'));
-    const apiToken = String(f.get('apiToken') || '').trim();
-    const res = await store.updateConnection({ serverUrl, apiToken });
-    refreshStateFromStore();
-    if (res.ok) {
-      toast('Connected & synced!');
-      renderData();
-    } else {
-      const msg = res.status?.lastError || 'Could not sync with server';
-      toast(esc(msg), 'warn');
-      renderData();
-    }
-  };
-  document.getElementById('conn-test').onclick = async () => {
-    const f = new FormData(connForm);
-    const serverUrl = normalizeServerUrl(f.get('serverUrl'));
-    const apiToken = String(f.get('apiToken') || '').trim();
-    connMsg.textContent = 'Testing connection…';
-    try {
-      const h = await store.testConnection({ serverUrl, apiToken });
-      if (h.authRequired && !h.authenticated) {
-        connMsg.textContent = `Server v${h.version} reachable, but a valid API Bearer token is required.`;
-        toast('Server reachable — valid API token required', 'warn');
-      } else {
-        connMsg.textContent = `Connected to server v${h.version} (rev ${h.serverRev ?? 0}${h.authRequired ? ', token verified' : ''}).`;
-        toast('Connection successful!');
-      }
-    } catch (err) {
-      connMsg.textContent = `Connection failed: ${err.message}`;
-      toast(`Connection failed: ${esc(err.message)}`, 'error');
-    }
-  };
-  document.getElementById('conn-sync').onclick = async () => {
+  document.getElementById('data-sync-now').onclick = async () => {
     const ok = await store.syncNow();
     refreshStateFromStore();
     toast(ok ? 'Synced!' : (store.getStatus().lastError || 'Offline — will sync when connected'), ok ? 'ok' : 'warn');
@@ -2577,7 +2927,7 @@ function renderData() {
 
 // ---------------- router ----------------
 
-const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, data: renderData };
+const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, data: renderData, settings: renderSettings };
 
 function currentRoute() {
   const [, name = 'home', arg] = location.hash.split('/');
@@ -2585,18 +2935,37 @@ function currentRoute() {
 }
 
 function route() {
+  closeSidebar();
   closeChartModal();
   closeStampModal({ cancelled: false });
   closeStampConfirm();
   const { view, arg } = currentRoute();
   const isHome = view === 'home';
-  document.querySelector('.topbar')?.classList.toggle('is-home', isHome);
+  const isSleepSettings = view === 'settings' && arg === 'sleep';
+  const isGlobalSettings = view === 'settings' && !isSleepSettings;
+  const showCatNav = !isHome && !isGlobalSettings;
+
+  document.querySelector('.topbar')?.classList.toggle('is-home', !showCatNav);
   const nav = document.getElementById('cat-nav');
-  if (nav) nav.hidden = isHome;
+  if (nav) nav.hidden = !showCatNav;
   const crumb = document.getElementById('cat-crumb');
-  if (crumb) crumb.hidden = isHome;
-  document.title = isHome ? 'Lifestyle Assistant' : 'Sleep · Lifestyle Assistant';
+  if (crumb) {
+    crumb.hidden = isHome;
+    if (isGlobalSettings) {
+      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('settings')} <span>Settings</span>`;
+    } else if (!isHome) {
+      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('moon')} <span>Sleep</span>`;
+    }
+  }
+  document.title = isHome
+    ? 'Lifestyle Assistant'
+    : isGlobalSettings
+      ? (arg === 'backend' ? 'Backend connection · Lifestyle Assistant' : 'Settings · Lifestyle Assistant')
+      : isSleepSettings
+        ? 'Sleep settings · Lifestyle Assistant'
+        : 'Sleep · Lifestyle Assistant';
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === (view === 'assist' ? 'log' : view)));
+  updateSidebarActive(view, arg);
   state.onSaveShortcut = null;
   ROUTES[view](arg);
   window.scrollTo(0, 0);
@@ -2605,6 +2974,11 @@ function route() {
 window.addEventListener('hashchange', route);
 window.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
+    if (sidebarOpen) {
+      ev.preventDefault();
+      closeSidebar();
+      return;
+    }
     if (activeStampModal) {
       ev.preventDefault();
       closeStampModal({ cancelled: true });
@@ -2648,7 +3022,7 @@ document.getElementById('theme').onclick = () => {
 document.getElementById('sync-pill')?.addEventListener('click', async () => {
   const info = store.getStatus();
   if (info.status === 'unconfigured' || info.status === 'auth-required') {
-    location.hash = '#/data';
+    location.hash = '#/settings/backend';
     return;
   }
   const ok = await store.syncNow();
@@ -2659,13 +3033,18 @@ document.getElementById('sync-pill')?.addEventListener('click', async () => {
 
 store.onStatus((info) => {
   updateSyncPill(info);
+  if (!state.doc) return;
+  const cur = currentRoute();
+  if (cur.view === 'settings' && !cur.arg) {
+    renderSettingsHub();
+  }
 });
 
 const READ_ONLY_VIEWS = new Set(['home', 'dashboard', 'stats', 'history', 'data']);
 store.onRemoteChange(() => {
   refreshStateFromStore();
   const { view, arg } = currentRoute();
-  if (READ_ONLY_VIEWS.has(view)) {
+  if (READ_ONLY_VIEWS.has(view) || (view === 'settings' && arg !== 'backend')) {
     const y = window.scrollY;
     ROUTES[view](arg);
     window.scrollTo(0, y);
@@ -2767,7 +3146,8 @@ function setupCapacitorLifecycle() {
       store.syncNow();
       syncAndroidRemindersSoon();
       checkPendingNativeAction();
-      if (currentRoute().view === 'goals') renderAndroidRemindersCard();
+      const cur = currentRoute();
+      if (cur.view === 'settings' && cur.arg === 'sleep') renderAndroidRemindersCard();
     }
   });
   Reminders.onAndroidSleepAction((action) => {
@@ -2776,6 +3156,10 @@ function setupCapacitorLifecycle() {
     handleNativeSleepAction(action);
   });
   capApp.addListener('backButton', ({ canGoBack }) => {
+    if (sidebarOpen) {
+      closeSidebar();
+      return;
+    }
     if (activeStampModal) {
       closeStampModal({ cancelled: true });
       return;
@@ -2807,6 +3191,7 @@ function registerServiceWorker() {
 }
 
 load().then(() => {
+  setupSidebar();
   updateSyncPill();
   setupCapacitorLifecycle();
   registerServiceWorker();
