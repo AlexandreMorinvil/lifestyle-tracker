@@ -241,9 +241,11 @@ function closeSidebar() {
 function updateSidebarActive(view, arg) {
   const activeKey = view === 'home'
     ? 'home'
-    : view === 'settings'
-      ? 'settings'
-      : 'sleep';
+    : view === 'data'
+      ? 'data'
+      : view === 'settings'
+        ? 'settings'
+        : 'sleep';
   document.querySelectorAll('#app-sidebar [data-sidebar-route]').forEach((a) => {
     a.classList.toggle('active', a.dataset.sidebarRoute === activeKey);
   });
@@ -2941,9 +2943,10 @@ function route() {
   closeStampConfirm();
   const { view, arg } = currentRoute();
   const isHome = view === 'home';
+  const isData = view === 'data';
   const isSleepSettings = view === 'settings' && arg === 'sleep';
   const isGlobalSettings = view === 'settings' && !isSleepSettings;
-  const showCatNav = !isHome && !isGlobalSettings;
+  const showCatNav = !isHome && !isData && !isGlobalSettings;
 
   document.querySelector('.topbar')?.classList.toggle('is-home', !showCatNav);
   const nav = document.getElementById('cat-nav');
@@ -2951,7 +2954,9 @@ function route() {
   const crumb = document.getElementById('cat-crumb');
   if (crumb) {
     crumb.hidden = isHome;
-    if (isGlobalSettings) {
+    if (isData) {
+      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('database')} <span>Data</span>`;
+    } else if (isGlobalSettings) {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('settings')} <span>Settings</span>`;
     } else if (!isHome) {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('moon')} <span>Sleep</span>`;
@@ -2959,11 +2964,13 @@ function route() {
   }
   document.title = isHome
     ? 'Lifestyle Assistant'
-    : isGlobalSettings
-      ? (arg === 'backend' ? 'Backend connection · Lifestyle Assistant' : 'Settings · Lifestyle Assistant')
-      : isSleepSettings
-        ? 'Sleep settings · Lifestyle Assistant'
-        : 'Sleep · Lifestyle Assistant';
+    : isData
+      ? 'Data · Lifestyle Assistant'
+      : isGlobalSettings
+        ? (arg === 'backend' ? 'Backend connection · Lifestyle Assistant' : 'Settings · Lifestyle Assistant')
+        : isSleepSettings
+          ? 'Sleep settings · Lifestyle Assistant'
+          : 'Sleep · Lifestyle Assistant';
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === (view === 'assist' ? 'log' : view)));
   updateSidebarActive(view, arg);
   state.onSaveShortcut = null;
