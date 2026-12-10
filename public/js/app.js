@@ -63,6 +63,7 @@ const ICONS = {
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   server: '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   trendUp: '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>',
   trendDown: '<path d="m7 7 10 10"/><path d="M17 7v10H7"/>',
@@ -241,11 +242,13 @@ function closeSidebar() {
 function updateSidebarActive(view, arg) {
   const activeKey = view === 'home'
     ? 'home'
-    : view === 'data'
-      ? 'data'
-      : view === 'settings'
-        ? 'settings'
-        : 'sleep';
+    : view === 'profile'
+      ? 'profile'
+      : view === 'data'
+        ? 'data'
+        : view === 'settings'
+          ? 'settings'
+          : 'sleep';
   document.querySelectorAll('#app-sidebar [data-sidebar-route]').forEach((a) => {
     a.classList.toggle('active', a.dataset.sidebarRoute === activeKey);
   });
@@ -2316,7 +2319,7 @@ const TIERED = [
 ];
 
 function renderGoals() {
-  const { objectives: o, profile } = state.settings;
+  const { objectives: o } = state.settings;
   main.innerHTML = `
   <div class="settings-nav-top">
     <a class="btn btn-sm" href="#/settings/sleep">${ico('arrowLeft')} Sleep settings</a>
@@ -2333,15 +2336,9 @@ function renderGoals() {
       </tbody></table></div>
     </section>
 
-    <section class="grid cards2">
-      <div class="card">
-        <h3>Sleep debt</h3>
-        <label>Sleep needed per night (hours)<input type="number" step="0.25" min="0" name="sleepNeed" value="${esc(o.sleepNeed ?? 7)}"></label>
-      </div>
-      <div class="card">
-        <h3>Profile</h3>
-        <label>Your name<input name="name" value="${esc(profile.name)}"></label>
-      </div>
+    <section class="card">
+      <h3>Sleep debt</h3>
+      <label>Sleep needed per night (hours)<input type="number" step="0.25" min="0" name="sleepNeed" value="${esc(o.sleepNeed ?? 7)}"></label>
     </section>
 
     <div class="actions sticky"><button type="button" class="btn" id="reset">Reset objectives to defaults</button><button class="btn primary big">${ico('save')} Save objectives</button></div>
@@ -2349,7 +2346,7 @@ function renderGoals() {
 
   const form = document.getElementById('goals');
   document.getElementById('reset').onclick = async () => {
-    if (!confirm('Reset all sleep objectives to their default values? Your profile is kept.')) return;
+    if (!confirm('Reset all sleep objectives to their default values?')) return;
     // Only drop the sleep objectives; settings of removed features are preserved.
     const resetPatch = Object.fromEntries(Object.keys(S.DEFAULT_OBJECTIVES).map((k) => [k, null]));
     await saveSettings({ objectives: resetPatch });
@@ -2367,15 +2364,50 @@ function renderGoals() {
     }
     objectivesPatch.sleepNeed = num('sleepNeed');
     try {
-      await saveSettings({
-        objectives: objectivesPatch,
-        profile: { name: f.get('name').trim() },
-      });
+      await saveSettings({ objectives: objectivesPatch });
       toast('Objectives saved');
     } catch (err) {
       toast(`Could not save: ${esc(err.message)}`, 'error');
     }
   };
+}
+
+// ---------------- profile ----------------
+
+function renderProfile() {
+  const { profile } = state.settings;
+  main.innerHTML = `
+  <div class="settings-hub">
+    <div class="page-head"><h1>${ico('user')} Profile</h1></div>
+    <p class="muted">Personal information used across Lifestyle Assistant.</p>
+
+    <form id="profile-form" class="card" autocomplete="off">
+      <h3>Personal info</h3>
+      <label>Your name
+        <input name="name" value="${esc(profile.name)}" placeholder="e.g. Alex" autocomplete="name">
+      </label>
+      <p class="muted small">Used in greetings on your home screen and category dashboards, and synced across your devices.</p>
+      <div class="row" style="margin-top:14px">
+        <button type="submit" class="btn primary">${ico('save')} Save profile</button>
+      </div>
+    </form>
+  </div>`;
+
+  const form = document.getElementById('profile-form');
+  const doSave = async () => {
+    const f = new FormData(form);
+    try {
+      await saveSettings({ profile: { name: String(f.get('name') || '').trim() } });
+      toast('Profile saved');
+    } catch (err) {
+      toast(`Could not save: ${esc(err.message)}`, 'error');
+    }
+  };
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    doSave();
+  };
+  state.onSaveShortcut = doSave;
 }
 
 // ---------------- settings ----------------
@@ -2484,7 +2516,7 @@ function renderSleepSettingsHub() {
       </div>
       <div class="settings-choice-body">
         <h2>Objectives</h2>
-        <p class="muted">Set your ideal, goal, and critical thresholds for sleep duration, bedtime, wake-up, out of bed, screen time, sleep debt, and profile.</p>
+        <p class="muted">Set your ideal, goal, and critical thresholds for sleep duration, bedtime, wake-up, out of bed, screen time, and sleep debt.</p>
       </div>
       <span class="settings-choice-foot">Edit objectives ${ico('chevronRight')}</span>
     </a>
@@ -2986,7 +3018,7 @@ function renderData() {
 
 // ---------------- router ----------------
 
-const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, data: renderData, settings: renderSettings };
+const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, profile: renderProfile, data: renderData, settings: renderSettings };
 
 function currentRoute() {
   const [, name = 'home', arg, sub] = location.hash.split('/');
@@ -3000,10 +3032,11 @@ function route() {
   closeStampConfirm();
   const { view, arg, sub } = currentRoute();
   const isHome = view === 'home';
+  const isProfile = view === 'profile';
   const isData = view === 'data';
   const isSleepSettings = view === 'settings' && arg === 'sleep';
   const isGlobalSettings = view === 'settings' && !isSleepSettings;
-  const showCatNav = !isHome && !isData && !isGlobalSettings;
+  const showCatNav = !isHome && !isProfile && !isData && !isGlobalSettings;
 
   document.querySelector('.topbar')?.classList.toggle('is-home', !showCatNav);
   const nav = document.getElementById('cat-nav');
@@ -3011,7 +3044,9 @@ function route() {
   const crumb = document.getElementById('cat-crumb');
   if (crumb) {
     crumb.hidden = isHome;
-    if (isData) {
+    if (isProfile) {
+      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('user')} <span>Profile</span>`;
+    } else if (isData) {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('database')} <span>Data</span>`;
     } else if (isGlobalSettings) {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('settings')} <span>Settings</span>`;
@@ -3021,19 +3056,21 @@ function route() {
   }
   document.title = isHome
     ? 'Lifestyle Assistant'
-    : isData
-      ? 'Data · Lifestyle Assistant'
-      : isGlobalSettings
-        ? (arg === 'backend' ? 'Backend connection · Lifestyle Assistant' : 'Settings · Lifestyle Assistant')
-        : isSleepSettings
-          ? (sub === 'objectives'
-            ? 'Objectives · Sleep settings · Lifestyle Assistant'
-            : sub === 'reminders'
-              ? 'Sleep reminders · Sleep settings · Lifestyle Assistant'
-              : 'Sleep settings · Lifestyle Assistant')
-          : view === 'goals'
-            ? 'Objectives · Sleep settings · Lifestyle Assistant'
-            : 'Sleep · Lifestyle Assistant';
+    : isProfile
+      ? 'Profile · Lifestyle Assistant'
+      : isData
+        ? 'Data · Lifestyle Assistant'
+        : isGlobalSettings
+          ? (arg === 'backend' ? 'Backend connection · Lifestyle Assistant' : 'Settings · Lifestyle Assistant')
+          : isSleepSettings
+            ? (sub === 'objectives'
+              ? 'Objectives · Sleep settings · Lifestyle Assistant'
+              : sub === 'reminders'
+                ? 'Sleep reminders · Sleep settings · Lifestyle Assistant'
+                : 'Sleep settings · Lifestyle Assistant')
+            : view === 'goals'
+              ? 'Objectives · Sleep settings · Lifestyle Assistant'
+              : 'Sleep · Lifestyle Assistant';
   const navActiveView = view === 'assist' ? 'log' : view === 'goals' ? 'settings' : view;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === navActiveView));
   updateSidebarActive(view, arg);
