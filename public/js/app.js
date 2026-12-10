@@ -2,10 +2,12 @@ import * as S from '../shared/stats.js';
 import * as I from '../shared/insights.js';
 import * as A from '../shared/assisted.js';
 import * as R from '../shared/reminders.js';
+import * as P from '../shared/permissions.js';
 import { timeChart, heatmap, ring, movingAverage, showTooltip, hideTooltip } from './charts.js';
 import { createSyncStore } from './sync.js';
 import { normalizeServerUrl } from './config.js';
 import * as Reminders from './reminders.js';
+import * as AndroidPermissions from './permissions.js';
 
 const HOME_VIEW_KEY = 'homeView';
 function getSavedHomeView() {
@@ -63,6 +65,8 @@ const ICONS = {
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   server: '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
+  smartphone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
   arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   trendUp: '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>',
@@ -87,7 +91,11 @@ const STATUS_COLOR = { perfect: 'var(--perfect)', ideal: 'var(--ideal)', goal: '
 
 function syncAndroidRemindersSoon() {
   if (!state.doc || !state.settings || !Reminders.isAndroidRemindersSupported()) return;
-  Reminders.syncAndroidReminders({ settings: state.settings, entries: state.doc.entries }).catch(() => {});
+  Reminders.syncAndroidReminders({ settings: state.settings, entries: state.doc.entries })
+    .then((status) => {
+      if (status) AndroidPermissions.setCachedPermissionsStatus(status);
+    })
+    .catch(() => {});
 }
 
 function refreshStateFromStore() {
@@ -2509,6 +2517,79 @@ function sleepRemindersStatusBadge() {
     : '<span class="rem-badge rem-badge-muted">All off</span>';
 }
 
+function androidPermissionsSummaryBadge(status = AndroidPermissions.getCachedPermissionsStatus()) {
+  if (!AndroidPermissions.isAndroidPermissionsSupported()) {
+    return '<span class="rem-badge rem-badge-muted">Android app</span>';
+  }
+  if (!status) {
+    return '<span class="rem-badge rem-badge-muted">Checking…</span>';
+  }
+  const summary = P.summarizeAndroidPermissions(status);
+  if (summary.allGranted) {
+    return `<span class="rem-badge rem-badge-ok">${summary.grantedCount}/${summary.totalCount} allowed</span>`;
+  }
+  return `<span class="rem-badge rem-badge-warn">${summary.missingCount} needed</span>`;
+}
+
+function androidPermissionGroupBadge(evaluatedGroup, interactive) {
+  if (!interactive) {
+    const label = evaluatedGroup.totalCount === 1 ? '1 permission' : `${evaluatedGroup.totalCount} permissions`;
+    return `<span class="rem-badge rem-badge-muted">${label}</span>`;
+  }
+  if (evaluatedGroup.allGranted) {
+    return `<span class="rem-badge rem-badge-ok">${evaluatedGroup.grantedCount}/${evaluatedGroup.totalCount} allowed</span>`;
+  }
+  return `<span class="rem-badge rem-badge-warn">${evaluatedGroup.missingCount} needed</span>`;
+}
+
+function renderAndroidPermissionRowsHtml(evaluatedGroup, { interactive = true } = {}) {
+  const permBadge = (ok) => (ok
+    ? '<span class="rem-badge rem-badge-ok">Allowed</span>'
+    : '<span class="rem-badge rem-badge-warn">Needs permission</span>');
+
+  return evaluatedGroup.items.map((item) => {
+    const badgeHtml = interactive
+      ? permBadge(item.granted)
+      : '<span class="rem-badge rem-badge-muted">Android app</span>';
+    const actionLabel = interactive
+      ? (item.granted ? item.actionLabelWhenGranted : item.actionLabelWhenDenied)
+      : null;
+    const btnCls = item.granted ? 'btn small' : 'btn small primary';
+    const actionHtml = actionLabel
+      ? `<button type="button" class="${btnCls}" data-perm-action="${esc(item.action)}">${esc(actionLabel)}</button>`
+      : '';
+
+    return `
+      <div class="rem-perm-row">
+        <div>
+          <strong>${esc(item.label)}</strong> ${badgeHtml}
+          <div class="small muted">${esc(item.description)}</div>
+        </div>
+        ${actionHtml}
+      </div>`;
+  }).join('');
+}
+
+function bindAndroidPermissionActions(container, onAfterAction) {
+  if (!container) return;
+  container.querySelectorAll('[data-perm-action]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const action = btn.dataset.permAction;
+      if (!action) return;
+      await AndroidPermissions.triggerAndroidPermissionAction(action);
+      if (onAfterAction) await onAfterAction();
+    });
+  });
+}
+
+function refreshAndroidBadgeSlot(slotId) {
+  if (!AndroidPermissions.isAndroidPermissionsSupported()) return;
+  AndroidPermissions.getAndroidPermissionsStatus().then((status) => {
+    const slot = document.getElementById(slotId);
+    if (slot) slot.innerHTML = androidPermissionsSummaryBadge(status);
+  }).catch(() => {});
+}
+
 function renderSettings(section, sub) {
   if (section === 'sleep') {
     if (sub === 'objectives') {
@@ -2522,6 +2603,14 @@ function renderSettings(section, sub) {
     renderSleepSettingsHub();
     return;
   }
+  if (section === 'android') {
+    if (sub === 'permissions') {
+      renderAndroidPermissions();
+      return;
+    }
+    renderAndroidSettingsHub();
+    return;
+  }
   if (section === 'backend') {
     renderBackendSettings();
     return;
@@ -2531,6 +2620,7 @@ function renderSettings(section, sub) {
 
 function renderSettingsHub() {
   const sleepBadge = sleepRemindersStatusBadge();
+  const androidBadge = androidPermissionsSummaryBadge();
   const cfg = store.getConnectionConfig();
   const syncInfo = store.getStatus();
   const bBadge = backendStatusBadge(syncInfo);
@@ -2557,6 +2647,18 @@ function renderSettingsHub() {
         <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
       </a>
 
+      <a href="#/settings/android" class="settings-card">
+        <span class="settings-card-ico is-android">${ico('smartphone')}</span>
+        <div class="settings-card-body">
+          <div class="settings-card-head">
+            <h3>Android settings</h3>
+            <span id="settings-android-badge">${androidBadge}</span>
+          </div>
+          <p class="muted small">Device-specific Android settings and centralized app permissions.</p>
+        </div>
+        <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
+      </a>
+
       <a href="#/settings/backend" class="settings-card">
         <span class="settings-card-ico is-backend">${ico('server')}</span>
         <div class="settings-card-body">
@@ -2570,6 +2672,106 @@ function renderSettingsHub() {
       </a>
     </div>
   </div>`;
+
+  refreshAndroidBadgeSlot('settings-android-badge');
+}
+
+function renderAndroidSettingsHub() {
+  const androidBadge = androidPermissionsSummaryBadge();
+  const groupTitles = P.listPermissionGroups().map((g) => g.title);
+  const groupSummary = groupTitles.length ? `Currently used by: ${groupTitles.join(', ')}.` : '';
+
+  main.innerHTML = `
+  <div class="settings-hub">
+    <div class="settings-nav-top">
+      <a class="btn btn-sm" href="#/settings">${ico('arrowLeft')} Settings</a>
+    </div>
+    <div class="page-head">
+      <h1>${ico('smartphone')} Android settings</h1>
+    </div>
+    <p class="muted">Settings specific to the Lifestyle Assistant Android app on this device.</p>
+
+    <div class="settings-list">
+      <a href="#/settings/android/permissions" class="settings-card">
+        <span class="settings-card-ico is-permissions">${ico('shieldCheck')}</span>
+        <div class="settings-card-body">
+          <div class="settings-card-head">
+            <h3>Permissions</h3>
+            <span id="android-perms-hub-badge">${androidBadge}</span>
+          </div>
+          <p class="muted small">Centralized Android permissions requested across all features of the app. ${esc(groupSummary)}</p>
+        </div>
+        <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
+      </a>
+    </div>
+  </div>`;
+
+  refreshAndroidBadgeSlot('android-perms-hub-badge');
+}
+
+function renderAndroidPermissions() {
+  const isAndroid = AndroidPermissions.isAndroidPermissionsSupported();
+  const initialBadge = isAndroid
+    ? androidPermissionsSummaryBadge()
+    : '<span class="rem-badge rem-badge-muted">Android app only</span>';
+
+  main.innerHTML = `
+  <div class="settings-nav-top">
+    <a class="btn btn-sm" href="#/settings/android">${ico('arrowLeft')} Android settings</a>
+  </div>
+  <div class="page-head">
+    <h1>${ico('shieldCheck')} Permissions</h1>
+    <span id="android-perms-page-badge">${initialBadge}</span>
+  </div>
+  <p class="muted">${isAndroid
+    ? 'Manage all Android permissions requested by Lifestyle Assistant in one place. Status stays synchronized with each feature’s settings.'
+    : 'Android permissions are managed directly inside the Lifestyle Assistant Android app on your phone or tablet. Below are all permissions requested across the app.'}</p>
+  <div id="android-perms-content"></div>`;
+
+  renderAndroidPermissionsContent();
+}
+
+async function renderAndroidPermissionsContent() {
+  const host = document.getElementById('android-perms-content');
+  if (!host) return;
+
+  const isAndroid = AndroidPermissions.isAndroidPermissionsSupported();
+  const status = isAndroid ? ((await AndroidPermissions.getAndroidPermissionsStatus()) || {}) : {};
+
+  // Guard against route change while awaiting native status
+  const currentHost = document.getElementById('android-perms-content');
+  if (!currentHost || currentHost !== host) return;
+
+  const summary = P.summarizeAndroidPermissions(status);
+  const pageBadge = document.getElementById('android-perms-page-badge');
+  if (pageBadge) {
+    pageBadge.innerHTML = isAndroid
+      ? androidPermissionsSummaryBadge(status)
+      : '<span class="rem-badge rem-badge-muted">Android app only</span>';
+  }
+
+  currentHost.innerHTML = `
+    ${summary.groups.map((group) => `
+      <section class="card perm-group-card">
+        <div class="card-head">
+          <div class="card-head-title">
+            <h3>${ico(group.icon)} ${esc(group.title)}</h3>
+            ${androidPermissionGroupBadge(group, isAndroid)}
+          </div>
+          ${group.settingsHref
+            ? `<a class="btn btn-sm" href="${esc(group.settingsHref)}">${esc(group.settingsLabel || 'Open settings')} ${ico('chevronRight')}</a>`
+            : ''}
+        </div>
+        <p class="muted small">${esc(group.description)}</p>
+        <div class="rem-perms perm-group-list">
+          ${renderAndroidPermissionRowsHtml(group, { interactive: isAndroid })}
+        </div>
+      </section>`).join('')}
+    <p class="muted small perm-footnote">Permissions required by future app features will also appear here automatically.</p>`;
+
+  if (isAndroid) {
+    bindAndroidPermissionActions(currentHost, () => renderAndroidPermissionsContent());
+  }
 }
 
 function renderSleepSettingsHub() {
@@ -2662,6 +2864,7 @@ function renderSleepReminders() {
     </div>
     <div class="row" style="margin-top:16px">
       <a class="btn" href="#/settings/sleep/objectives">${ico('target')} Edit sleep objectives</a>
+      <a class="btn" href="#/settings/android/permissions">${ico('shieldCheck')} Android permissions</a>
     </div>
   </section>`;
 }
@@ -2757,7 +2960,9 @@ async function renderAndroidRemindersCard() {
 
   const prefs = Reminders.getReminderPrefs();
   const sched = R.computeReminderSchedule(state.settings.objectives, prefs);
-  const status = (await Reminders.getAndroidReminderStatus()) || {};
+  const status = (await AndroidPermissions.getAndroidPermissionsStatus()) || {};
+  if (document.getElementById('android-reminders-card') !== host) return;
+  const sleepPerms = P.evaluatePermissionGroup(P.getPermissionGroup('sleep'), status);
 
   const fmtNext = (ms) => {
     if (!ms) return 'Not scheduled';
@@ -2769,10 +2974,6 @@ async function renderAndroidRemindersCard() {
     if (dayKey === S.addDays(today, 1)) return `Tomorrow at ${timeStr}`;
     return `${shortDate(dayKey)} at ${timeStr}`;
   };
-
-  const permBadge = (ok) => (ok
-    ? '<span class="rem-badge rem-badge-ok">Allowed</span>'
-    : '<span class="rem-badge rem-badge-warn">Needs permission</span>');
 
   const timingSummary = (mode, leadMin, anchorTime, anchorLabel, triggerTime) => {
     if (mode === 'custom') return `Custom time: <b>${esc(triggerTime || '—')}</b>`;
@@ -2886,41 +3087,18 @@ async function renderAndroidRemindersCard() {
       </div>
     </div>
 
-    <div class="rem-perms">
-      <h4>Android permissions</h4>
-      <div class="rem-perm-row">
-        <div>
-          <strong>Notifications</strong> ${permBadge(status.notificationsGranted)}
-          <div class="small muted">Required for the screen wind-down reminder and overnight sleep guard indicator.</div>
-        </div>
-        ${status.notificationsGranted ? '' : '<button type="button" class="btn small primary" id="rem-perm-notif">Allow</button>'}
+    <div class="rem-perms" id="sleep-rem-perms">
+      <div class="rem-perms-head">
+        <h4>Android permissions</h4>
+        <a class="perm-central-link small" href="#/settings/android/permissions">All Android permissions ${ico('chevronRight')}</a>
       </div>
-      <div class="rem-perm-row">
-        <div>
-          <strong>Display over other apps</strong> ${permBadge(status.overlayGranted)}
-          <div class="small muted">Allows the bedtime alert and overnight sleep guard to appear on wake &amp; unlock.</div>
-        </div>
-        <button type="button" class="btn small ${status.overlayGranted ? '' : 'primary'}" id="rem-perm-overlay">${status.overlayGranted ? 'Settings' : 'Enable'}</button>
-      </div>
-      <div class="rem-perm-row">
-        <div>
-          <strong>Exact alarms</strong> ${permBadge(status.exactAlarmsGranted)}
-          <div class="small muted">Ensures reminders and overnight sleep guard start right on time.</div>
-        </div>
-        ${status.exactAlarmsGranted ? '' : '<button type="button" class="btn small primary" id="rem-perm-alarm">Enable</button>'}
-      </div>
-      <div class="rem-perm-row">
-        <div>
-          <strong>Unrestricted battery</strong> ${permBadge(status.batteryOptimizationIgnored)}
-          <div class="small muted">Recommended so Android does not pause overnight sleep guard in the middle of the night.</div>
-        </div>
-        <button type="button" class="btn small ${status.batteryOptimizationIgnored ? '' : 'primary'}" id="rem-perm-battery">${status.batteryOptimizationIgnored ? 'Settings' : 'Enable'}</button>
-      </div>
+      ${renderAndroidPermissionRowsHtml(sleepPerms, { interactive: true })}
     </div>`;
 
   const saveAndRefresh = async (patch) => {
     Reminders.saveReminderPrefs(patch);
-    await Reminders.syncAndroidReminders({ settings: state.settings, entries: entries() });
+    const syncedStatus = await Reminders.syncAndroidReminders({ settings: state.settings, entries: entries() });
+    if (syncedStatus) AndroidPermissions.setCachedPermissionsStatus(syncedStatus);
     renderAndroidRemindersCard();
   };
 
@@ -2994,22 +3172,7 @@ async function renderAndroidRemindersCard() {
     await Reminders.testSleepGuardScreen();
   };
 
-  document.getElementById('rem-perm-notif')?.addEventListener('click', async () => {
-    const res = await Reminders.requestNotificationPermission();
-    if (res && !res.notificationsGranted) {
-      await Reminders.openNotificationSettings();
-    }
-    renderAndroidRemindersCard();
-  });
-  document.getElementById('rem-perm-overlay')?.addEventListener('click', async () => {
-    await Reminders.openOverlaySettings();
-  });
-  document.getElementById('rem-perm-alarm')?.addEventListener('click', async () => {
-    await Reminders.openExactAlarmSettings();
-  });
-  document.getElementById('rem-perm-battery')?.addEventListener('click', async () => {
-    await Reminders.openBatterySettings();
-  });
+  bindAndroidPermissionActions(document.getElementById('sleep-rem-perms'), () => renderAndroidRemindersCard());
 }
 
 // ---------------- data ----------------
@@ -3140,7 +3303,13 @@ function route() {
       : isData
         ? 'Data · Lifestyle Assistant'
         : isGlobalSettings
-          ? (arg === 'backend' ? 'Backend connection · Lifestyle Assistant' : 'Settings · Lifestyle Assistant')
+          ? (arg === 'backend'
+            ? 'Backend connection · Lifestyle Assistant'
+            : arg === 'android'
+              ? (sub === 'permissions'
+                ? 'Permissions · Android settings · Lifestyle Assistant'
+                : 'Android settings · Lifestyle Assistant')
+              : 'Settings · Lifestyle Assistant')
           : isSleepSettings
             ? (sub === 'objectives'
               ? 'Objectives · Sleep settings · Lifestyle Assistant'
@@ -3341,6 +3510,12 @@ function setupCapacitorLifecycle() {
         renderAndroidRemindersCard();
       } else if (cur.view === 'settings' && cur.arg === 'sleep' && !cur.sub) {
         renderSleepSettingsHub();
+      } else if (cur.view === 'settings' && cur.arg === 'android' && cur.sub === 'permissions') {
+        renderAndroidPermissionsContent();
+      } else if (cur.view === 'settings' && cur.arg === 'android' && !cur.sub) {
+        refreshAndroidBadgeSlot('android-perms-hub-badge');
+      } else if (cur.view === 'settings' && !cur.arg) {
+        refreshAndroidBadgeSlot('settings-android-badge');
       }
     }
   });

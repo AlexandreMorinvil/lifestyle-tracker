@@ -1,5 +1,5 @@
 // Offline app-shell Service Worker for PWA use (API requests always bypass cache).
-const CACHE_NAME = 'lifestyle-assistant-shell-v15';
+const CACHE_NAME = 'lifestyle-assistant-shell-v16';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -13,10 +13,12 @@ const SHELL_ASSETS = [
   './js/db.js',
   './js/sync.js',
   './js/reminders.js',
+  './js/permissions.js',
   './shared/stats.js',
   './shared/insights.js',
   './shared/assisted.js',
   './shared/reminders.js',
+  './shared/permissions.js',
 ];
 
 self.addEventListener('install', (event) => {
