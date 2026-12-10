@@ -99,7 +99,7 @@
                 android:background="@android:color/transparent"
                 android:paddingStart="24dp"
                 android:paddingEnd="24dp"
-                android:text="Open Habits Tracker"
+                android:text="Open Lifestyle Assistant"
                 android:textAllCaps="false"
                 android:textColor="#9C91A8"
                 android:textSize="14sp" />

@@ -1,6 +1,6 @@
 {
-  "appId": "com.habitstracker.app",
-  "appName": "Habits Tracker",
+  "appId": "com.lifestyleassistant.app",
+  "appName": "Lifestyle Assistant",
   "webDir": "../public",
   "server": {
     "androidScheme": "https"

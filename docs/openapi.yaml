@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
-  title: Habits Tracker Sync API
+  title: Lifestyle Assistant Sync API
   version: 2.0.0
   description: >
-    Offline-first, multi-device synchronization API for the Habits Tracker web client
+    Offline-first, multi-device synchronization API for the Lifestyle Assistant web client
     and Capacitor Android tablet application.
 servers:
   - url: http://127.0.0.1:4321
     description: Local development
-  - url: https://habit-tracker.tailnet.ts.net
+  - url: https://lifestyle-assistant.tailnet.ts.net
     description: Private Tailscale HTTPS server
 
 components:

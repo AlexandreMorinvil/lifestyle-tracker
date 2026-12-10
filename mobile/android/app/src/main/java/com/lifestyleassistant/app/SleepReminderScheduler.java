@@ -1,4 +1,4 @@
-package com.habitstracker.app;
+package com.lifestyleassistant.app;
 
 import android.app.AlarmManager;
 import android.app.NotificationChannel;
@@ -21,16 +21,16 @@ import java.util.Calendar;
  * 4) Snooze / delayed test alarms
  */
 public final class SleepReminderScheduler {
-    public static final String ACTION_WIND_DOWN = "com.habitstracker.app.ACTION_WIND_DOWN";
-    public static final String ACTION_BEDTIME_ALERT = "com.habitstracker.app.ACTION_BEDTIME_ALERT";
-    public static final String ACTION_BEDTIME_SNOOZE = "com.habitstracker.app.ACTION_BEDTIME_SNOOZE";
-    public static final String ACTION_SLEEP_GUARD_START = "com.habitstracker.app.ACTION_SLEEP_GUARD_START";
-    public static final String ACTION_SLEEP_GUARD_STOP = "com.habitstracker.app.ACTION_SLEEP_GUARD_STOP";
-    public static final String EXTRA_IS_TEST = "ht_is_test";
+    public static final String ACTION_WIND_DOWN = "com.lifestyleassistant.app.ACTION_WIND_DOWN";
+    public static final String ACTION_BEDTIME_ALERT = "com.lifestyleassistant.app.ACTION_BEDTIME_ALERT";
+    public static final String ACTION_BEDTIME_SNOOZE = "com.lifestyleassistant.app.ACTION_BEDTIME_SNOOZE";
+    public static final String ACTION_SLEEP_GUARD_START = "com.lifestyleassistant.app.ACTION_SLEEP_GUARD_START";
+    public static final String ACTION_SLEEP_GUARD_STOP = "com.lifestyleassistant.app.ACTION_SLEEP_GUARD_STOP";
+    public static final String EXTRA_IS_TEST = "la_is_test";
 
-    public static final String CHANNEL_WIND_DOWN = "ht_wind_down";
-    public static final String CHANNEL_BEDTIME_ALERT = "ht_bedtime_alert";
-    public static final String CHANNEL_SLEEP_GUARD = "ht_sleep_guard";
+    public static final String CHANNEL_WIND_DOWN = "la_wind_down";
+    public static final String CHANNEL_BEDTIME_ALERT = "la_bedtime_alert";
+    public static final String CHANNEL_SLEEP_GUARD = "la_sleep_guard";
 
     public static final int NOTIF_ID_WIND_DOWN = 4101;
     public static final int NOTIF_ID_BEDTIME_FALLBACK = 4102;

@@ -1,4 +1,4 @@
-package com.habitstracker.app;
+package com.lifestyleassistant.app;
 
 import android.content.Intent;
 import android.os.Build;
@@ -24,7 +24,7 @@ import java.util.Locale;
  * but intentionally never wakes a turned-off screen on its own.
  */
 public class SleepGuardActivity extends AppCompatActivity {
-    public static final String EXTRA_TRIGGER = "ht_guard_trigger";
+    public static final String EXTRA_TRIGGER = "la_guard_trigger";
 
     private static WeakReference<SleepGuardActivity> activeInstance = new WeakReference<>(null);
 

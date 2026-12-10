@@ -1,9 +1,9 @@
 // Client connection & device identity configuration (works in browser, PWA, and Capacitor).
 
 const KEYS = {
-  serverUrl: 'ht.serverUrl',
-  apiToken: 'ht.apiToken',
-  clientId: 'ht.clientId',
+  serverUrl: 'la.serverUrl',
+  apiToken: 'la.apiToken',
+  clientId: 'la.clientId',
 };
 
 export function isCapacitorNative() {

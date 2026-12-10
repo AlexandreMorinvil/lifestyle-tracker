@@ -1,4 +1,4 @@
-package com.habitstracker.app;
+package com.lifestyleassistant.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -20,7 +20,7 @@ import java.util.Set;
  * logged night bedtimes, logged morning wakes, and pending screen-session events.
  */
 public final class SleepReminderStore {
-    private static final String PREFS_NAME = "ht_sleep_reminders";
+    private static final String PREFS_NAME = "la_sleep_reminders";
 
     private static final String KEY_WIND_DOWN_ENABLED = "wind_down_enabled";
     private static final String KEY_WIND_DOWN_HOUR = "wind_down_hour";

@@ -2,7 +2,7 @@
 import * as R from '../shared/reminders.js';
 import { getConnectionConfig, isCapacitorNative } from './config.js';
 
-const PREFS_KEY = 'ht.androidReminders';
+const PREFS_KEY = 'la.androidReminders';
 
 function getPlugin() {
   if (!isCapacitorNative()) return null;

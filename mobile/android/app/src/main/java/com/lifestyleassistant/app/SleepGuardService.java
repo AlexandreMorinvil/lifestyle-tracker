@@ -1,4 +1,4 @@
-package com.habitstracker.app;
+package com.lifestyleassistant.app;
 
 import android.app.KeyguardManager;
 import android.app.Notification;
@@ -46,8 +46,8 @@ import java.util.concurrent.Executors;
  *      on the morning entry (disrupted = true, disruptedMin += elapsed, note appended).
  */
 public class SleepGuardService extends Service {
-    public static final String ACTION_START = "com.habitstracker.app.SLEEP_GUARD_START";
-    public static final String ACTION_STOP = "com.habitstracker.app.SLEEP_GUARD_STOP";
+    public static final String ACTION_START = "com.lifestyleassistant.app.SLEEP_GUARD_START";
+    public static final String ACTION_STOP = "com.lifestyleassistant.app.SLEEP_GUARD_STOP";
 
     private static final long ACTIVE_BEDTIME_WINDOW_MS = 60L * 60L * 1000L; // 1 hour
     private static final long MIN_PEEK_MS = 2_000L;

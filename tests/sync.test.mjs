@@ -6,10 +6,10 @@ import path from 'node:path';
 import { createApp } from '../src/server/index.js';
 
 async function startTestServer(overrides = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'habits-api-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-api-test-'));
   const app = createApp({
     dataDir: dir,
-    dbFile: path.join(dir, 'habits.db'),
+    dbFile: path.join(dir, 'lifestyle.db'),
     legacyDataFile: path.join(dir, 'data.json'),
     backupDir: path.join(dir, 'backups'),
     heartbeatMs: 60_000,

@@ -1,4 +1,4 @@
-package com.habitstracker.app;
+package com.lifestyleassistant.app;
 
 import android.app.AlarmManager;
 import android.content.BroadcastReceiver;

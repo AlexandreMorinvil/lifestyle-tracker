@@ -1,12 +1,14 @@
 {
-  "name": "habits-tracker-mobile",
+  "name": "lifestyle-assistant-mobile",
   "version": "2.0.0",
   "private": true,
-  "description": "Capacitor Android tablet wrapper for Habits Tracker (isolated from zero-dependency Node server).",
+  "description": "Capacitor Android tablet wrapper for Lifestyle Assistant (isolated from zero-dependency Node server).",
   "scripts": {
     "cap:add:android": "cap add android",
     "cap:sync": "cap sync android",
-    "cap:open": "cap open android"
+    "cap:open": "cap open android",
+    "deploy:android": "powershell -NoProfile -ExecutionPolicy Bypass -File ./deploy-android.ps1",
+    "deploy:android:release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./deploy-android.ps1 -Release"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

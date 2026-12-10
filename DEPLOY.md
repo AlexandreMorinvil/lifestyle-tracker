@@ -1,6 +1,6 @@
 # Deployment Guide (Google Cloud Always Free + Tailscale)
 
-This guide deploys the Habit Tracker on a **Google Cloud Always Free `e2-micro`** VM (Debian 13) and exposes it **privately over HTTPS via Tailscale**, so only your own authorized devices (phone, laptop) can access it. No web ports are opened to the public internet.
+This guide deploys Lifestyle Assistant on a **Google Cloud Always Free `e2-micro`** VM (Debian 13) and exposes it **privately over HTTPS via Tailscale**, so only your own authorized devices (phone, laptop) can access it. No web ports are opened to the public internet.
 
 ---
 
@@ -33,7 +33,7 @@ node --version   # should print v22.x.x
 git clone https://github.com/AlexandreMorinvil/lifestyle-tracker.git
 ```
 
-> **Upgrading an existing VM from Node 20 → Node 22:** Run the `curl ... setup_22.x` + `sudo apt install -y nodejs` commands above *before* merging the v2 sync branch into `main`. On first start after upgrading, `server.js` automatically backs up `data/data.json` to `data/backups/data-pre-sqlite-migration.json` and migrates all entries & settings into `data/habits.db`.
+> **Upgrading an existing VM from Node 20 → Node 22:** Run the `curl ... setup_22.x` + `sudo apt install -y nodejs` commands above *before* merging the v2 sync branch into `main`. On first start after upgrading, `server.js` automatically backs up `data/data.json` to `data/backups/data-pre-sqlite-migration.json` and migrates all entries & settings into `data/lifestyle.db`.
 
 ---
 
@@ -44,7 +44,7 @@ Create and enable the background service so the server starts automatically on b
 ```bash
 sudo tee /etc/systemd/system/habit-tracker.service > /dev/null <<EOF
 [Unit]
-Description=Habit Tracker
+Description=Lifestyle Assistant
 After=network.target
 
 [Service]
@@ -272,6 +272,6 @@ sudo systemctl restart habit-tracker
 
 ## 7. Data & Backups
 
-* The server stores all entries, settings, field-level sync timestamps, and revisions in `~/lifestyle-tracker/data/habits.db` (SQLite WAL mode).
+* The server stores all entries, settings, field-level sync timestamps, and revisions in `~/lifestyle-tracker/data/lifestyle.db` (SQLite WAL mode).
 * The server automatically saves a daily rolling JSON backup in `~/lifestyle-tracker/data/backups/` (last 30 days kept).
 * You can also download a JSON or CSV backup anytime from the **💾 Data** tab in the web or tablet interface.

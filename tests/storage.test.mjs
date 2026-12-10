@@ -9,7 +9,7 @@ import { migrateFromJsonIfNeeded } from '../src/server/storage/migrate.js';
 import { backupOncePerDay } from '../src/server/storage/backup.js';
 
 function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'habits-storage-test-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-storage-test-'));
 }
 
 test('SQLite field-level LWW merges concurrent edits to different fields cleanly', () => {
@@ -72,7 +72,7 @@ test('migrateFromJsonIfNeeded migrates legacy data.json once, preserving archive
   try {
     const legacyFile = path.join(dir, 'data.json');
     const backupDir = path.join(dir, 'backups');
-    const dbFile = path.join(dir, 'habits.db');
+    const dbFile = path.join(dir, 'lifestyle.db');
 
     const legacyDoc = {
       version: 1,

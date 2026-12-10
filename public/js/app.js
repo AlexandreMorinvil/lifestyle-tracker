@@ -138,7 +138,7 @@ function updateSyncPill(info = store.getStatus()) {
 function connectionBannerHtml() {
   const info = store.getStatus();
   if (info.status === 'unconfigured') {
-    return `<div class="card sync-banner"><div><strong>Connect your Habits Tracker server</strong><p class="muted small">You can log offline right now. Add your Tailscale server URL in <b>Data → Server connection</b> to sync with your other devices.</p></div><a class="btn primary" href="#/data">Configure server</a></div>`;
+    return `<div class="card sync-banner"><div><strong>Connect your Lifestyle Assistant server</strong><p class="muted small">You can log offline right now. Add your Tailscale server URL in <b>Data → Server connection</b> to sync with your other devices.</p></div><a class="btn primary" href="#/data">Configure server</a></div>`;
   }
   if (info.status === 'auth-required') {
     return `<div class="card sync-banner sync-banner-warn"><div><strong>API token required</strong><p class="muted small">Your server requires a Bearer token to sync. Enter your token in <b>Data → Server connection</b>.</p></div><a class="btn primary" href="#/data">Enter token</a></div>`;
@@ -2360,12 +2360,12 @@ function renderData() {
       <span class="small muted">Rev ${syncInfo.lastSyncedRev} · Pending: ${syncInfo.pendingCount} · Last synced: ${esc(lastSyncLabel)}</span>
     </div>
     <p class="muted small">${cfg.isNative
-      ? 'Enter your private Tailscale server URL (e.g. <code>https://habit-tracker.&lt;tailnet&gt;.ts.net</code>) to synchronize this tablet with your server.'
+      ? 'Enter your private Tailscale server URL (e.g. <code>https://lifestyle-assistant.&lt;tailnet&gt;.ts.net</code>) to synchronize this tablet with your server.'
       : 'Leave Server URL blank when opening this app directly from your server. On a tablet app, enter your Tailscale HTTPS URL.'}</p>
     <form id="conn-form" class="conn-form">
       <div class="grid cards2">
         <label>Server URL
-          <input type="url" name="serverUrl" value="${esc(cfg.serverUrl)}" placeholder="${cfg.isNative ? 'https://habit-tracker.tailnet.ts.net' : 'Same origin (blank)'}">
+          <input type="url" name="serverUrl" value="${esc(cfg.serverUrl)}" placeholder="${cfg.isNative ? 'https://lifestyle-assistant.tailnet.ts.net' : 'Same origin (blank)'}">
         </label>
         <label>API Bearer Token <span class="muted small">(optional)</span>
           <input type="password" name="apiToken" value="${esc(cfg.apiToken)}" placeholder="Leave blank if API_TOKEN is not set" autocomplete="off">
@@ -2383,7 +2383,7 @@ function renderData() {
   <section class="grid cards2">
     <div class="card">
       <h3>Export</h3>
-      <p class="muted">${keys.length} days logged${keys.length ? ` (${shortDate(keys[0])} → ${shortDate(keys.at(-1))})` : ''}. Server data is stored in SQLite (<code>data/habits.db</code>) with daily JSON backups in <code>data/backups/</code>, and cached locally on this device for offline use.</p>
+      <p class="muted">${keys.length} days logged${keys.length ? ` (${shortDate(keys[0])} → ${shortDate(keys.at(-1))})` : ''}. Server data is stored in SQLite (<code>data/lifestyle.db</code>) with daily JSON backups in <code>data/backups/</code>, and cached locally on this device for offline use.</p>
       <div class="row"><button class="btn primary" id="exp-json">${ico('download')} Download JSON backup</button><button class="btn" id="exp-csv">${ico('download')} Export CSV (Excel)</button></div>
     </div>
     <div class="card">
@@ -2488,7 +2488,7 @@ function route() {
   if (nav) nav.hidden = isHome;
   const crumb = document.getElementById('cat-crumb');
   if (crumb) crumb.hidden = isHome;
-  document.title = isHome ? 'Habits Tracker' : 'Sleep Tracker';
+  document.title = isHome ? 'Lifestyle Assistant' : 'Sleep · Lifestyle Assistant';
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === (view === 'assist' ? 'log' : view)));
   state.onSaveShortcut = null;
   ROUTES[view](arg);

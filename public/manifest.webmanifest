@@ -1,7 +1,7 @@
 {
-  "name": "Habits Tracker",
-  "short_name": "Habits",
-  "description": "Offline-first sleep and habits tracker synced across devices.",
+  "name": "Lifestyle Assistant",
+  "short_name": "Lifestyle",
+  "description": "Offline-first lifestyle assistant synced across devices.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

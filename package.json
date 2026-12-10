@@ -1,8 +1,8 @@
 {
-  "name": "habit-tracker",
+  "name": "lifestyle-assistant",
   "version": "2.0.0",
   "private": true,
-  "description": "Sleep & habits tracker with multi-device offline sync, SQLite storage, and Capacitor Android support.",
+  "description": "Lifestyle Assistant with multi-device offline sync, SQLite storage, and Capacitor Android support.",
   "type": "module",
   "scripts": {
     "start": "node server.js",

@@ -28,7 +28,7 @@ export function createConfig(overrides = {}) {
     rootDir: ROOT,
     publicDir: overrides.publicDir ?? path.join(ROOT, 'public'),
     dataDir,
-    dbFile: overrides.dbFile ?? env.DB_FILE ?? path.join(dataDir, 'habits.db'),
+    dbFile: overrides.dbFile ?? env.DB_FILE ?? path.join(dataDir, 'lifestyle.db'),
     legacyDataFile: overrides.legacyDataFile ?? path.join(dataDir, 'data.json'),
     backupDir: overrides.backupDir ?? path.join(dataDir, 'backups'),
     keepBackups: Number(overrides.keepBackups ?? env.KEEP_BACKUPS) || 30,

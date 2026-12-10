@@ -1,6 +1,6 @@
 // IndexedDB offline storage for entries, settings, sync cursor, and pending mutation outbox.
 
-const DB_NAME = 'habits_tracker_sync_v1';
+const DB_NAME = 'lifestyle_assistant_sync_v1';
 const DB_VERSION = 1;
 
 function reqToPromise(req) {

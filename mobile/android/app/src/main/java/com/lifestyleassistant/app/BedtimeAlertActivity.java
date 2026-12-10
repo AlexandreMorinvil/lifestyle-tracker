@@ -1,4 +1,4 @@
-package com.habitstracker.app;
+package com.lifestyleassistant.app;
 
 import android.content.Context;
 import android.content.Intent;
@@ -27,7 +27,7 @@ import java.util.Locale;
  * Intentionally does NOT wake the screen or show over a locked/off screen.
  */
 public class BedtimeAlertActivity extends AppCompatActivity {
-    public static final String EXTRA_HT_ACTION = "ht_action";
+    public static final String EXTRA_LA_ACTION = "la_action";
     public static final String ACTION_LOG_SLEEP = "log_sleep";
 
     private TextView clockView;
@@ -76,7 +76,7 @@ public class BedtimeAlertActivity extends AppCompatActivity {
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
             );
-            mainIntent.putExtra(EXTRA_HT_ACTION, ACTION_LOG_SLEEP);
+            mainIntent.putExtra(EXTRA_LA_ACTION, ACTION_LOG_SLEEP);
             startActivity(mainIntent);
             finish();
         });
