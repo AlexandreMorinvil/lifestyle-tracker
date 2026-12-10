@@ -21,6 +21,7 @@
   --hm-5: #3b82f6;
   --hm-logged: #c2b1d4;
   --hero-bg: linear-gradient(135deg, #4a3166 0%, #6d4c91 60%, #8663a8 100%);
+  --hero-past-bg: linear-gradient(135deg, #4b505c 0%, #636978 58%, #7b8293 100%);
   --cat-sleep-bg: linear-gradient(135deg, #1b3b6f 0%, #27569b 58%, #3a77c4 100%);
   --shadow: 0 1px 2px rgba(31, 23, 38, .04), 0 4px 16px rgba(31, 23, 38, .06);
   --radius: 14px;
@@ -48,6 +49,7 @@
   --hm-5: #4f8ff7;
   --hm-logged: #5c4975;
   --hero-bg: linear-gradient(135deg, #322146 0%, #4b3366 60%, #624382 100%);
+  --hero-past-bg: linear-gradient(135deg, #2b2f38 0%, #3b404d 58%, #4d5363 100%);
   --cat-sleep-bg: linear-gradient(135deg, #13284a 0%, #1d3f72 58%, #2a5691 100%);
   --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 16px rgba(0, 0, 0, .28);
 }
@@ -123,6 +125,13 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .hero .btn.hero-ghost { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .32); color: #fff; }
 .hero .btn.hero-ghost:hover { background: rgba(255, 255, 255, .24); }
+.hero.hero-past { background: var(--hero-past-bg); }
+.hero.hero-past .btn.primary { background: #fff; color: #363b47; }
+.hero-past-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.hero-past-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .28); font-size: .82rem; font-weight: 700; letter-spacing: .01em; color: #fff; }
+.hero-day-nav { display: inline-flex; align-items: center; gap: 6px; }
+.hero-date-input { width: auto; height: 32px; padding: 3px 9px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .32); background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: .85rem; font-weight: 600; color-scheme: dark; cursor: pointer; }
+.hero-date-input:hover, .hero-date-input:focus { background: rgba(255, 255, 255, .22); outline: none; border-color: rgba(255, 255, 255, .6); }
 .hero.hero-split { display: flex; align-items: stretch; justify-content: space-between; gap: 22px; }
 .hero-main { flex: 1; min-width: 0; }
 .hero-quick { display: flex; align-items: stretch; flex-shrink: 0; }
@@ -327,6 +336,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
 /* heatmap */
 .heatmap .axis { font-size: 10px; }
 .hm { stroke: rgba(0, 0, 0, .04); cursor: pointer; }
+.hm-selected-ring { fill: none; stroke: var(--text); stroke-width: 2; pointer-events: none; }
 .hm-empty { fill: var(--border); }
 .hm-logged { fill: var(--hm-logged); }
 .hm-0 { fill: var(--hm-0); } .hm-1 { fill: var(--hm-1); } .hm-2 { fill: var(--hm-2); } .hm-3 { fill: var(--hm-3); } .hm-4 { fill: var(--hm-4); } .hm-5 { fill: var(--hm-5); }
@@ -1019,6 +1029,6 @@ fieldset.card.log-tonight input { background: var(--card); }
   .settings-card-ico { width: 44px; height: 44px; font-size: 1.25rem; }
 }
 @media (pointer: coarse) {
-  .btn, nav a, .assist-chip, .sync-pill, .home-view-toggle button, .sidebar-item { min-height: 44px; }
+  .btn, nav a, .assist-chip, .sync-pill, .home-view-toggle button, .sidebar-item, .hero-date-input { min-height: 44px; }
   .assist-choice, .stamp-dur-btn { min-height: 52px; }
 }

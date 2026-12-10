@@ -77,6 +77,16 @@ export function dateRange(start, end) {
   return out;
 }
 
+/** Returns a shallow copy of `entries` containing only dates on or before `maxKey`. */
+export function entriesUpTo(entries, maxKey) {
+  if (!maxKey) return { ...(entries || {}) };
+  const out = {};
+  for (const [k, v] of Object.entries(entries || {})) {
+    if (k <= maxKey) out[k] = v;
+  }
+  return out;
+}
+
 /** "HH:MM" -> minutes since midnight, or null. */
 export function toMinutes(hhmm) {
   if (typeof hhmm !== 'string') return null;

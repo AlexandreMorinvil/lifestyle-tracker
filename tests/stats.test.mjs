@@ -285,3 +285,32 @@ test('homeGreeting returns specific messages for night, morning, before noon, af
   assert.equal(I.homeGreeting(22, ''), 'Good night — time to wind down for sleep');
   assert.equal(I.homeGreeting(6), 'Good morning — rise and shine');
 });
+
+test('entriesUpTo and insights functions isolate statistics strictly as of a past viewing date', () => {
+  const entries = {
+    '2026-01-01': { wake: '06:30', bedtime: '22:30', screenInBedMin: 0 },
+    '2026-01-02': { wake: '06:30', bedtime: '22:30', screenInBedMin: 0 },
+    '2026-01-03': { wake: '06:30', bedtime: '22:30', screenInBedMin: 0 },
+    // Future days after 2026-01-03 that must NOT leak into stats viewed as of 2026-01-03
+    '2026-01-04': { wake: '06:30', bedtime: '02:00', screenInBedMin: 90 },
+    '2026-01-05': { wake: '09:30', bedtime: '02:00', screenInBedMin: 90 },
+    '2026-01-06': { wake: '09:30', bedtime: '02:00', screenInBedMin: 90 },
+    '2026-01-07': { wake: '09:30', bedtime: '02:00', screenInBedMin: 90 },
+  };
+
+  const scoped = S.entriesUpTo(entries, '2026-01-03');
+  assert.deepEqual(Object.keys(scoped).sort(), ['2026-01-01', '2026-01-02', '2026-01-03']);
+
+  const ctxAsOf = I.buildContext(entries, settings, '2026-01-03');
+  const ctxOnly = I.buildContext(scoped, settings, '2026-01-03');
+  assert.equal(ctxAsOf.loggedDays, 3);
+  assert.equal(ctxAsOf.lastLogged, '2026-01-03');
+  // Night of Jan 3 -> Jan 4 hasn't ended on Jan 3, so sleep streak must be 2 (not 3).
+  assert.deepEqual(ctxAsOf.streaks.sleep, { current: 2, best: 2 });
+  assert.deepEqual(ctxAsOf.streaks, ctxOnly.streaks);
+  assert.deepEqual(ctxAsOf.scores, ctxOnly.scores);
+
+  // Insights as of Jan 3 must match insights computed on only Jan 1..3 (no correlation leak from Jan 4..7).
+  assert.deepEqual(I.insights(entries, settings, '2026-01-03'), I.insights(scoped, settings, '2026-01-03'));
+  assert.deepEqual(I.weeklyFocus(entries, settings, '2026-01-03'), I.weeklyFocus(scoped, settings, '2026-01-03'));
+});

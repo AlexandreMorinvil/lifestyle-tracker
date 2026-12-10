@@ -157,7 +157,7 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
 }
 
 /** GitHub-style calendar heatmap. values: {key: 0..100 | null}. */
-export function heatmap(container, { keys, values, onClick, label = (v) => `${v}`, fit = false }) {
+export function heatmap(container, { keys, values, onClick, label = (v) => `${v}`, fit = false, selectedKey = null }) {
   container.innerHTML = '';
   if (!keys.length) return;
   const first = fromKey(keys[0]);
@@ -182,6 +182,7 @@ export function heatmap(container, { keys, values, onClick, label = (v) => `${v}
     if (d) el('text', { x: 0, y: top + i * (cell + gap) + Math.round(cell * 0.72), class: 'axis' }, svg).textContent = d;
   });
   let lastMonth = -1;
+  let selectedPos = null;
   keys.forEach((k, idx) => {
     const p = idx + offset;
     const c = Math.floor(p / 7), r = p % 7;
@@ -194,12 +195,28 @@ export function heatmap(container, { keys, values, onClick, label = (v) => `${v}
       }
     }
     const v = values[k];
-    const rect = el('rect', { x, y, width: cell, height: cell, rx, class: `hm ${heatClass(v)}` }, svg);
-    rect.addEventListener('mousemove', (ev) => showTooltip(`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</div>${v == null ? 'Not logged' : label(v)}`, ev.clientX, ev.clientY));
+    const isSelected = Boolean(selectedKey && k === selectedKey);
+    if (isSelected) selectedPos = { x, y };
+    const rect = el('rect', {
+      x, y, width: cell, height: cell, rx,
+      class: `hm ${heatClass(v)}${isSelected ? ' hm-selected' : ''}`,
+      'data-day': k,
+    }, svg);
+    rect.addEventListener('mousemove', (ev) => showTooltip(`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : label(v)}`, ev.clientX, ev.clientY));
     rect.addEventListener('mouseleave', hideTooltip);
     if (onClick) rect.addEventListener('click', () => { hideTooltip(); onClick(k); });
   });
-  scrollToRight(container);
+  if (selectedPos) {
+    el('rect', {
+      x: selectedPos.x - 1.5,
+      y: selectedPos.y - 1.5,
+      width: cell + 3,
+      height: cell + 3,
+      rx: rx + 1,
+      class: 'hm-selected-ring',
+    }, svg);
+  }
+  scrollHeatmap(container, selectedPos ? selectedPos.x + cell / 2 : null);
 }
 
 function findHorizontalScrollContainer(container) {
@@ -216,11 +233,16 @@ function findHorizontalScrollContainer(container) {
   return container;
 }
 
-function scrollToRight(container) {
+function scrollHeatmap(container, focusX = null) {
   const scroller = findHorizontalScrollContainer(container);
   if (!scroller) return;
   const apply = () => {
-    scroller.scrollLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    const maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    if (focusX != null && maxScroll > 0 && focusX < maxScroll + 16) {
+      scroller.scrollLeft = Math.max(0, Math.min(maxScroll, Math.round(focusX - scroller.clientWidth / 2)));
+    } else {
+      scroller.scrollLeft = maxScroll;
+    }
   };
   apply();
   if (typeof requestAnimationFrame === 'function') {

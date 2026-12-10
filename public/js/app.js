@@ -170,7 +170,9 @@ function connectionBannerHtml() {
 const entries = () => state.doc.entries;
 const isLogged = (key) => S.hasSleepData(entries()[key]);
 const loggedKeys = () => Object.keys(entries()).filter(isLogged).sort();
-const context = () => I.buildContext(entries(), state.settings, todayKey());
+const isValidDateKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
+const dashboardHash = (key) => (!isValidDateKey(key) || key >= todayKey() ? '#/dashboard' : `#/dashboard/${key}`);
+const context = (asOf = todayKey()) => I.buildContext(entries(), state.settings, asOf);
 
 // ---------------- ui helpers ----------------
 
@@ -729,14 +731,16 @@ function scoreTrendTitle(trend, today) {
 
 const SLEEP_HEATMAP_LEGEND = '<span class="legend"><i class="hm-0"></i>&lt;25 <i class="hm-1"></i>25+ <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+ <i class="hm-5"></i>100</span>';
 
-function renderSleepHeatmap(container, ctx = context(), today = todayKey()) {
+function renderSleepHeatmap(container, { endDate = todayKey(), selectedKey = null } = {}) {
   if (!container) return;
-  const hmKeys = S.dateRange(S.addDays(today, -364), today);
+  const e = entries();
+  const hmKeys = S.dateRange(S.addDays(endDate, -364), endDate);
   heatmap(container, {
     keys: hmKeys,
-    values: Object.fromEntries(hmKeys.map((k) => [k, isLogged(k) ? (ctx.scores[k] ?? -1) : null])),
+    values: Object.fromEntries(hmKeys.map((k) => [k, S.hasSleepData(e[k]) ? (S.dayScore(e, k, state.settings)?.score ?? -1) : null])),
     label: (v) => (v === -1 ? 'Logged (no score)' : `Score: <b>${v}</b>`),
-    onClick: (k) => { location.hash = `#/log/${k}`; },
+    selectedKey,
+    onClick: (k) => { location.hash = dashboardHash(k); },
   });
 }
 
@@ -861,67 +865,126 @@ function renderHome() {
 
 // ---------------- dashboard ----------------
 
-function renderDashboard() {
-  const ctx = context();
+function renderDashboard(dateKey) {
   const today = todayKey();
-  const e = entries();
-  const glanceKey = isLogged(today) ? today : ctx.lastLogged;
-  const todayScore = ctx.scores[today];
-  const focus = I.weeklyFocus(e, state.settings, today);
-  const ins = I.insights(e, state.settings, today);
+  const viewDate = isValidDateKey(dateKey) && dateKey < today ? dateKey : today;
+  const isPastDay = viewDate !== today;
+  const e = S.entriesUpTo(entries(), viewDate);
+  const ctx = I.buildContext(e, state.settings, viewDate);
+  const hasDayData = S.hasSleepData(e[viewDate]) || S.hasNightLog(e, viewDate);
+  const glanceKey = isPastDay
+    ? (hasDayData ? viewDate : null)
+    : (S.hasSleepData(e[today]) ? today : ctx.lastLogged);
+  const dayScoreVal = ctx.scores[viewDate];
+  const focus = I.weeklyFocus(e, state.settings, viewDate);
+  const ins = I.insights(e, state.settings, viewDate);
   const obj = state.settings.objectives;
-  const recent14Keys = S.dateRange(S.addDays(today, -13), today);
+  const recent14Keys = S.dateRange(S.addDays(viewDate, -13), viewDate);
   const recent14 = S.periodSummary(e, recent14Keys, state.settings);
   const usualSleep = recent14.sleepHours;
   const usualSleepStatus = S.tierStatus(usualSleep, S.tiers(obj, 'sleepHours'));
   const usualWake = recent14.wake;
   const usualWakeStatus = S.tierStatus(usualWake, S.tiers(obj, 'wake'));
   const wakeGoal = S.tiers(obj, 'wake').goal;
-  const recentDebt = S.sleepDebtSeries(e, S.dateRange(S.addDays(today, -14), S.addDays(today, -1)), obj.sleepNeed ?? 7);
+  const recentDebt = S.sleepDebtSeries(e, S.dateRange(S.addDays(viewDate, -14), S.addDays(viewDate, -1)), obj.sleepNeed ?? 7);
   const trackedNights = recentDebt.filter((d) => d.hours != null).length;
   const debt = trackedNights ? recentDebt.at(-1).debt : null;
-  const weekKeys = S.dateRange(S.weekStart(today), today);
+  const weekStartKey = S.weekStart(viewDate);
+  const weekKeys = S.dateRange(weekStartKey, viewDate);
   const week = S.periodSummary(e, weekKeys, state.settings);
   const name = state.settings.profile.name;
   const now = new Date();
   const hour = now.getHours();
   const nowHHMM = `${String(hour).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const quickAction = A.quickStampAction(e, { today, hour, time: nowHHMM });
+  const quickAction = isPastDay ? null : A.quickStampAction(e, { today, hour, time: nowHHMM });
   const quickIcon = quickAction?.mode === 'wake'
     ? 'sun'
     : quickAction?.mode === 'outOfBed'
       ? 'outOfBed'
       : 'moonStars';
 
+  const yesterday = S.addDays(today, -1);
+  const prevDay = S.addDays(viewDate, -1);
+  const nextDay = S.addDays(viewDate, 1);
+  const pastHeading = viewDate === yesterday
+    ? 'Yesterday'
+    : viewDate === S.addDays(today, -2)
+      ? 'Day before yesterday'
+      : shortDate(viewDate);
+  const pastMessage = hasDayData
+    ? 'You are viewing a previously logged day — statistics below are calculated as of this date. You can still edit or use assisted fill to update it.'
+    : 'You are viewing a past day (not logged yet) — statistics below are calculated as of this date. You can still edit or use assisted fill to fill it in.';
+  const scoreCardTitle = !isPastDay
+    ? "Today's sleep score"
+    : viewDate === yesterday
+      ? "Yesterday's sleep score"
+      : `${shortDate(viewDate)} score`;
+  const glanceTitle = isPastDay
+    ? (viewDate === yesterday ? 'Yesterday at a glance' : `${shortDate(viewDate)} at a glance`)
+    : (glanceKey === today ? 'Today at a glance' : 'Latest logged day');
+  const glanceHeaderLink = isPastDay
+    ? `<a href="#/log/${viewDate}" class="small glance-link">${hasDayData ? 'Edit log →' : 'Log day →'}</a>`
+    : (glanceKey
+      ? (glanceKey === today
+        ? `<a href="#/log/${today}" class="small glance-link">Edit log →</a>`
+        : `<a href="${dashboardHash(glanceKey)}" class="small glance-link">${shortDate(glanceKey)} →</a>`)
+      : '');
+  const weekCardTitle = isPastDay ? `Week of ${shortDate(weekStartKey)}` : 'This week';
+  const hmEndDate = viewDate >= S.addDays(today, -364) ? today : viewDate;
+  const hmTitle = hmEndDate === today ? 'Sleep score – last 12 months' : `Sleep score – 12 months to ${shortDate(hmEndDate)}`;
+
+  const heroHtml = isPastDay
+    ? `<section class="hero hero-past">
+      <div class="hero-main">
+        <div class="hero-past-bar">
+          <span class="hero-past-badge">${ico('history')} ${hasDayData ? 'Previously logged day' : 'Past day'}</span>
+          <div class="hero-day-nav">
+            <a class="btn hero-ghost btn-sm" href="${dashboardHash(prevDay)}" title="Previous day" aria-label="Previous day">←</a>
+            <input type="date" id="dash-date-pick" class="hero-date-input" value="${viewDate}" max="${today}" aria-label="Choose dashboard date">
+            <a class="btn hero-ghost btn-sm" href="${dashboardHash(nextDay)}" title="${nextDay === today ? 'Back to today' : 'Next day'}" aria-label="Next day">→</a>
+          </div>
+        </div>
+        <h1>${esc(pastHeading)}</h1>
+        <p class="muted">${longDate(viewDate)}</p>
+        <p class="motivation">${pastMessage}</p>
+        <div class="hero-actions">
+          <a class="btn primary big" href="#/assist/${viewDate}">${ico('sparkles')} Assisted fill</a>
+          <a class="btn hero-ghost big" href="#/log/${viewDate}">${hasDayData ? `${ico('edit')} Edit this day` : `${ico('plus')} Full form`}</a>
+          <a class="btn hero-ghost big" href="#/dashboard">${ico('arrowLeft')} Back to today</a>
+        </div>
+      </div>
+    </section>`
+    : `<section class="hero${quickAction ? ' hero-split' : ''}">
+      <div class="hero-main">
+        <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
+        <p class="muted">${longDate(today)}</p>
+        <p class="motivation">${I.motivationMessage(ctx)}</p>
+        <div class="hero-actions">
+          <a class="btn primary big" href="#/assist">${ico('sparkles')} Assisted fill</a>
+          <a class="btn hero-ghost big" href="#/log/${today}">${isLogged(today) ? `${ico('edit')} Edit today` : `${ico('plus')} Full form`}</a>
+        </div>
+      </div>
+      ${quickAction ? `
+      <div class="hero-quick">
+        <button type="button" id="quick-stamp" class="quick-stamp quick-stamp-${quickAction.mode}">
+          <span class="quick-stamp-ico">${ico(quickIcon)}</span>
+          <span class="quick-stamp-text">
+            <strong>${esc(quickAction.label)}</strong>
+            <small>${esc(quickAction.sub)}</small>
+          </span>
+        </button>
+      </div>` : ''}
+    </section>`;
+
   main.innerHTML = `
   ${connectionBannerHtml()}
-  <section class="hero${quickAction ? ' hero-split' : ''}">
-    <div class="hero-main">
-      <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
-      <p class="muted">${longDate(today)}</p>
-      <p class="motivation">${I.motivationMessage(ctx)}</p>
-      <div class="hero-actions">
-        <a class="btn primary big" href="#/assist">${ico('sparkles')} Assisted fill</a>
-        <a class="btn hero-ghost big" href="#/log/${today}">${isLogged(today) ? `${ico('edit')} Edit today` : `${ico('plus')} Full form`}</a>
-      </div>
-    </div>
-    ${quickAction ? `
-    <div class="hero-quick">
-      <button type="button" id="quick-stamp" class="quick-stamp quick-stamp-${quickAction.mode}">
-        <span class="quick-stamp-ico">${ico(quickIcon)}</span>
-        <span class="quick-stamp-text">
-          <strong>${esc(quickAction.label)}</strong>
-          <small>${esc(quickAction.sub)}</small>
-        </span>
-      </button>
-    </div>` : ''}
-  </section>
+  ${heroHtml}
 
   <section class="grid cards4">
     <div class="card center">
-      <h3>Today's sleep score</h3>
-      ${ring((todayScore ?? 0) / 100, { label: todayScore ?? '—', sub: todayScore == null ? 'not logged' : '/ 100', color: scoreColor(todayScore) })}
+      <h3>${esc(scoreCardTitle)}</h3>
+      ${ring((dayScoreVal ?? 0) / 100, { label: dayScoreVal ?? '—', sub: dayScoreVal == null ? 'not logged' : '/ 100', color: scoreColor(dayScoreVal) })}
     </div>
     <div class="card center">
       <h3>Usual sleep time</h3>
@@ -942,21 +1005,25 @@ function renderDashboard() {
 
   <section class="grid cards2">
     <div class="card glance-card">
-      <div class="card-head"><h3>${glanceKey === today ? 'Today at a glance' : 'Latest logged day'}</h3>
-      ${glanceKey ? `<a href="#/log/${glanceKey}" class="small glance-link">${shortDate(glanceKey)} →</a>` : ''}</div>
-      ${glanceKey ? glance(glanceKey) : '<p class="muted">No data yet.</p>'}
+      <div class="card-head"><h3>${esc(glanceTitle)}</h3>
+      ${glanceHeaderLink}</div>
+      ${glanceKey
+        ? glance(glanceKey, e)
+        : isPastDay
+          ? `<p class="muted">No sleep data logged for ${shortDate(viewDate)} yet.${ctx.lastLogged ? ` Latest logged day before this: <a href="${dashboardHash(ctx.lastLogged)}">${shortDate(ctx.lastLogged)}</a>.` : ''}</p>`
+          : '<p class="muted">No data yet.</p>'}
     </div>
     <div class="card week-card">
       <div class="card-head">
-        <h3>${ico('target')} This week</h3>
+        <h3>${ico('target')} ${esc(weekCardTitle)}</h3>
         <span class="pill week-logged${weekKeys.length && week.logged >= weekKeys.length ? ' is-complete' : ''}">${ico('edit')} ${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${weekKeys.length && week.logged >= weekKeys.length ? ` ${ico('check')}` : ''}</span>
       </div>
-      ${weeklyObjectives(week, weekKeys)}
+      ${weeklyObjectives(week, weekKeys, e)}
     </div>
   </section>
 
   <section class="card">
-    <div class="card-head"><h3>${ico('calendar')} Sleep score – last 12 months</h3>${SLEEP_HEATMAP_LEGEND}</div>
+    <div class="card-head"><h3>${ico('calendar')} ${esc(hmTitle)}</h3>${SLEEP_HEATMAP_LEGEND}</div>
     <div id="hm" class="scroll-x"></div>
   </section>
 
@@ -986,6 +1053,13 @@ function renderDashboard() {
       ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : (!focus ? '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>' : '')}
     </div>
   </section>`;
+
+  const dashDatePick = document.getElementById('dash-date-pick');
+  if (dashDatePick) {
+    dashDatePick.onchange = (ev) => {
+      if (ev.target.value) location.hash = dashboardHash(ev.target.value);
+    };
+  }
 
   const wireCollapsible = (btnId, bodyId, summaryId, key) => {
     const btn = document.getElementById(btnId);
@@ -1124,7 +1198,7 @@ function renderDashboard() {
     const openMarker = (el) => {
       const rect = el.getBoundingClientRect();
       showTooltip(
-        dayMarkerTooltip(el.dataset.day, el.dataset.metric),
+        dayMarkerTooltip(el.dataset.day, el.dataset.metric, e, viewDate),
         rect.left + rect.width / 2,
         rect.top,
         { centered: true, flipBelowY: rect.bottom },
@@ -1138,19 +1212,19 @@ function renderDashboard() {
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
         hideTooltip();
-        location.hash = `#/log/${el.dataset.day}`;
+        location.hash = dashboardHash(el.dataset.day);
       });
       el.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
           hideTooltip();
-          location.hash = `#/log/${el.dataset.day}`;
+          location.hash = dashboardHash(el.dataset.day);
         }
       });
     });
   }
 
-  renderSleepHeatmap(document.getElementById('hm'), ctx, today);
+  renderSleepHeatmap(document.getElementById('hm'), { endDate: hmEndDate, selectedKey: isPastDay ? viewDate : null });
 }
 
 function scoreLabel(s) {
@@ -1249,14 +1323,17 @@ function metricBarState(val, t) {
   return { st, sc, progress, status, color };
 }
 
-function dayMarkerTooltip(key, activeMetric) {
-  const all = entries();
+function dayMarkerTooltip(key, activeMetric, all = entries(), viewDate = todayKey()) {
   const e = all[key] || {};
   const m = S.dayMetrics(all, key);
   const o = state.settings.objectives;
   const sc = S.dayScore(all, key, state.settings)?.score ?? null;
   const today = todayKey();
-  const rel = key === today ? ' · Today' : key === S.addDays(today, -1) ? ' · Yesterday' : '';
+  const rel = key === today
+    ? ' · Today'
+    : key === S.addDays(today, -1)
+      ? ' · Yesterday'
+      : (viewDate !== today && key === viewDate ? ' · Selected day' : '');
 
   const metricRows = CHIP_ORDER.map((metric) => {
     const def = METRICS[metric];
@@ -1287,13 +1364,12 @@ function dayMarkerTooltip(key, activeMetric) {
     <div class="tt-list">${metricRows}</div>
     ${tags.length ? `<div class="tt-tags">${tags.join('')}</div>` : ''}
     ${notes.length ? `<div class="tt-notes">${esc(notes.join(' · '))}</div>` : ''}
-    <div class="tt-hint">Click to open day log</div>
+    <div class="tt-hint">${key === viewDate ? 'Currently viewing this day' : 'Click to view day'}</div>
   </div>`;
 }
 
-function weeklyObjectives(week, weekKeys) {
+function weeklyObjectives(week, weekKeys, e = entries()) {
   const o = state.settings.objectives;
-  const e = entries();
   const daily = weekKeys.map((k) => ({
     key: k,
     label: shortDate(k),
@@ -1411,7 +1487,7 @@ function renderLog(key) {
     <div class="log-title"><h1>${dayHeading}</h1><input type="date" id="pick" value="${key}" max="${today}"></div>
     <a class="btn ${key >= today ? 'disabled' : ''}" href="#/log/${next}" title="Next day">→</a>
   </div>
-  <p class="muted center">${longDate(key)} ${logged ? '· <span class="saved-tag">saved</span>' : '· not logged yet'} · <a href="#/assist/${key}" class="assist-inline-link">${ico('sparkles')} Assisted fill</a></p>
+  <p class="muted center">${longDate(key)} ${logged ? '· <span class="saved-tag">saved</span>' : '· not logged yet'} · <a href="#/assist/${key}" class="assist-inline-link">${ico('sparkles')} Assisted fill</a> · <a href="${dashboardHash(key)}" class="assist-inline-link">View on dashboard</a></p>
 
   <form id="log" class="log-grid" autocomplete="off">
     <fieldset class="card">
@@ -1830,7 +1906,7 @@ function renderAssist(targetKey) {
     main.innerHTML = `
       <div class="assist-wrap">
         <div class="assist-top">
-          <a class="btn btn-sm" href="${isPastTarget ? `#/log/${effectiveKey}` : '#/dashboard'}">← ${isPastTarget ? shortDate(effectiveKey) : 'Dashboard'}</a>
+          <a class="btn btn-sm" href="${dashboardHash(effectiveKey)}">← ${isPastTarget ? shortDate(effectiveKey) : 'Dashboard'}</a>
           <span class="pill">${ico('sparkles')} ${esc(badgeText)}</span>
           <a class="btn btn-sm" href="#/log/${effectiveKey}">Full form</a>
         </div>
@@ -1953,7 +2029,7 @@ function renderAssist(targetKey) {
     document.getElementById('a-save').onclick = async () => {
       if (!hasDraftChanges()) {
         toast('All up to date!');
-        location.hash = isPastTarget ? `#/log/${effectiveKey}` : '#/dashboard';
+        location.hash = dashboardHash(effectiveKey);
         return;
       }
       const touched = A.mergeAssistedDraft(entries(), draft);
@@ -1963,7 +2039,7 @@ function renderAssist(targetKey) {
         return toast(`Could not save: ${esc(err.message)}`, 'error');
       }
       toast('Saved!');
-      location.hash = isPastTarget ? `#/log/${effectiveKey}` : '#/dashboard';
+      location.hash = dashboardHash(effectiveKey);
     };
   }
 
@@ -2159,7 +2235,7 @@ function renderStats() {
         fit: expanded,
         values: Object.fromEntries(keys.map((k, i) => [k, isLogged(k) ? (scores[i] ?? -1) : null])),
         label: (v) => (v === -1 ? 'Logged (no score)' : `Score: <b>${v}</b>`),
-        onClick: (k) => { closeChartModal(); location.hash = `#/log/${k}`; },
+        onClick: (k) => { closeChartModal(); location.hash = dashboardHash(k); },
       }),
     },
   };
@@ -2246,7 +2322,7 @@ function renderHistory() {
   };
 
   main.innerHTML = `<div class="page-head"><h1>${ico('history')} History</h1><input id="q" type="search" placeholder="Search notes or dates…"></div>
-    <p class="muted">${keys.length} logged ${keys.length === 1 ? 'night' : 'nights'} (previous night's bedtime &amp; screen through that morning's wake-up). Click a row to edit it.</p>
+    <p class="muted">${keys.length} logged ${keys.length === 1 ? 'night' : 'nights'} (previous night's bedtime &amp; screen through that morning's wake-up). Click a row to view that day on the dashboard.</p>
     <div class="card scroll-x"><table class="table history" id="hist"></table></div>`;
 
   const draw = (q = '') => {
@@ -2304,7 +2380,7 @@ function renderHistory() {
   document.getElementById('q').oninput = (ev) => draw(ev.target.value);
   document.getElementById('hist').onclick = (ev) => {
     const tr = ev.target.closest('tr[data-k]');
-    if (tr) location.hash = `#/log/${tr.dataset.k}`;
+    if (tr) location.hash = dashboardHash(tr.dataset.k);
   };
 }
 
@@ -3073,7 +3149,9 @@ function route() {
                 : 'Sleep settings · Lifestyle Assistant')
             : view === 'goals'
               ? 'Objectives · Sleep settings · Lifestyle Assistant'
-              : 'Sleep · Lifestyle Assistant';
+              : view === 'dashboard' && isValidDateKey(arg) && arg < todayKey()
+                ? `${shortDate(arg)} · Sleep · Lifestyle Assistant`
+                : 'Sleep · Lifestyle Assistant';
   const navActiveView = view === 'assist' ? 'log' : view === 'goals' ? 'settings' : view;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === navActiveView));
   updateSidebarActive(view, arg);
@@ -3115,10 +3193,10 @@ let resizeTimer;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    const { view } = currentRoute();
+    const { view, arg, sub } = currentRoute();
     if (view === 'stats' || view === 'dashboard' || (view === 'home' && state.homeView === 'summary')) {
       const y = window.scrollY;
-      ROUTES[view]();
+      ROUTES[view](arg, sub);
       window.scrollTo(0, y);
     }
   }, 250);
@@ -3167,7 +3245,7 @@ store.onRemoteChange(() => {
 
 function handleNativeSleepAction(action) {
   if (action !== 'log_sleep') return;
-  if (currentRoute().view !== 'dashboard') {
+  if (currentRoute().view !== 'dashboard' || currentRoute().arg) {
     location.hash = '#/dashboard';
   }
   const now = new Date();
@@ -3189,7 +3267,7 @@ function handleNativeSleepAction(action) {
       );
       await saveEntries({ [targetKey]: updatedEntry });
       closeStampModal({ cancelled: false });
-      if (currentRoute().view === 'dashboard') renderDashboard();
+      if (currentRoute().view === 'dashboard') renderDashboard(currentRoute().arg);
       const parts = [];
       if (delayMin > 0) parts.push(`${ico('clock')} In ${delayMin} min`);
       if (extra?.screenInBedMin === 0) parts.push(`${ico('noScreen')} No screen in bed`);

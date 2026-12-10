@@ -1,40 +1,41 @@
 // Sleep insights layer: streaks, weekly focus and personalised insights (pure logic).
 import {
-  addDays, avg, bedtimeMinutes, compareBy, dateRange, dayMetrics, dayScore, formatBedtime, formatHours,
+  addDays, avg, bedtimeMinutes, compareBy, dateRange, dayMetrics, dayScore, entriesUpTo, formatBedtime, formatHours,
   hasSleepData, nightSleepHours, periodSummary, sleepDebtSeries, streak, tierStatus, tiers,
 } from './stats.js';
 
-/** Precomputes everything the dashboard needs in a single pass. */
+/** Precomputes everything the dashboard needs in a single pass, strictly as of `today`. */
 export function buildContext(entries, settings, today) {
-  const allKeys = Object.keys(entries).filter((k) => hasSleepData(entries[k])).sort();
+  const scoped = entriesUpTo(entries, today);
+  const allKeys = Object.keys(scoped).filter((k) => hasSleepData(scoped[k])).sort();
   const first = allKeys[0] || today;
   const keys = dateRange(first < today ? first : today, today);
   const { objectives } = settings;
   const tSleep = tiers(objectives, 'sleepHours');
   const tBed = tiers(objectives, 'bedtime');
 
-  const scores = Object.fromEntries(keys.map((k) => [k, dayScore(entries, k, settings)?.score ?? null]));
+  const scores = Object.fromEntries(keys.map((k) => [k, dayScore(scoped, k, settings)?.score ?? null]));
 
   const sleepOk = (k) => {
-    const h = nightSleepHours(entries, k);
+    const h = nightSleepHours(scoped, k);
     return h == null ? null : ['ideal', 'goal'].includes(tierStatus(h, tSleep));
   };
   const bedOk = (k) => {
-    const b = bedtimeMinutes(entries[k]?.bedtime);
+    const b = bedtimeMinutes(scoped[k]?.bedtime);
     return b == null ? null : ['ideal', 'goal'].includes(tierStatus(b, tBed));
   };
-  const noScreen = (k) => (entries[k]?.screenInBedMin == null ? null : entries[k].screenInBedMin === 0);
+  const noScreen = (k) => (scoped[k]?.screenInBedMin == null ? null : scoped[k].screenInBedMin === 0);
 
   const streaks = {
-    logging: streak(keys, (k) => hasSleepData(entries[k]) || null, today),
+    logging: streak(keys, (k) => hasSleepData(scoped[k]) || null, today),
     sleep: streak(keys, sleepOk, addDays(today, -1)),
     bedtime: streak(keys, bedOk, today),
     noScreen: streak(keys, noScreen, today),
   };
 
   return {
-    entries, settings, today, keys, scores, streaks,
-    debt: sleepDebtSeries(entries, keys, objectives.sleepNeed ?? 7),
+    entries: scoped, settings, today, keys, scores, streaks,
+    debt: sleepDebtSeries(scoped, keys, objectives.sleepNeed ?? 7),
     loggedDays: allKeys.length,
     lastLogged: allKeys.at(-1) ?? null,
   };
@@ -55,10 +56,11 @@ const FOCUS_TIPS = {
 
 /** The metric with the lowest average score in the last 7 days – the thing to focus on this week. */
 export function weeklyFocus(entries, settings, today) {
+  const scoped = entriesUpTo(entries, today);
   const keys = dateRange(addDays(today, -6), today);
   const totals = {};
   for (const k of keys) {
-    const parts = dayScore(entries, k, settings)?.parts || {};
+    const parts = dayScore(scoped, k, settings)?.parts || {};
     for (const [m, s] of Object.entries(parts)) (totals[m] ||= []).push(s);
   }
   const ranked = Object.entries(totals).map(([m, s]) => [m, avg(s)]).sort((a, b) => a[1] - b[1]);
@@ -67,13 +69,14 @@ export function weeklyFocus(entries, settings, today) {
   return { metric, label: METRIC_LABELS[metric], score: Math.round(score), tip: FOCUS_TIPS[metric] };
 }
 
-/** Human readable insights comparing this week to last week and correlations in the data. */
+/** Human readable insights comparing this week to last week and correlations in the data, as of `today`. */
 export function insights(entries, settings, today) {
+  const scoped = entriesUpTo(entries, today);
   const out = [];
   const thisWeek = dateRange(addDays(today, -6), today);
   const lastWeek = dateRange(addDays(today, -13), addDays(today, -7));
-  const a = periodSummary(entries, thisWeek, settings);
-  const b = periodSummary(entries, lastWeek, settings);
+  const a = periodSummary(scoped, thisWeek, settings);
+  const b = periodSummary(scoped, lastWeek, settings);
 
   if (a.sleepHours != null && b.sleepHours != null) {
     const d = a.sleepHours - b.sleepHours;
@@ -88,15 +91,15 @@ export function insights(entries, settings, today) {
     if (d) out.push({ good: d > 0, text: `Average sleep score ${d > 0 ? 'improved' : 'dropped'} by ${Math.abs(d)} points.` });
   }
 
-  const all = Object.keys(entries).sort();
-  const screen = compareBy(all, (k) => (entries[k]?.screenInBedMin == null ? null : entries[k].screenInBedMin > 0), (k) => nightSleepHours(entries, k));
+  const all = Object.keys(scoped).sort();
+  const screen = compareBy(all, (k) => (scoped[k]?.screenInBedMin == null ? null : scoped[k].screenInBedMin > 0), (k) => nightSleepHours(scoped, k));
   if (screen.nYes >= 3 && screen.nNo >= 3 && Math.abs(screen.yes - screen.no) >= 0.2) {
     out.push({ good: screen.no > screen.yes, text: `On nights without screens in bed you sleep ${formatHours(Math.abs(screen.no - screen.yes))} ${screen.no > screen.yes ? 'more' : 'less'} (${formatHours(screen.no)} vs ${formatHours(screen.yes)}).` });
   }
   const lateBed = compareBy(all, (k) => {
-    const bm = bedtimeMinutes(entries[k]?.bedtime);
+    const bm = bedtimeMinutes(scoped[k]?.bedtime);
     return bm == null ? null : bm > 24 * 60;
-  }, (k) => dayMetrics(entries, addDays(k, 1)).outOfBed);
+  }, (k) => dayMetrics(scoped, addDays(k, 1)).outOfBed);
   if (lateBed.nYes >= 3 && lateBed.nNo >= 3 && Math.abs(lateBed.yes - lateBed.no) >= 5) {
     out.push({ good: lateBed.no < lateBed.yes, text: `After going to bed past midnight, it takes you ${Math.round(lateBed.yes)} min to get out of bed vs ${Math.round(lateBed.no)} min otherwise.` });
   }

@@ -125,3 +125,26 @@ test('heatmap scrolls scrollable ancestor when rendered inside expanded modal wr
     assert.equal(modalBody.scrollLeft, modalBody.scrollWidth - modalBody.clientWidth);
   });
 });
+
+test('heatmap highlights selectedKey with ring and centers off-screen selected day', () => {
+  withMockDom(({ flushRaf }) => {
+    const container = createMockElement({ clientWidth: 360, overflowX: 'auto' });
+    const keys = dateRange('2025-12-11', '2026-12-10');
+    const values = Object.fromEntries(keys.map((k) => [k, 80]));
+    const selectedKey = '2026-04-15';
+
+    heatmap(container, { keys, values, selectedKey });
+    flushRaf();
+
+    const svg = container.children.find((c) => c.tag === 'svg');
+    const selectedRect = svg.children.find((c) => c.tag === 'rect' && c.attrs['data-day'] === selectedKey);
+    const ring = svg.children.find((c) => c.tag === 'rect' && c.attrs.class === 'hm-selected-ring');
+    assert.ok(selectedRect, 'selected day rect should exist');
+    assert.ok(selectedRect.attrs.class.includes('hm-selected'), 'selected day rect should have hm-selected class');
+    assert.ok(ring, 'selected day ring overlay should exist');
+    assert.equal(ring, svg.children.at(-1), 'ring should be rendered on top of all cells');
+
+    const maxScroll = container.scrollWidth - container.clientWidth;
+    assert.ok(container.scrollLeft > 0 && container.scrollLeft < maxScroll, 'earlier selected day should be scrolled into view rather than pinned right');
+  });
+});
