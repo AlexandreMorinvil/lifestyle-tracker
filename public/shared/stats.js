@@ -365,6 +365,36 @@ export function periodSummary(entries, keys, settings) {
   };
 }
 
+/**
+ * Average sleep score over the past `days` days ending on `today`, plus how the most recent
+ * scored day in that window affected the average ('up' | 'down' | 'flat' | null).
+ */
+export function recentScoreTrend(entries, settings, today, { days = 14, flatThreshold = 0.5 } = {}) {
+  const keys = dateRange(addDays(today, -(days - 1)), today);
+  const scored = [];
+  for (const k of keys) {
+    const score = dayScore(entries, k, settings)?.score ?? null;
+    if (score != null) scored.push({ key: k, score });
+  }
+  if (!scored.length) {
+    return { average: null, previous: null, delta: null, direction: null, lastKey: null, lastScore: null, count: 0 };
+  }
+  const average = avg(scored.map((d) => d.score));
+  const last = scored.at(-1);
+  if (scored.length < 2) {
+    return { average, previous: null, delta: null, direction: null, lastKey: last.key, lastScore: last.score, count: 1 };
+  }
+  const previous = avg(scored.slice(0, -1).map((d) => d.score));
+  const delta = average - previous;
+  const eps = 1e-9;
+  const direction = delta >= flatThreshold - eps
+    ? 'up'
+    : delta <= -(flatThreshold - eps)
+      ? 'down'
+      : 'flat';
+  return { average, previous, delta, direction, lastKey: last.key, lastScore: last.score, count: scored.length };
+}
+
 /** Monday-based weeks. */
 export function weekStart(key) {
   const d = fromKey(key);

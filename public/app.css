@@ -432,8 +432,8 @@ fieldset.card.log-tonight input { background: var(--card); }
 
 /* landing page */
 .home-hero { margin-bottom: 24px; padding: 28px; }
-.home-hero h1 { font-size: 1.9rem; margin: 0 0 .2em; }
-.home-hero .home-sub { margin: .7em 0 0; font-size: 1.02rem; color: rgba(255, 255, 255, .9); max-width: 56ch; }
+.home-hero h1 { font-size: 1.9rem; line-height: 1.25; margin: 0 0 .25em; }
+.home-hero p { margin: 0; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 14px; }
 .section-head h2 { margin: 0; font-size: 1.15rem; }
 .category-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 24px; }
@@ -447,8 +447,29 @@ fieldset.card.log-tonight input { background: var(--card); }
 .cat-head h3 { margin: 0; font-size: 1.7rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
 .cat-metrics { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .2); }
 .cat-metric { display: flex; flex-direction: column; gap: 3px; }
-.cat-metric span { font-size: .8rem; color: rgba(255, 255, 255, .75); }
-.cat-metric b { font-size: 1.35rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; color: #fff; }
+.cat-metric > span { font-size: .8rem; color: rgba(255, 255, 255, .75); }
+.cat-metric b { display: inline-flex; align-items: center; gap: 7px; font-size: 1.35rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; color: #fff; }
+.cat-trend {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0;
+  font-size: .85rem; line-height: 1;
+}
+.cat-trend .ico { width: 15px; height: 15px; stroke-width: 2.5; vertical-align: 0; }
+.cat-trend-up {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, .24);
+  border: 1px solid rgba(110, 231, 183, .45);
+}
+.cat-trend-down {
+  color: #fda4af;
+  background: rgba(244, 63, 94, .26);
+  border: 1px solid rgba(253, 164, 175, .45);
+}
+.cat-trend-flat {
+  color: rgba(255, 255, 255, .86);
+  background: rgba(255, 255, 255, .16);
+  border: 1px solid rgba(255, 255, 255, .28);
+}
 
 /* assisted fill wizard */
 .assist-wrap { max-width: 620px; margin: 0 auto; }

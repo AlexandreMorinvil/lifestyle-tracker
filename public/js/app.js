@@ -47,6 +47,9 @@ const ICONS = {
   maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>',
   x: '<line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  trendUp: '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>',
+  trendDown: '<path d="m7 7 10 10"/><path d="M17 7v10H7"/>',
+  trendFlat: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
 };
 const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -494,6 +497,26 @@ function progressBar(p, color = 'var(--accent)', markers = []) {
 
 // ---------------- landing page (categories) ----------------
 
+const TREND_META = {
+  up: { icon: 'trendUp', label: 'Trending up' },
+  down: { icon: 'trendDown', label: 'Trending down' },
+  flat: { icon: 'trendFlat', label: 'Stable' },
+};
+
+function scoreTrendTitle(trend, today) {
+  if (!trend?.direction) return '';
+  const dayLabel = trend.lastKey === today
+    ? 'today'
+    : trend.lastKey === S.addDays(today, -1)
+      ? 'yesterday'
+      : shortDate(trend.lastKey);
+  const delta = trend.delta ?? 0;
+  const roundedDelta = Math.abs(delta) < 0.05 ? '0.0' : `${delta > 0 ? '+' : ''}${delta.toFixed(1)}`;
+  if (trend.direction === 'up') return `Improved due to ${dayLabel} (${roundedDelta} pts)`;
+  if (trend.direction === 'down') return `Decreased due to ${dayLabel} (${roundedDelta} pts)`;
+  return `Stable despite ${dayLabel} (${roundedDelta} pts)`;
+}
+
 // Add future categories here as they are implemented.
 const CATEGORIES = [
   {
@@ -505,9 +528,17 @@ const CATEGORIES = [
       const ctx = context();
       const today = todayKey();
       const score = ctx.scores[today];
+      const trend = S.recentScoreTrend(entries(), state.settings, today);
       return [
         { label: 'Score', value: score == null ? '—' : `${score}` },
-        { label: 'Goal streak', value: `${ctx.streaks.sleep.current}d` },
+        {
+          label: '14-day avg',
+          value: trend.average == null ? '—' : `${Math.round(trend.average)}`,
+          trend: trend.direction ? {
+            direction: trend.direction,
+            title: scoreTrendTitle(trend, today),
+          } : null,
+        },
       ];
     },
   },
@@ -515,7 +546,14 @@ const CATEGORIES = [
 
 function categoryCard(cat) {
   const metrics = cat.metrics
-    ? `<div class="cat-metrics">${cat.metrics().map((m) => `<div class="cat-metric"><span>${esc(m.label)}</span><b>${esc(m.value)}</b></div>`).join('')}</div>`
+    ? `<div class="cat-metrics">${cat.metrics().map((m) => {
+      const meta = m.trend && TREND_META[m.trend.direction];
+      const tip = meta ? (m.trend.title || meta.label) : '';
+      const arrow = meta
+        ? `<span class="cat-trend cat-trend-${esc(m.trend.direction)}" title="${esc(tip)}" aria-label="${esc(tip)}">${ico(meta.icon)}</span>`
+        : '';
+      return `<div class="cat-metric"><span>${esc(m.label)}</span><b>${esc(m.value)}${arrow}</b></div>`;
+    }).join('')}</div>`
     : '';
   return `<a href="${cat.route}" class="cat-card cat-${cat.id}" data-category="${cat.id}">
     <div class="cat-head">
@@ -530,14 +568,13 @@ function renderHome() {
   const today = todayKey();
   const name = state.settings.profile.name;
   const hour = new Date().getHours();
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greet = I.homeGreeting(hour, name);
 
   main.innerHTML = `
   ${connectionBannerHtml()}
   <section class="hero home-hero">
-    <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
+    <h1>${esc(greet)}</h1>
     <p class="muted">${longDate(today)}</p>
-    <p class="home-sub">Pick a category below to open its dashboard.</p>
   </section>
 
   <section>

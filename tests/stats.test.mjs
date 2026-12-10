@@ -223,3 +223,65 @@ test('nightLogKeys pairs night fields with the next morning and ignores archived
   // Dec 9 night (with no Dec 10 morning yet) still appears under '2026-12-10'.
   assert.deepEqual(S.nightLogKeys(entries), ['2026-12-08', '2026-12-10']);
 });
+
+test('recentScoreTrend computes 14-day score average and up/down/flat direction from the last day', () => {
+  const today = '2026-01-20';
+  // Empty and single-day windows have no trend direction.
+  assert.deepEqual(S.recentScoreTrend({}, settings, today), {
+    average: null, previous: null, delta: null, direction: null, lastKey: null, lastScore: null, count: 0,
+  });
+  const oneDay = S.recentScoreTrend({ '2026-01-20': { wake: '07:00' } }, settings, today);
+  assert.equal(oneDay.average, 75);
+  assert.equal(oneDay.direction, null);
+  assert.equal(oneDay.count, 1);
+
+  // Build 13 prior days inside the 14-day window (Jan 7 .. Jan 19) each scoring 75 (wake 07:00),
+  // plus an outlier outside the window (Jan 6 scoring 0) that must be ignored.
+  const baseEntries = { '2026-01-06': { wake: '10:00' } };
+  for (const k of S.dateRange('2026-01-07', '2026-01-19')) baseEntries[k] = { wake: '07:00' };
+
+  // Improved due to last day (100 vs 75 -> delta = +25/14 ≈ +1.79 >= 0.5 -> 'up').
+  const up = S.recentScoreTrend({ ...baseEntries, '2026-01-20': { wake: '05:30' } }, settings, today);
+  assert.equal(up.count, 14);
+  assert.equal(up.previous, 75);
+  assert.equal(up.lastKey, '2026-01-20');
+  assert.equal(up.lastScore, 100);
+  assert.equal(up.direction, 'up');
+  assert.ok(Math.abs(up.average - (13 * 75 + 100) / 14) < 1e-9);
+
+  // Worse due to last day (0 vs 75 -> delta = -75/14 ≈ -5.36 <= -0.5 -> 'down').
+  const down = S.recentScoreTrend({ ...baseEntries, '2026-01-20': { wake: '10:00' } }, settings, today);
+  assert.equal(down.direction, 'down');
+  assert.equal(down.lastScore, 0);
+  assert.ok(down.delta < -5);
+
+  // Stable despite last day (78 vs 75 -> delta = +3/14 ≈ +0.21, |delta| < 0.5 -> 'flat').
+  const flatUp = S.recentScoreTrend({ ...baseEntries, '2026-01-20': { wake: '06:48' } }, settings, today);
+  assert.equal(flatUp.lastScore, 78);
+  assert.equal(flatUp.direction, 'flat');
+
+  // Stable despite slight dip (73 vs 75 -> delta = -2/14 ≈ -0.14, |delta| < 0.5 -> 'flat').
+  const flatDown = S.recentScoreTrend({ ...baseEntries, '2026-01-20': { wake: '07:06' } }, settings, today);
+  assert.equal(flatDown.lastScore, 73);
+  assert.equal(flatDown.direction, 'flat');
+
+  // When today is not logged yet, uses the most recent scored day in the 14-day window.
+  const unloggedToday = S.recentScoreTrend({ ...baseEntries, '2026-01-19': { wake: '05:30' } }, settings, today);
+  assert.equal(unloggedToday.count, 13);
+  assert.equal(unloggedToday.lastKey, '2026-01-19');
+  assert.equal(unloggedToday.lastScore, 100);
+  assert.equal(unloggedToday.direction, 'up');
+});
+
+test('homeGreeting returns specific messages for night, morning, before noon, afternoon, and evening', () => {
+  assert.equal(I.homeGreeting(1, 'Alex'), "It's late, Alex — time to get some sleep");
+  assert.equal(I.homeGreeting(7, 'Alex'), 'Good morning, Alex — rise and shine');
+  assert.equal(I.homeGreeting(10, 'Alex'), 'Almost noon, Alex — hope your morning is going well');
+  assert.equal(I.homeGreeting(15, 'Alex'), 'Good afternoon, Alex — hope your day is going well');
+  assert.equal(I.homeGreeting(19, 'Alex'), 'Good evening, Alex — time to unwind from the day');
+  assert.equal(I.homeGreeting(23, 'Alex'), 'Good night, Alex — time to wind down for sleep');
+
+  // Works cleanly without a name.
+  assert.equal(I.homeGreeting(22, ''), 'Good night — time to wind down for sleep');
+  assert.equal(I.homeGreeting(6), 'Good morning — rise and shine');
+});

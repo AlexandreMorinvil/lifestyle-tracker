@@ -116,3 +116,15 @@ export function motivationMessage(ctx) {
   if (s != null) return 'Every logged night helps. Tonight is a fresh chance to rest better.';
   return 'Nice, today is logged.';
 }
+
+/** Time-of-day greeting for the landing page hero (hour: 0..23). */
+export function homeGreeting(hour, name = '') {
+  const trimmed = String(name || '').trim();
+  const who = trimmed ? `, ${trimmed}` : '';
+  if (hour < 4) return `It's late${who} — time to get some sleep`;
+  if (hour < 10) return `Good morning${who} — rise and shine`;
+  if (hour < 12) return `Almost noon${who} — hope your morning is going well`;
+  if (hour < 18) return `Good afternoon${who} — hope your day is going well`;
+  if (hour < 22) return `Good evening${who} — time to unwind from the day`;
+  return `Good night${who} — time to wind down for sleep`;
+}
