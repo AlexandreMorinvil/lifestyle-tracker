@@ -2318,7 +2318,10 @@ const TIERED = [
 function renderGoals() {
   const { objectives: o, profile } = state.settings;
   main.innerHTML = `
-  <div class="page-head"><h1>${ico('target')} Sleep objectives</h1></div>
+  <div class="settings-nav-top">
+    <a class="btn btn-sm" href="#/settings/sleep">${ico('arrowLeft')} Sleep settings</a>
+  </div>
+  <div class="page-head"><h1>${ico('target')} Objectives</h1></div>
   <form id="goals">
     <section class="card">
       <h3>Nightly objectives</h3>
@@ -2387,9 +2390,28 @@ function backendStatusBadge(info = store.getStatus()) {
   return { cls: 'rem-badge-muted', label: 'Ready' };
 }
 
-function renderSettings(section) {
+function sleepRemindersStatusBadge() {
+  if (!Reminders.isAndroidRemindersSupported()) {
+    return '<span class="rem-badge rem-badge-muted">Android app</span>';
+  }
+  const prefs = Reminders.getReminderPrefs();
+  const enabledCount = [prefs.windDownEnabled, prefs.bedtimeAlertEnabled, prefs.sleepGuardEnabled].filter(Boolean).length;
+  return enabledCount > 0
+    ? `<span class="rem-badge rem-badge-ok">${enabledCount} active</span>`
+    : '<span class="rem-badge rem-badge-muted">All off</span>';
+}
+
+function renderSettings(section, sub) {
   if (section === 'sleep') {
-    renderSleepSettings();
+    if (sub === 'objectives') {
+      renderGoals();
+      return;
+    }
+    if (sub === 'reminders') {
+      renderSleepReminders();
+      return;
+    }
+    renderSleepSettingsHub();
     return;
   }
   if (section === 'backend') {
@@ -2400,15 +2422,7 @@ function renderSettings(section) {
 }
 
 function renderSettingsHub() {
-  const isAndroid = Reminders.isAndroidRemindersSupported();
-  const prefs = Reminders.getReminderPrefs();
-  const enabledCount = [prefs.windDownEnabled, prefs.bedtimeAlertEnabled, prefs.sleepGuardEnabled].filter(Boolean).length;
-  const sleepBadge = isAndroid
-    ? (enabledCount > 0
-      ? `<span class="rem-badge rem-badge-ok">${enabledCount} active</span>`
-      : '<span class="rem-badge rem-badge-muted">All off</span>')
-    : '<span class="rem-badge rem-badge-muted">Android app</span>';
-
+  const sleepBadge = sleepRemindersStatusBadge();
   const cfg = store.getConnectionConfig();
   const syncInfo = store.getStatus();
   const bBadge = backendStatusBadge(syncInfo);
@@ -2424,13 +2438,13 @@ function renderSettingsHub() {
 
     <div class="settings-list">
       <a href="#/settings/sleep" class="settings-card">
-        <span class="settings-card-ico is-sleep">${ico('bell')}</span>
+        <span class="settings-card-ico is-sleep">${ico('moon')}</span>
         <div class="settings-card-body">
           <div class="settings-card-head">
             <h3>Sleep settings</h3>
             ${sleepBadge}
           </div>
-          <p class="muted small">Android wind-down notification, full-screen bedtime alert, overnight sleep guard, and device permissions.</p>
+          <p class="muted small">Sleep objectives, Android wind-down &amp; bedtime reminders, overnight sleep guard, and permissions.</p>
         </div>
         <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
       </a>
@@ -2450,13 +2464,54 @@ function renderSettingsHub() {
   </div>`;
 }
 
-function renderSleepSettings() {
+function renderSleepSettingsHub() {
+  const o = state.settings.objectives;
+  const objSummary = `${S.formatHours(o.sleepHours?.goal)} · Bed ${o.bedtime?.goal || '—'} · Wake ${o.wake?.goal || '—'}`;
+  const remBadge = sleepRemindersStatusBadge();
+
+  main.innerHTML = `
+  <div class="page-head">
+    <h1>${ico('settings')} Sleep settings</h1>
+    <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
+  </div>
+  <p class="muted">Choose what you want to configure for Sleep.</p>
+
+  <div class="settings-choice-grid">
+    <a href="#/settings/sleep/objectives" class="settings-choice-card">
+      <div class="settings-choice-top">
+        <span class="settings-choice-ico is-objectives">${ico('target')}</span>
+        <span class="rem-badge rem-badge-muted">${esc(objSummary)}</span>
+      </div>
+      <div class="settings-choice-body">
+        <h2>Objectives</h2>
+        <p class="muted">Set your ideal, goal, and critical thresholds for sleep duration, bedtime, wake-up, out of bed, screen time, sleep debt, and profile.</p>
+      </div>
+      <span class="settings-choice-foot">Edit objectives ${ico('chevronRight')}</span>
+    </a>
+
+    <a href="#/settings/sleep/reminders" class="settings-choice-card">
+      <div class="settings-choice-top">
+        <span class="settings-choice-ico is-sleep">${ico('bell')}</span>
+        ${remBadge}
+      </div>
+      <div class="settings-choice-body">
+        <h2>Sleep reminders</h2>
+        <p class="muted">Configure the Android screen wind-down notification, full-screen bedtime alert, overnight sleep guard, and device permissions.</p>
+      </div>
+      <span class="settings-choice-foot">Manage reminders ${ico('chevronRight')}</span>
+    </a>
+  </div>`;
+}
+
+function renderSleepReminders() {
   const isAndroid = Reminders.isAndroidRemindersSupported();
   if (isAndroid) {
     main.innerHTML = `
+    <div class="settings-nav-top">
+      <a class="btn btn-sm" href="#/settings/sleep">${ico('arrowLeft')} Sleep settings</a>
+    </div>
     <div class="page-head">
-      <h1>${ico('settings')} Sleep settings</h1>
-      <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
+      <h1>${ico('bell')} Sleep reminders</h1>
     </div>
     <section class="card reminders-card" id="android-reminders-card"></section>`;
     renderAndroidRemindersCard();
@@ -2465,9 +2520,11 @@ function renderSleepSettings() {
 
   const sched = R.computeReminderSchedule(state.settings.objectives, Reminders.getReminderPrefs());
   main.innerHTML = `
+  <div class="settings-nav-top">
+    <a class="btn btn-sm" href="#/settings/sleep">${ico('arrowLeft')} Sleep settings</a>
+  </div>
   <div class="page-head">
-    <h1>${ico('settings')} Sleep settings</h1>
-    <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
+    <h1>${ico('bell')} Sleep reminders</h1>
   </div>
   <section class="card">
     <div class="card-head">
@@ -2496,7 +2553,7 @@ function renderSleepSettings() {
       </div>
     </div>
     <div class="row" style="margin-top:16px">
-      <a class="btn" href="#/goals">${ico('target')} Edit sleep objectives</a>
+      <a class="btn" href="#/settings/sleep/objectives">${ico('target')} Edit sleep objectives</a>
     </div>
   </section>`;
 }
@@ -2932,8 +2989,8 @@ function renderData() {
 const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, data: renderData, settings: renderSettings };
 
 function currentRoute() {
-  const [, name = 'home', arg] = location.hash.split('/');
-  return { view: ROUTES[name] ? name : 'home', arg };
+  const [, name = 'home', arg, sub] = location.hash.split('/');
+  return { view: ROUTES[name] ? name : 'home', arg, sub };
 }
 
 function route() {
@@ -2941,7 +2998,7 @@ function route() {
   closeChartModal();
   closeStampModal({ cancelled: false });
   closeStampConfirm();
-  const { view, arg } = currentRoute();
+  const { view, arg, sub } = currentRoute();
   const isHome = view === 'home';
   const isData = view === 'data';
   const isSleepSettings = view === 'settings' && arg === 'sleep';
@@ -2969,12 +3026,19 @@ function route() {
       : isGlobalSettings
         ? (arg === 'backend' ? 'Backend connection · Lifestyle Assistant' : 'Settings · Lifestyle Assistant')
         : isSleepSettings
-          ? 'Sleep settings · Lifestyle Assistant'
-          : 'Sleep · Lifestyle Assistant';
-  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === (view === 'assist' ? 'log' : view)));
+          ? (sub === 'objectives'
+            ? 'Objectives · Sleep settings · Lifestyle Assistant'
+            : sub === 'reminders'
+              ? 'Sleep reminders · Sleep settings · Lifestyle Assistant'
+              : 'Sleep settings · Lifestyle Assistant')
+          : view === 'goals'
+            ? 'Objectives · Sleep settings · Lifestyle Assistant'
+            : 'Sleep · Lifestyle Assistant';
+  const navActiveView = view === 'assist' ? 'log' : view === 'goals' ? 'settings' : view;
+  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === navActiveView));
   updateSidebarActive(view, arg);
   state.onSaveShortcut = null;
-  ROUTES[view](arg);
+  ROUTES[view](arg, sub);
   window.scrollTo(0, 0);
 }
 
@@ -3050,10 +3114,11 @@ store.onStatus((info) => {
 const READ_ONLY_VIEWS = new Set(['home', 'dashboard', 'stats', 'history', 'data']);
 store.onRemoteChange(() => {
   refreshStateFromStore();
-  const { view, arg } = currentRoute();
-  if (READ_ONLY_VIEWS.has(view) || (view === 'settings' && arg !== 'backend')) {
+  const { view, arg, sub } = currentRoute();
+  const isReadOnlySettings = view === 'settings' && arg !== 'backend' && !(arg === 'sleep' && sub === 'objectives');
+  if (READ_ONLY_VIEWS.has(view) || isReadOnlySettings) {
     const y = window.scrollY;
-    ROUTES[view](arg);
+    ROUTES[view](arg, sub);
     window.scrollTo(0, y);
   } else {
     toast('Updated from another device');
@@ -3154,7 +3219,11 @@ function setupCapacitorLifecycle() {
       syncAndroidRemindersSoon();
       checkPendingNativeAction();
       const cur = currentRoute();
-      if (cur.view === 'settings' && cur.arg === 'sleep') renderAndroidRemindersCard();
+      if (cur.view === 'settings' && cur.arg === 'sleep' && cur.sub === 'reminders') {
+        renderAndroidRemindersCard();
+      } else if (cur.view === 'settings' && cur.arg === 'sleep' && !cur.sub) {
+        renderSleepSettingsHub();
+      }
     }
   });
   Reminders.onAndroidSleepAction((action) => {
