@@ -199,6 +199,35 @@ export function heatmap(container, { keys, values, onClick, label = (v) => `${v}
     rect.addEventListener('mouseleave', hideTooltip);
     if (onClick) rect.addEventListener('click', () => { hideTooltip(); onClick(k); });
   });
+  scrollToRight(container);
+}
+
+function findHorizontalScrollContainer(container) {
+  let node = container;
+  while (node && node !== document.body && node !== document.documentElement) {
+    if (typeof getComputedStyle === 'function') {
+      const ox = getComputedStyle(node).overflowX;
+      if (ox === 'auto' || ox === 'scroll') return node;
+    } else if (node.scrollWidth > node.clientWidth) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return container;
+}
+
+function scrollToRight(container) {
+  const scroller = findHorizontalScrollContainer(container);
+  if (!scroller) return;
+  const apply = () => {
+    scroller.scrollLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+  };
+  apply();
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      if (scroller.isConnected !== false) apply();
+    });
+  }
 }
 
 function heatClass(v) {
