@@ -7,8 +7,21 @@ import { createSyncStore } from './sync.js';
 import { normalizeServerUrl } from './config.js';
 import * as Reminders from './reminders.js';
 
+const HOME_VIEW_KEY = 'homeView';
+function getSavedHomeView() {
+  try {
+    return localStorage.getItem(HOME_VIEW_KEY) === 'summary' ? 'summary' : 'categories';
+  } catch {
+    return 'categories';
+  }
+}
+function saveHomeView(mode) {
+  state.homeView = mode === 'summary' ? 'summary' : 'categories';
+  try { localStorage.setItem(HOME_VIEW_KEY, state.homeView); } catch {}
+}
+
 const store = createSyncStore();
-const state = { doc: null, settings: null, statsRange: '30', streaksOpen: false, insightsOpen: false, expandedChart: null };
+const state = { doc: null, settings: null, statsRange: '30', homeView: getSavedHomeView(), streaksOpen: false, insightsOpen: false, expandedChart: null };
 const main = document.getElementById('view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const todayKey = () => S.toKey(new Date());
@@ -41,6 +54,7 @@ const ICONS = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
   chevronUp: '<path d="m18 15-6-6-6 6"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>',
   sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
   moonStars: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/>',
@@ -517,7 +531,20 @@ function scoreTrendTitle(trend, today) {
   return `Stable despite ${dayLabel} (${roundedDelta} pts)`;
 }
 
-// Add future categories here as they are implemented.
+const SLEEP_HEATMAP_LEGEND = '<span class="legend"><i class="hm-0"></i>&lt;25 <i class="hm-1"></i>25+ <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+ <i class="hm-5"></i>100</span>';
+
+function renderSleepHeatmap(container, ctx = context(), today = todayKey()) {
+  if (!container) return;
+  const hmKeys = S.dateRange(S.addDays(today, -364), today);
+  heatmap(container, {
+    keys: hmKeys,
+    values: Object.fromEntries(hmKeys.map((k) => [k, isLogged(k) ? (ctx.scores[k] ?? -1) : null])),
+    label: (v) => (v === -1 ? 'Logged (no score)' : `Score: <b>${v}</b>`),
+    onClick: (k) => { location.hash = `#/log/${k}`; },
+  });
+}
+
+// Add future categories (and their landing-page summaries) here as they are implemented.
 const CATEGORIES = [
   {
     id: 'sleep',
@@ -540,6 +567,11 @@ const CATEGORIES = [
           } : null,
         },
       ];
+    },
+    summary: {
+      subtitle: 'Sleep score – last 12 months',
+      legendHtml: SLEEP_HEATMAP_LEGEND,
+      render: (container) => renderSleepHeatmap(container),
     },
   },
 ];
@@ -564,11 +596,34 @@ function categoryCard(cat) {
   </a>`;
 }
 
+function summaryCard(cat) {
+  const hasSummary = Boolean(cat.summary?.render);
+  return `<article class="card summary-card summary-${cat.id}" data-summary="${cat.id}">
+    <a href="${cat.route}" class="summary-head">
+      <div class="summary-title">
+        <span class="summary-icon">${ico(cat.icon)}</span>
+        <div class="summary-title-text">
+          <h3>${esc(cat.name)}</h3>
+          ${cat.summary?.subtitle ? `<span class="summary-sub">${esc(cat.summary.subtitle)}</span>` : ''}
+        </div>
+      </div>
+      <span class="summary-open"><span>Open</span>${ico('chevronRight')}</span>
+    </a>
+    ${hasSummary ? `
+    <div class="summary-body">
+      ${cat.summary.legendHtml ? `<div class="summary-legend">${cat.summary.legendHtml}</div>` : ''}
+      <div id="home-summary-${cat.id}" class="scroll-x"></div>
+    </div>` : ''}
+  </article>`;
+}
+
 function renderHome() {
+  hideTooltip();
   const today = todayKey();
   const name = state.settings.profile.name;
   const hour = new Date().getHours();
   const greet = I.homeGreeting(hour, name);
+  const isSummary = state.homeView === 'summary';
 
   main.innerHTML = `
   ${connectionBannerHtml()}
@@ -578,13 +633,34 @@ function renderHome() {
   </section>
 
   <section>
-    <div class="section-head">
-      <h2>Categories</h2>
+    <div class="section-head home-section-head">
+      <h2>${isSummary ? 'Summary' : 'Categories'}</h2>
+      <div class="seg ranges home-view-toggle" role="tablist" aria-label="Landing page view">
+        <button type="button" role="tab" aria-selected="${!isSummary}" class="${!isSummary ? 'active' : ''}" data-home-view="categories">Categories</button>
+        <button type="button" role="tab" aria-selected="${isSummary}" class="${isSummary ? 'active' : ''}" data-home-view="summary">Summary</button>
+      </div>
     </div>
-    <div class="category-grid">
-      ${CATEGORIES.map(categoryCard).join('')}
-    </div>
+    ${isSummary
+    ? `<div class="summary-stack">${CATEGORIES.map(summaryCard).join('')}</div>`
+    : `<div class="category-grid">${CATEGORIES.map(categoryCard).join('')}</div>`}
   </section>`;
+
+  main.querySelectorAll('[data-home-view]').forEach((btn) => {
+    btn.onclick = () => {
+      const next = btn.dataset.homeView;
+      if (next === state.homeView) return;
+      saveHomeView(next);
+      renderHome();
+    };
+  });
+
+  if (isSummary) {
+    for (const cat of CATEGORIES) {
+      if (cat.summary?.render) {
+        cat.summary.render(document.getElementById(`home-summary-${cat.id}`));
+      }
+    }
+  }
 }
 
 // ---------------- dashboard ----------------
@@ -684,7 +760,7 @@ function renderDashboard() {
   </section>
 
   <section class="card">
-    <div class="card-head"><h3>${ico('calendar')} Sleep score – last 12 months</h3><span class="legend"><i class="hm-0"></i>&lt;25 <i class="hm-1"></i>25+ <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+ <i class="hm-5"></i>100</span></div>
+    <div class="card-head"><h3>${ico('calendar')} Sleep score – last 12 months</h3>${SLEEP_HEATMAP_LEGEND}</div>
     <div id="hm" class="scroll-x"></div>
   </section>
 
@@ -878,13 +954,7 @@ function renderDashboard() {
     });
   }
 
-  const hmKeys = S.dateRange(S.addDays(today, -364), today);
-  heatmap(document.getElementById('hm'), {
-    keys: hmKeys,
-    values: Object.fromEntries(hmKeys.map((k) => [k, isLogged(k) ? (ctx.scores[k] ?? -1) : null])),
-    label: (v) => (v === -1 ? 'Logged (no score)' : `Score: <b>${v}</b>`),
-    onClick: (k) => { location.hash = `#/log/${k}`; },
-  });
+  renderSleepHeatmap(document.getElementById('hm'), ctx, today);
 }
 
 function scoreLabel(s) {
@@ -2561,7 +2631,7 @@ window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     const { view } = currentRoute();
-    if (view === 'stats' || view === 'dashboard') {
+    if (view === 'stats' || view === 'dashboard' || (view === 'home' && state.homeView === 'summary')) {
       const y = window.scrollY;
       ROUTES[view]();
       window.scrollTo(0, y);
