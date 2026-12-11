@@ -3558,7 +3558,7 @@ function renderActivity(sub = 'overview', arg) {
   renderActivityOverview(arg);
 }
 
-function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
+function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek = false } = {}) {
   const today = todayKey();
   const obj = Act.activityObjectives(state.settings);
   const e = entries();
@@ -3566,7 +3566,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
 
   if (isValidDateKey(focusKey) && focusKey <= today) {
     state.activityWeekStart = S.weekStart(focusKey);
-  } else if (!state.activityWeekStart || state.activityWeekStart > currentMonday) {
+  } else if (!preserveWeek || !state.activityWeekStart || state.activityWeekStart > currentMonday) {
     state.activityWeekStart = currentMonday;
   }
 
@@ -3759,7 +3759,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
 
   const openEditor = (k) => openStepsModal({
     key: k,
-    onSaved: () => renderActivityOverview(selectedDay),
+    onSaved: () => renderActivityOverview(selectedDay, { preserveWeek: true }),
   });
 
   document.getElementById('act-today-edit').onclick = () => openEditor(today);
@@ -3768,19 +3768,19 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
 
   document.getElementById('act-week-prev').onclick = () => {
     state.activityWeekStart = prevMonday;
-    renderActivityOverview(null);
+    renderActivityOverview(null, { preserveWeek: true });
   };
   document.getElementById('act-week-next').onclick = () => {
     if (nextMonday <= currentMonday) {
       state.activityWeekStart = nextMonday;
-      renderActivityOverview(null);
+      renderActivityOverview(null, { preserveWeek: true });
     }
   };
   const nowWeekBtn = document.getElementById('act-week-now');
   if (nowWeekBtn) {
     nowWeekBtn.onclick = () => {
       state.activityWeekStart = currentMonday;
-      renderActivityOverview(null);
+      renderActivityOverview(null, { preserveWeek: true });
     };
   }
 
@@ -4499,7 +4499,12 @@ store.onRemoteChange(() => {
     && !(arg === 'sleep' && sub === 'objectives');
   if (READ_ONLY_VIEWS.has(view) || isReadOnlyActivity || isReadOnlySettings) {
     const y = window.scrollY;
-    ROUTES[view](arg, sub);
+    if (isReadOnlyActivity && (!arg || arg === 'overview')) {
+      const activeFocus = isValidDateKey(sub) && S.weekStart(sub) === state.activityWeekStart ? sub : null;
+      renderActivityOverview(activeFocus, { preserveWeek: true });
+    } else {
+      ROUTES[view](arg, sub);
+    }
     window.scrollTo(0, y);
   } else {
     toast('Updated from another device');
