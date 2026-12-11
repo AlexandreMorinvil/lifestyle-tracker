@@ -149,3 +149,32 @@ test('activityRecords and activityInsights stay scoped as of today', () => {
   const ins = Act.activityInsights(entries, settings, '2026-01-18');
   assert.ok(ins.some((i) => i.good && i.text.includes('Daily average is up')));
 });
+
+test('activityRecords and weeklyStreak respect optional [start, end] period bounds', () => {
+  const entries = {};
+  // Older week (2025-12-29..2026-01-04): huge week that should be excluded when scoped to 2026-01-05..18
+  for (const k of S.dateRange('2025-12-29', '2026-01-04')) entries[k] = { steps: 15000 };
+  // Week 1 in range (2026-01-05..11): 5 active days of 7000
+  for (const k of S.dateRange('2026-01-05', '2026-01-09')) entries[k] = { steps: 7000 };
+  // Week 2 in range (2026-01-12..18): 6 days of 8000, peak day 11000
+  for (const k of S.dateRange('2026-01-12', '2026-01-17')) entries[k] = { steps: 8000 };
+  entries['2026-01-15'] = { steps: 11000 };
+
+  const allRec = Act.activityRecords(entries, settings, '2026-01-18');
+  assert.equal(allRec.bestDay.steps, 15000);
+  assert.equal(allRec.bestWeek.weekStart, '2025-12-29');
+
+  const scopedRec = Act.activityRecords(entries, settings, '2026-01-18', { start: '2026-01-05', end: '2026-01-18' });
+  assert.deepEqual(scopedRec.bestDay, { key: '2026-01-15', steps: 11000 });
+  assert.equal(scopedRec.bestWeek.weekStart, '2026-01-12');
+  assert.equal(scopedRec.bestWeek.totalSteps, 5 * 8000 + 11000);
+  assert.equal(scopedRec.totalLoggedDays, 11);
+  assert.equal(scopedRec.totalActiveDays, 11);
+  assert.equal(scopedRec.totalSteps, 5 * 7000 + 5 * 8000 + 11000);
+
+  const allStreak = Act.weeklyStreak(entries, settings, '2026-01-18');
+  assert.deepEqual(allStreak, { current: 3, best: 3, totalGoalWeeks: 3 });
+
+  const scopedStreak = Act.weeklyStreak(entries, settings, '2026-01-18', { start: '2026-01-05', end: '2026-01-18' });
+  assert.deepEqual(scopedStreak, { current: 2, best: 2, totalGoalWeeks: 2 });
+});

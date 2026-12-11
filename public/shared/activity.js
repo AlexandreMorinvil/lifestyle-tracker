@@ -208,19 +208,31 @@ export function weekSummary(entries, mondayKey, settings, today) {
   };
 }
 
+function entriesInRange(entries, start, end) {
+  const out = {};
+  for (const [k, v] of Object.entries(entries || {})) {
+    if (start && k < start) continue;
+    if (end && k > end) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 /**
  * Consecutive weeks meeting either the weekly steps goal OR the weekly active-days goal.
  * An in-progress current week that hasn't hit the goal yet does not break an active streak.
+ * Optionally scoped to `[start, end]` (always capped at `today`).
  */
-export function weeklyStreak(entries, settings, today) {
-  const scoped = entriesUpTo(entries, today);
+export function weeklyStreak(entries, settings, today, { start = null, end = null } = {}) {
+  const endBound = end && end < today ? end : today;
+  const scoped = entriesInRange(entries, start, endBound);
   const keys = activityLogKeys(scoped);
   if (!keys.length) return { current: 0, best: 0, totalGoalWeeks: 0 };
 
-  const firstWeek = weekStart(keys[0]);
-  const thisWeek = weekStart(today);
+  const firstWeek = start ? weekStart(start) : weekStart(keys[0]);
+  const lastWeek = weekStart(endBound);
   const weeks = [];
-  for (let w = firstWeek; w <= thisWeek; w = addDays(w, 7)) {
+  for (let w = firstWeek; w <= lastWeek; w = addDays(w, 7)) {
     weeks.push(weekSummary(scoped, w, settings, today));
   }
 
@@ -324,9 +336,10 @@ export function activityWeeklySeries(entries, settings, start, end, today = end)
   return weeks;
 }
 
-/** Personal records and cumulative milestones strictly as of `today`. */
-export function activityRecords(entries, settings, today) {
-  const scoped = entriesUpTo(entries, today);
+/** Personal records and cumulative milestones strictly as of `today` (optionally scoped to `[start, end]`). */
+export function activityRecords(entries, settings, today, { start = null, end = null } = {}) {
+  const endBound = end && end < today ? end : today;
+  const scoped = entriesInRange(entries, start, endBound);
   const obj = activityObjectives(settings);
   const keys = activityLogKeys(scoped);
   if (!keys.length) {
@@ -335,6 +348,7 @@ export function activityRecords(entries, settings, today) {
       bestWeek: null,
       currentMonthTotal: 0,
       currentMonthLogged: 0,
+      totalSteps: 0,
       allTimeSteps: 0,
       totalLoggedDays: 0,
       totalActiveDays: 0,
@@ -343,16 +357,16 @@ export function activityRecords(entries, settings, today) {
   }
 
   let bestDay = null;
-  let allTimeSteps = 0;
+  let totalSteps = 0;
   let totalActiveDays = 0;
   let currentMonthTotal = 0;
   let currentMonthLogged = 0;
-  const monthPrefix = today.slice(0, 7);
+  const monthPrefix = endBound.slice(0, 7);
   const weekTotals = new Map();
 
   for (const k of keys) {
     const steps = Number(scoped[k].steps);
-    allTimeSteps += steps;
+    totalSteps += steps;
     if (steps >= obj.dailyGoal) totalActiveDays++;
     if (!bestDay || steps > bestDay.steps) bestDay = { key: k, steps };
     if (k.startsWith(monthPrefix)) {
@@ -377,7 +391,8 @@ export function activityRecords(entries, settings, today) {
     bestWeek,
     currentMonthTotal,
     currentMonthLogged,
-    allTimeSteps,
+    totalSteps,
+    allTimeSteps: totalSteps,
     totalLoggedDays: keys.length,
     totalActiveDays,
     lastLogged: keys.at(-1) ?? null,

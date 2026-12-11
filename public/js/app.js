@@ -3592,7 +3592,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
   const todayBarPct = todaySteps != null ? Math.min(100, (todaySteps / Math.max(1, barScale)) * 100) : 0;
   const goalMarkerPct = obj.stretchGoal ? Math.min(98, (obj.dailyGoal / Math.max(1, barScale)) * 100) : null;
   const ringProgress = todaySteps != null ? Math.min(1, todaySteps / Math.max(1, obj.dailyGoal)) : 0;
-  const ringColor = todayStatus === 'stretch' ? '#fde68a' : todayStatus === 'goal' ? '#ffffff' : 'rgba(255, 255, 255, .85)';
+  const ringColor = todayStatus === 'stretch' ? '#93c5fd' : todayStatus === 'goal' ? '#6ee7b7' : '#ffffff';
 
   // Mon–Sun bar chart scale
   const maxWeekVal = Math.max(
@@ -3602,22 +3602,36 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
   );
   const goalLineBottomPct = Math.max(8, Math.min(92, (obj.dailyGoal / maxWeekVal) * 100));
 
-  // Weekly pace label (calm and constructive)
+  // Weekly pace label & semantic bar color (Red → Amber → Green → Blue)
+  const weeklyStretchTarget = obj.stretchGoal ? obj.stretchGoal * 7 : null;
+  const weeklyStretchMet = weeklyStretchTarget != null && viewedWeek.totalSteps >= weeklyStretchTarget;
+  const paceRatio = viewedWeek.expectedToDate > 0 ? viewedWeek.totalSteps / viewedWeek.expectedToDate : 0;
   let paceBadgeHtml = '';
-  if (viewedWeek.weeklyGoalMet) {
-    paceBadgeHtml = `<span class="pill pill-act-stretch">${ico('trophy')} Weekly goal reached!</span>`;
+  let weeklyBarColor = 'var(--act-3)';
+  if (weeklyStretchMet) {
+    paceBadgeHtml = `<span class="pill pill-act-stretch">${ico('trophy')} Stretch week reached!</span>`;
+    weeklyBarColor = 'var(--act-stretch)';
+  } else if (viewedWeek.weeklyGoalMet) {
+    paceBadgeHtml = `<span class="pill pill-act-ok">${ico('trophy')} Weekly goal reached!</span>`;
+    weeklyBarColor = 'var(--act-3)';
   } else if (viewedWeek.loggedDays === 0) {
     paceBadgeHtml = '<span class="pill pill-act-calm">No steps logged yet</span>';
   } else if (viewedWeek.isCurrentWeek) {
     if (viewedWeek.paceDelta >= 500) {
       paceBadgeHtml = `<span class="pill pill-act-ok">+${Act.formatSteps(viewedWeek.paceDelta)} ahead of pace</span>`;
+      weeklyBarColor = 'var(--act-3)';
     } else if (viewedWeek.paceDelta <= -500) {
-      paceBadgeHtml = `<span class="pill pill-act-calm">${Act.formatSteps(Math.abs(viewedWeek.paceDelta))} behind pace</span>`;
+      const isCritical = paceRatio < 0.6;
+      paceBadgeHtml = `<span class="pill ${isCritical ? 'pill-act-low' : 'pill-act-warn'}">${Act.formatSteps(Math.abs(viewedWeek.paceDelta))} behind pace</span>`;
+      weeklyBarColor = isCritical ? 'var(--act-1)' : 'var(--act-2)';
     } else {
       paceBadgeHtml = '<span class="pill pill-act-ok">Right on pace</span>';
+      weeklyBarColor = 'var(--act-3)';
     }
   } else {
-    paceBadgeHtml = `<span class="pill pill-act-calm">${Math.round(viewedWeek.progress * 100)}% of weekly goal</span>`;
+    const pastCls = viewedWeek.progress >= 0.6 ? 'pill-act-warn' : 'pill-act-low';
+    paceBadgeHtml = `<span class="pill ${pastCls}">${Math.round(viewedWeek.progress * 100)}% of weekly goal</span>`;
+    weeklyBarColor = viewedWeek.progress >= 0.6 ? 'var(--act-2)' : (viewedWeek.progress >= 0.25 ? 'var(--act-1)' : 'var(--act-0)');
   }
 
   const prevMonday = S.addDays(viewedMonday, -7);
@@ -3678,7 +3692,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
           <span class="pill ${viewedWeek.activeDaysGoalMet ? 'pill-act-ok' : 'pill-act-calm'}">${ico('checkCircle')} ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active ${obj.activeDaysPerWeek === 1 ? 'day' : 'days'}</span>
         </div>
       </div>
-      ${progressBar(viewedWeek.progress, viewedWeek.weeklyGoalMet ? 'var(--act-stretch)' : 'var(--act-3)')}
+      ${progressBar(viewedWeek.progress, weeklyBarColor)}
     </div>
 
     <div class="act-week-strip">
@@ -3718,9 +3732,9 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
     </div>
   </section>
 
-  <section class="grid cards2">
-    <div class="card">
-      <h3>${ico('flame')} Weekly consistency</h3>
+  <section class="card act-streak-card">
+    <h3>${ico('flame')} Weekly consistency</h3>
+    <div class="act-streak-row">
       <div class="act-streak-hero">
         <span class="act-streak-badge">${ico('flame')}</span>
         <div>
@@ -3728,46 +3742,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
           <div class="small muted">Best: <b>${wStreak.best}</b> ${wStreak.best === 1 ? 'week' : 'weeks'} · ${wStreak.totalGoalWeeks} goal ${wStreak.totalGoalWeeks === 1 ? 'week' : 'weeks'} total</div>
         </div>
       </div>
-      <p class="small muted" style="margin:0">Hit either your <b>${Act.formatSteps(obj.weeklySteps)}</b> weekly steps target or <b>${obj.activeDaysPerWeek}</b> active days/week — planned rest days never break your streak.</p>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h3>${ico('trophy')} Milestones &amp; records</h3>
-        <a href="#/move/trends" class="small glance-link">Calendar &amp; trends →</a>
-      </div>
-      <div class="act-records-list">
-        <a href="${records.bestDay ? activityOverviewHash(records.bestDay.key) : '#/move/trends'}" class="act-record-row">
-          <span class="act-record-left">
-            <span class="act-record-ico">${ico('trophy')}</span>
-            <span><strong>Best day</strong><br><small class="muted">${records.bestDay ? shortDate(records.bestDay.key) : 'No logs yet'}</small></span>
-          </span>
-          <span class="act-record-right">
-            <b>${records.bestDay ? Act.formatSteps(records.bestDay.steps) : '—'}</b>
-            ${obj.showDistance && records.bestDay ? `<small class="muted">~${Act.formatDistance(records.bestDay.steps, obj)}</small>` : ''}
-          </span>
-        </a>
-        <a href="${records.bestWeek ? activityOverviewHash(records.bestWeek.weekStart) : '#/move/trends'}" class="act-record-row">
-          <span class="act-record-left">
-            <span class="act-record-ico">${ico('activity')}</span>
-            <span><strong>Best week</strong><br><small class="muted">${records.bestWeek ? `Week of ${shortDate(records.bestWeek.weekStart)}` : 'No logs yet'}</small></span>
-          </span>
-          <span class="act-record-right">
-            <b>${records.bestWeek ? Act.formatSteps(records.bestWeek.totalSteps) : '—'}</b>
-            ${records.bestWeek ? `<small class="muted">${records.bestWeek.activeDays} active ${records.bestWeek.activeDays === 1 ? 'day' : 'days'}</small>` : ''}
-          </span>
-        </a>
-        <div class="act-record-row">
-          <span class="act-record-left">
-            <span class="act-record-ico">${ico('calendar')}</span>
-            <span><strong>This month</strong><br><small class="muted">${records.currentMonthLogged} ${records.currentMonthLogged === 1 ? 'day' : 'days'} logged</small></span>
-          </span>
-          <span class="act-record-right">
-            <b>${records.currentMonthLogged ? Act.formatSteps(records.currentMonthTotal) : '—'}</b>
-            ${obj.showDistance && records.currentMonthTotal > 0 ? `<small class="muted">~${Act.formatDistance(records.currentMonthTotal, obj)}</small>` : ''}
-          </span>
-        </div>
-      </div>
+      <p class="small muted act-streak-note">Hit either your <b>${Act.formatSteps(obj.weeklySteps)}</b> weekly steps target or <b>${obj.activeDaysPerWeek}</b> active days/week — planned rest days never break your streak.</p>
     </div>
   </section>
 
@@ -3852,7 +3827,11 @@ function renderActivityTrends() {
   const weekKeys = weeklySeries.map((w) => w.weekStart);
   const weekTotals = weeklySeries.map((w) => (w.loggedDays > 0 ? w.totalSteps : null));
   const dailySteps = dailyKeys.map((k) => Act.daySteps(e, k));
-  const records = Act.activityRecords(e, state.settings, today);
+  const rangeLabel = ACTIVITY_TREND_RANGES.find(([v]) => v === state.activityTrendsRange)?.[1] || 'Selected period';
+  const isAllTimeRange = state.activityTrendsRange === 'all';
+  const records = Act.activityRecords(e, state.settings, today, bounds);
+  const wStreak = Act.weeklyStreak(e, state.settings, today, bounds);
+  const periodAvg = records.totalLoggedDays > 0 ? Math.round(records.totalSteps / records.totalLoggedDays) : null;
 
   const charts = {
     weekly: {
@@ -3860,9 +3839,11 @@ function renderActivityTrends() {
       label: 'Weekly volume',
       kind: 'time',
       legend: [
+        ...(obj.stretchGoal ? [{ name: 'Stretch week', color: 'var(--act-stretch)' }] : []),
         { name: 'Weekly goal met', color: 'var(--act-3)' },
-        { name: 'Active days met', color: 'var(--act-2)' },
-        { name: 'Weekly total', color: 'var(--act-1)' },
+        { name: 'Active days met', color: 'var(--act-4)' },
+        { name: 'Getting close', color: 'var(--act-2)' },
+        { name: 'Below goal', color: 'var(--act-1)' },
       ],
       render: (el, height) => timeChart(el, {
         height,
@@ -3870,7 +3851,10 @@ function renderActivityTrends() {
         yMin: 0,
         yFormat: (v) => Act.formatCompactSteps(v),
         xTooltipFormat: (k) => `Week of ${shortDate(k)}`,
-        refs: [{ y: obj.weeklySteps, label: `weekly goal ${Act.formatCompactSteps(obj.weeklySteps)}`, color: 'var(--act-3)' }],
+        refs: [
+          ...(obj.stretchGoal ? [{ y: obj.stretchGoal * 7, label: `stretch ${Act.formatCompactSteps(obj.stretchGoal * 7)}`, color: 'var(--act-stretch)' }] : []),
+          { y: obj.weeklySteps, label: `weekly goal ${Act.formatCompactSteps(obj.weeklySteps)}`, color: 'var(--act-3)' },
+        ],
         series: [
           {
             name: 'Weekly steps',
@@ -3880,9 +3864,11 @@ function renderActivityTrends() {
             colorAt: (_v, i) => {
               const w = weeklySeries[i];
               if (!w) return 'var(--act-1)';
+              if (obj.stretchGoal && w.totalSteps >= obj.stretchGoal * 7) return 'var(--act-stretch)';
               if (w.weeklyGoalMet) return 'var(--act-3)';
-              if (w.activeDaysGoalMet) return 'var(--act-2)';
-              return 'var(--act-1)';
+              if (w.activeDaysGoalMet) return 'var(--act-4)';
+              if (w.progress >= 0.6) return 'var(--act-2)';
+              return w.progress >= 0.25 ? 'var(--act-1)' : 'var(--act-0)';
             },
           },
         ],
@@ -3995,12 +3981,89 @@ function renderActivityTrends() {
   <section class="card">${chartHead('weekly')}<div id="c-act-weekly"></div></section>
   <section class="card">${chartHead('daily')}<div id="c-act-daily"></div></section>
 
-  <section class="tiles">
-    <div class="tile"><span>${ico('footprints')} All-time steps</span><b>${Act.formatCompactSteps(records.allTimeSteps)}</b><small>${Act.formatSteps(records.allTimeSteps)} total</small></div>
-    ${obj.showDistance ? `<div class="tile"><span>${ico('activity')} Est. distance</span><b>${records.allTimeSteps ? Act.formatDistance(records.allTimeSteps, obj) : '—'}</b><small>all-time walked</small></div>` : ''}
-    <div class="tile"><span>${ico('checkCircle')} Active days</span><b>${records.totalActiveDays}</b><small>of ${records.totalLoggedDays} logged</small></div>
-    <div class="tile"><span>${ico('trophy')} Best day</span><b>${records.bestDay ? Act.formatSteps(records.bestDay.steps) : '—'}</b><small>${records.bestDay ? shortDate(records.bestDay.key) : 'no data'}</small></div>
-    <div class="tile"><span>${ico('flame')} Best week</span><b>${records.bestWeek ? Act.formatSteps(records.bestWeek.totalSteps) : '—'}</b><small>${records.bestWeek ? `Week of ${shortDate(records.bestWeek.weekStart)}` : 'no data'}</small></div>
+  <section class="card act-records-card">
+    <div class="card-head">
+      <h3>${ico('trophy')} Milestones &amp; records</h3>
+      <span class="small muted">${esc(rangeLabel)}</span>
+    </div>
+    <div class="act-records-list">
+      ${records.bestDay ? `<a href="${activityOverviewHash(records.bestDay.key)}" class="act-record-row" title="View week of ${shortDate(records.bestDay.key)}">` : '<div class="act-record-row">'}
+        <span class="act-record-left">
+          <span class="act-record-ico">${ico('trophy')}</span>
+          <span><strong>Best day</strong><br><small class="muted">${records.bestDay ? shortDate(records.bestDay.key) : 'No logs in period'}</small></span>
+        </span>
+        <span class="act-record-right">
+          <b>${records.bestDay ? Act.formatSteps(records.bestDay.steps) : '—'}</b>
+          ${obj.showDistance && records.bestDay ? `<small class="muted">~${Act.formatDistance(records.bestDay.steps, obj)}</small>` : ''}
+        </span>
+      ${records.bestDay ? '</a>' : '</div>'}
+
+      ${records.bestWeek ? `<a href="${activityOverviewHash(records.bestWeek.weekStart)}" class="act-record-row" title="View week of ${shortDate(records.bestWeek.weekStart)}">` : '<div class="act-record-row">'}
+        <span class="act-record-left">
+          <span class="act-record-ico">${ico('activity')}</span>
+          <span><strong>Best week</strong><br><small class="muted">${records.bestWeek ? `Week of ${shortDate(records.bestWeek.weekStart)}` : 'No logs in period'}</small></span>
+        </span>
+        <span class="act-record-right">
+          <b>${records.bestWeek ? Act.formatSteps(records.bestWeek.totalSteps) : '—'}</b>
+          ${records.bestWeek ? `<small class="muted">${records.bestWeek.activeDays} active ${records.bestWeek.activeDays === 1 ? 'day' : 'days'}</small>` : ''}
+        </span>
+      ${records.bestWeek ? '</a>' : '</div>'}
+
+      <div class="act-record-row">
+        <span class="act-record-left">
+          <span class="act-record-ico">${ico('flame')}</span>
+          <span><strong>Best streak</strong><br><small class="muted">${wStreak.totalGoalWeeks} goal ${wStreak.totalGoalWeeks === 1 ? 'week' : 'weeks'}</small></span>
+        </span>
+        <span class="act-record-right">
+          <b>${wStreak.best} ${wStreak.best === 1 ? 'wk' : 'wks'}</b>
+          <small class="muted">${bounds.end >= today ? `${wStreak.current} current` : 'in period'}</small>
+        </span>
+      </div>
+
+      <div class="act-record-row">
+        <span class="act-record-left">
+          <span class="act-record-ico">${ico('footprints')}</span>
+          <span><strong>${isAllTimeRange ? 'All-time steps' : 'Total steps'}</strong><br><small class="muted">${records.totalLoggedDays} ${records.totalLoggedDays === 1 ? 'day' : 'days'} logged</small></span>
+        </span>
+        <span class="act-record-right">
+          <b>${Act.formatCompactSteps(records.totalSteps)}</b>
+          <small class="muted">${Act.formatSteps(records.totalSteps)}</small>
+        </span>
+      </div>
+
+      <div class="act-record-row">
+        <span class="act-record-left">
+          <span class="act-record-ico">${ico('checkCircle')}</span>
+          <span><strong>Active days</strong><br><small class="muted">≥ ${Act.formatSteps(obj.dailyGoal)} steps</small></span>
+        </span>
+        <span class="act-record-right">
+          <b${records.totalActiveDays > 0 ? ' style="color:var(--act-3)"' : ''}>${records.totalActiveDays}</b>
+          <small class="muted">${records.totalLoggedDays ? `${Math.round((records.totalActiveDays / records.totalLoggedDays) * 100)}% of logged` : 'no logs in period'}</small>
+        </span>
+      </div>
+
+      ${obj.showDistance ? `
+      <div class="act-record-row">
+        <span class="act-record-left">
+          <span class="act-record-ico">${ico('activity')}</span>
+          <span><strong>Est. distance</strong><br><small class="muted">${isAllTimeRange ? 'all-time walked' : 'walked in period'}</small></span>
+        </span>
+        <span class="act-record-right">
+          <b>${records.totalSteps ? Act.formatDistance(records.totalSteps, obj) : '—'}</b>
+          ${periodAvg != null ? `<small class="muted">~${Act.formatSteps(periodAvg)}/day</small>` : ''}
+        </span>
+      </div>` : `
+      <div class="act-record-row">
+        <span class="act-record-left">
+          <span class="act-record-ico">${ico('chart')}</span>
+          <span><strong>Daily average</strong><br><small class="muted">${isAllTimeRange ? 'all logged days' : 'logged days in period'}</small></span>
+        </span>
+        <span class="act-record-right">
+          <b>${periodAvg != null ? Act.formatSteps(periodAvg) : '—'}</b>
+          <small class="muted">steps / day</small>
+        </span>
+      </div>`}
+    </div>
   </section>`;
 
   document.getElementById('act-cal-prev').onclick = () => {
