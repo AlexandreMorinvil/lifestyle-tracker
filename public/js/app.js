@@ -188,7 +188,7 @@ const isActivityLogged = (key) => Act.hasActivityData(entries()[key]);
 const activityLoggedKeys = () => Act.activityLogKeys(entries());
 const isValidDateKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
 const dashboardHash = (key) => (!isValidDateKey(key) || key >= todayKey() ? '#/dashboard' : `#/dashboard/${key}`);
-const activityOverviewHash = (key) => (!isValidDateKey(key) || key >= todayKey() ? '#/activity/overview' : `#/activity/overview/${key}`);
+const activityOverviewHash = (key) => (!isValidDateKey(key) || key >= todayKey() ? '#/move/overview' : `#/move/overview/${key}`);
 const context = (asOf = todayKey()) => I.buildContext(entries(), state.settings, asOf);
 
 // ---------------- ui helpers ----------------
@@ -261,8 +261,8 @@ function closeSidebar() {
 function updateSidebarActive(view, arg) {
   const activeKey = view === 'home'
     ? 'home'
-    : view === 'activity'
-      ? 'activity'
+    : (view === 'move' || view === 'activity')
+      ? 'move'
       : view === 'profile'
         ? 'profile'
         : view === 'data'
@@ -818,9 +818,9 @@ const CATEGORIES = [
   },
   {
     id: 'activity',
-    name: 'Activity',
+    name: 'Move',
     icon: 'activity',
-    route: '#/activity/overview',
+    route: '#/move/overview',
     metrics: () => {
       const today = todayKey();
       const obj = Act.activityObjectives(state.settings);
@@ -2673,7 +2673,7 @@ function renderSettings(section, sub) {
     renderSleepSettingsHub();
     return;
   }
-  if (section === 'activity') {
+  if (section === 'move' || section === 'activity') {
     renderActivityGoals();
     return;
   }
@@ -2723,11 +2723,11 @@ function renderSettingsHub() {
         <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
       </a>
 
-      <a href="#/settings/activity" class="settings-card">
+      <a href="#/settings/move" class="settings-card">
         <span class="settings-card-ico is-activity">${ico('activity')}</span>
         <div class="settings-card-body">
           <div class="settings-card-head">
-            <h3>Activity goals</h3>
+            <h3>Move goals</h3>
             ${activityBadge}
           </div>
           <p class="muted small">Daily &amp; stretch step goals, weekly volume and active-days rhythm, and distance estimates.</p>
@@ -3592,7 +3592,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
   const todayBarPct = todaySteps != null ? Math.min(100, (todaySteps / Math.max(1, barScale)) * 100) : 0;
   const goalMarkerPct = obj.stretchGoal ? Math.min(98, (obj.dailyGoal / Math.max(1, barScale)) * 100) : null;
   const ringProgress = todaySteps != null ? Math.min(1, todaySteps / Math.max(1, obj.dailyGoal)) : 0;
-  const ringColor = todayStatus === 'stretch' ? '#fde68a' : todayStatus === 'goal' ? '#a7f3d0' : '#ffffff';
+  const ringColor = todayStatus === 'stretch' ? '#fde68a' : todayStatus === 'goal' ? '#ffffff' : 'rgba(255, 255, 255, .85)';
 
   // Mon–Sun bar chart scale
   const maxWeekVal = Math.max(
@@ -3734,10 +3734,10 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
     <div class="card">
       <div class="card-head">
         <h3>${ico('trophy')} Milestones &amp; records</h3>
-        <a href="#/activity/trends" class="small glance-link">Calendar &amp; trends →</a>
+        <a href="#/move/trends" class="small glance-link">Calendar &amp; trends →</a>
       </div>
       <div class="act-records-list">
-        <a href="${records.bestDay ? activityOverviewHash(records.bestDay.key) : '#/activity/trends'}" class="act-record-row">
+        <a href="${records.bestDay ? activityOverviewHash(records.bestDay.key) : '#/move/trends'}" class="act-record-row">
           <span class="act-record-left">
             <span class="act-record-ico">${ico('trophy')}</span>
             <span><strong>Best day</strong><br><small class="muted">${records.bestDay ? shortDate(records.bestDay.key) : 'No logs yet'}</small></span>
@@ -3747,7 +3747,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
             ${obj.showDistance && records.bestDay ? `<small class="muted">~${Act.formatDistance(records.bestDay.steps, obj)}</small>` : ''}
           </span>
         </a>
-        <a href="${records.bestWeek ? activityOverviewHash(records.bestWeek.weekStart) : '#/activity/trends'}" class="act-record-row">
+        <a href="${records.bestWeek ? activityOverviewHash(records.bestWeek.weekStart) : '#/move/trends'}" class="act-record-row">
           <span class="act-record-left">
             <span class="act-record-ico">${ico('activity')}</span>
             <span><strong>Best week</strong><br><small class="muted">${records.bestWeek ? `Week of ${shortDate(records.bestWeek.weekStart)}` : 'No logs yet'}</small></span>
@@ -3773,7 +3773,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
 
   ${ins.length ? `
   <section class="card">
-    <h3>${ico('bulb')} Activity insights</h3>
+    <h3>${ico('bulb')} Move insights</h3>
     <ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>
   </section>` : ''}`;
 
@@ -4071,7 +4071,7 @@ function renderActivityGoals() {
   const obj = Act.activityObjectives(state.settings);
   main.innerHTML = `
   <div class="page-head">
-    <h1>${ico('target')} Activity goals</h1>
+    <h1>${ico('target')} Move goals</h1>
     <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
   </div>
   <p class="muted">Set positive daily and weekly movement targets — rest days are part of a healthy rhythm, never penalized.</p>
@@ -4135,7 +4135,7 @@ function renderActivityGoals() {
     </section>
 
     <section class="card act-roadmap-card">
-      <h3>${ico('sparkles')} Built to grow with Activity</h3>
+      <h3>${ico('sparkles')} Built to grow with Move</h3>
       <p class="small muted" style="margin:0">Future additions planned for this category:</p>
       <ul class="act-roadmap-list">
         <li><b>Workouts &amp; active sessions:</b> quick "+ Log workout" flow and weekly workout targets alongside steps.</li>
@@ -4160,10 +4160,10 @@ function renderActivityGoals() {
   };
 
   document.getElementById('reset').onclick = async () => {
-    if (!confirm('Reset Activity goals to their default values?')) return;
+    if (!confirm('Reset Move goals to their default values?')) return;
     const resetPatch = Object.fromEntries(Object.keys(S.DEFAULT_ACTIVITY_OBJECTIVES).map((k) => [k, null]));
     await saveSettings({ objectives: resetPatch });
-    toast('Activity goals reset');
+    toast('Move goals reset');
     renderActivityGoals();
   };
 
@@ -4193,7 +4193,7 @@ function renderActivityGoals() {
           },
         },
       });
-      toast('Activity goals saved');
+      toast('Move goals saved');
       renderActivityGoals();
     } catch (err) {
       toast(`Could not save: ${esc(err.message)}`, 'error');
@@ -4217,9 +4217,9 @@ const CATEGORY_NAV_TABS = {
     { view: 'settings', href: '#/settings/sleep', icon: 'settings', label: 'Settings' },
   ],
   activity: [
-    { view: 'overview', href: '#/activity/overview', icon: 'dashboard', label: 'Overview' },
-    { view: 'trends', href: '#/activity/trends', icon: 'calendar', label: 'Calendar & Trends' },
-    { view: 'settings', href: '#/settings/activity', icon: 'target', label: 'Goals' },
+    { view: 'overview', href: '#/move/overview', icon: 'dashboard', label: 'Overview' },
+    { view: 'trends', href: '#/move/trends', icon: 'calendar', label: 'Calendar & Trends' },
+    { view: 'settings', href: '#/settings/move', icon: 'target', label: 'Goals' },
   ],
 };
 
@@ -4237,7 +4237,7 @@ function syncCategoryNav(category, activeView) {
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.view === activeView));
 }
 
-const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, activity: renderActivity, profile: renderProfile, data: renderData, settings: renderSettings };
+const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, move: renderActivity, activity: renderActivity, profile: renderProfile, data: renderData, settings: renderSettings };
 
 function currentRoute() {
   const [, name = 'home', arg, sub] = location.hash.split('/');
@@ -4254,8 +4254,8 @@ function route() {
   const isProfile = view === 'profile';
   const isData = view === 'data';
   const isSleepSettings = view === 'settings' && arg === 'sleep';
-  const isActivitySettings = view === 'settings' && arg === 'activity';
-  const isActivity = view === 'activity' || isActivitySettings;
+  const isActivitySettings = view === 'settings' && (arg === 'move' || arg === 'activity');
+  const isActivity = view === 'move' || view === 'activity' || isActivitySettings;
   const isGlobalSettings = view === 'settings' && !isSleepSettings && !isActivitySettings;
   const showCatNav = !isHome && !isProfile && !isData && !isGlobalSettings;
   const activeCategory = isActivity ? 'activity' : 'sleep';
@@ -4283,7 +4283,7 @@ function route() {
     } else if (isGlobalSettings) {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('settings')} <span>Settings</span>`;
     } else if (isActivity) {
-      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('activity')} <span>Activity</span>`;
+      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('activity')} <span>Move</span>`;
     } else if (!isHome) {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('moon')} <span>Sleep</span>`;
     }
@@ -4309,11 +4309,11 @@ function route() {
                 ? 'Sleep reminders · Sleep settings · Lifestyle Assistant'
                 : 'Sleep settings · Lifestyle Assistant')
             : isActivitySettings
-              ? 'Goals · Activity · Lifestyle Assistant'
-              : view === 'activity'
+              ? 'Goals · Move · Lifestyle Assistant'
+              : (view === 'move' || view === 'activity')
                 ? (['trends', 'stats', 'history'].includes(arg)
-                  ? 'Calendar & Trends · Activity · Lifestyle Assistant'
-                  : 'Activity · Lifestyle Assistant')
+                  ? 'Calendar & Trends · Move · Lifestyle Assistant'
+                  : 'Move · Lifestyle Assistant')
                 : view === 'goals'
                   ? 'Objectives · Sleep settings · Lifestyle Assistant'
                   : view === 'dashboard' && isValidDateKey(arg) && arg < todayKey()
@@ -4359,7 +4359,7 @@ window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     const { view, arg, sub } = currentRoute();
-    const isActivityTrends = view === 'activity' && ['trends', 'stats', 'history'].includes(arg);
+    const isActivityTrends = (view === 'move' || view === 'activity') && ['trends', 'stats', 'history'].includes(arg);
     if (view === 'stats' || view === 'dashboard' || isActivityTrends || (view === 'home' && state.homeView === 'summary')) {
       const y = window.scrollY;
       ROUTES[view](arg, sub);
@@ -4399,10 +4399,11 @@ const READ_ONLY_VIEWS = new Set(['home', 'dashboard', 'stats', 'history', 'data'
 store.onRemoteChange(() => {
   refreshStateFromStore();
   const { view, arg, sub } = currentRoute();
-  const isReadOnlyActivity = view === 'activity' && !activeStampModal;
+  const isReadOnlyActivity = (view === 'move' || view === 'activity') && !activeStampModal;
   const isReadOnlySettings = view === 'settings'
     && arg !== 'backend'
     && arg !== 'activity'
+    && arg !== 'move'
     && !(arg === 'sleep' && sub === 'objectives');
   if (READ_ONLY_VIEWS.has(view) || isReadOnlyActivity || isReadOnlySettings) {
     const y = window.scrollY;
