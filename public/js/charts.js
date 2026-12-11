@@ -47,7 +47,7 @@ const shortDate = (k) => fromKey(k).toLocaleDateString(undefined, { month: 'shor
  * series: [{ name, color, type: 'line'|'bar'|'area', values: (number|null)[], dashed }]
  * refs:   [{ y, label, color }]
  */
-export function timeChart(container, { keys, series, refs = [], yFormat = (v) => v, yMin, yMax, height = 220, invert = false, stacked = false }) {
+export function timeChart(container, { keys, series, refs = [], yFormat = (v) => v, xTooltipFormat, yMin, yMax, height = 220, invert = false, stacked = false }) {
   container.innerHTML = '';
   const width = Math.max(320, container.clientWidth || 600);
   const large = height >= 360;
@@ -148,7 +148,10 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
       .filter((s) => !s.hideInTooltip)
       .map((s) => `<div><span class="dot" style="background:${s.color}"></span>${s.name}: <b>${s.values[i] == null ? '—' : yFormat(s.values[i])}</b></div>`)
       .join('');
-    showTooltip(`<div class="tt-date">${fromKey(keys[i]).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</div>${rows}`, ev.clientX, ev.clientY);
+    const ttTitle = xTooltipFormat
+      ? xTooltipFormat(keys[i], i)
+      : fromKey(keys[i]).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    showTooltip(`<div class="tt-date">${ttTitle}</div>${rows}`, ev.clientX, ev.clientY);
   });
   overlay.addEventListener('mouseleave', () => {
     cursor.setAttribute('visibility', 'hidden');
@@ -156,8 +159,8 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
   });
 }
 
-/** GitHub-style calendar heatmap. values: {key: 0..100 | null}. */
-export function heatmap(container, { keys, values, onClick, label = (v) => `${v}`, fit = false, selectedKey = null }) {
+/** GitHub-style calendar heatmap. values: {key: number | null}. */
+export function heatmap(container, { keys, values, onClick, label = (v) => `${v}`, classFor = heatClass, fit = false, selectedKey = null }) {
   container.innerHTML = '';
   if (!keys.length) return;
   const first = fromKey(keys[0]);
@@ -199,7 +202,7 @@ export function heatmap(container, { keys, values, onClick, label = (v) => `${v}
     if (isSelected) selectedPos = { x, y };
     const rect = el('rect', {
       x, y, width: cell, height: cell, rx,
-      class: `hm ${heatClass(v)}${isSelected ? ' hm-selected' : ''}`,
+      class: `hm ${classFor(v, k)}${isSelected ? ' hm-selected' : ''}`,
       'data-day': k,
     }, svg);
     rect.addEventListener('mousemove', (ev) => showTooltip(`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : label(v, k)}`, ev.clientX, ev.clientY));

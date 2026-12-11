@@ -1,4 +1,6 @@
-// Pure activity statistics, scoring, streaks, and insights logic (no DOM access for unit testing).
+// Pure Activity domain logic: daily + stretch goals, weekly pace & streaks,
+// monthly calendar grids, personal records, distance estimates, and insights.
+// No DOM access so everything can be unit-tested with `node --test`.
 import {
   addDays,
   avg,
@@ -8,23 +10,70 @@ import {
   formatHours,
   fromKey,
   nightSleepHours,
-  streak,
-  tierScore,
-  tierStatus,
-  tiers,
+  toKey,
   weekStart,
 } from './stats.js';
 
-/** Entry fields managed by the Activity category. All other fields (Sleep, archived) are preserved untouched. */
+/** Entry fields managed by the Activity category. Sleep and archived fields are preserved untouched. */
 export const ACTIVITY_FIELDS = ['steps'];
-
-export const ACTIVITY_SCORE_WEIGHTS = {
-  steps: 100,
-};
 
 export function formatSteps(v) {
   if (v == null || Number.isNaN(Number(v))) return '—';
   return Math.round(Number(v)).toLocaleString();
+}
+
+export function formatCompactSteps(v) {
+  if (v == null || Number.isNaN(Number(v))) return '—';
+  const n = Math.round(Number(v));
+  if (n >= 100000) return `${Math.round(n / 1000)}k`;
+  if (n >= 10000) {
+    const k = n / 1000;
+    return `${Number.isInteger(k) ? k : k.toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(n);
+}
+
+/** Normalized Activity goals (reuses `objectives.steps.goal` and `ideal` as optional stretch target). */
+export function activityObjectives(settings = {}) {
+  const raw = settings?.objectives?.steps || {};
+  const dailyGoal = Number.isFinite(Number(raw.goal)) && Number(raw.goal) > 0 ? Math.round(Number(raw.goal)) : 7000;
+  const rawStretch = raw.ideal != null ? Number(raw.ideal) : 10000;
+  const stretchGoal = Number.isFinite(rawStretch) && rawStretch > dailyGoal ? Math.round(rawStretch) : null;
+  const rawWeekly = raw.weeklySteps != null ? Number(raw.weeklySteps) : dailyGoal * 7;
+  const weeklySteps = Number.isFinite(rawWeekly) && rawWeekly > 0 ? Math.round(rawWeekly) : dailyGoal * 7;
+  const rawActiveDays = raw.activeDaysPerWeek != null ? Number(raw.activeDaysPerWeek) : 5;
+  const activeDaysPerWeek = Number.isFinite(rawActiveDays)
+    ? Math.max(1, Math.min(7, Math.round(rawActiveDays)))
+    : 5;
+  const showDistance = raw.showDistance !== false;
+  const distanceUnit = raw.distanceUnit === 'mi' ? 'mi' : 'km';
+  const rawStride = raw.strideCm != null ? Number(raw.strideCm) : 76;
+  const strideCm = Number.isFinite(rawStride) && rawStride >= 30 && rawStride <= 150 ? Math.round(rawStride) : 76;
+
+  return {
+    dailyGoal,
+    stretchGoal,
+    weeklySteps,
+    activeDaysPerWeek,
+    showDistance,
+    distanceUnit,
+    strideCm,
+  };
+}
+
+/** Approximate walking distance from step count using configured stride length. */
+export function estimateDistance(steps, obj) {
+  if (steps == null || Number.isNaN(Number(steps))) return null;
+  const km = (Number(steps) * (obj.strideCm || 76)) / 100000;
+  return obj.distanceUnit === 'mi' ? km * 0.621371 : km;
+}
+
+export function formatDistance(steps, obj) {
+  const dist = estimateDistance(steps, obj);
+  if (dist == null) return '—';
+  const digits = dist >= 100 ? 0 : 1;
+  return `${dist.toFixed(digits)} ${obj.distanceUnit}`;
 }
 
 /** True when an entry holds a valid numeric steps count (0 counts as logged). */
@@ -43,7 +92,7 @@ export function activityLogKeys(entries) {
 
 /**
  * Returns an updated entry object (or null when empty) for `key` after setting or clearing
- * Activity fields, preserving all unrelated fields (Sleep fields and archived fields).
+ * Activity fields, preserving all unrelated fields (Sleep and archived fields).
  */
 export function mergeActivityLog(entries, key, { steps } = {}) {
   const existing = entries?.[key] || {};
@@ -56,209 +105,302 @@ export function mergeActivityLog(entries, key, { steps } = {}) {
   return Object.keys(next).length ? next : null;
 }
 
-/** All Activity metric values for a single day. */
-export function activityDayMetrics(entries, key) {
-  const e = entries?.[key];
-  return {
-    steps: hasActivityData(e) ? Number(e.steps) : null,
-  };
+export function daySteps(entries, key) {
+  return hasActivityData(entries?.[key]) ? Number(entries[key].steps) : null;
 }
 
-/** Daily Activity score (0..100) for `key`, or null when `key` is missing. */
-export function activityDayScore(entries, key, settings) {
-  if (!entries?.[key]) return null;
-  if (!hasActivityData(entries[key])) return { score: null, parts: {} };
-  const m = activityDayMetrics(entries, key);
-  const parts = {};
-  for (const metric of Object.keys(ACTIVITY_SCORE_WEIGHTS)) {
-    const s = tierScore(m[metric], tiers(settings.objectives, metric));
-    if (s != null) parts[metric] = s;
-  }
-  let total = 0;
-  let weight = 0;
-  for (const [k, s] of Object.entries(parts)) {
-    total += s * ACTIVITY_SCORE_WEIGHTS[k];
-    weight += ACTIVITY_SCORE_WEIGHTS[k];
-  }
-  if (!weight) return { score: null, parts };
-  return { score: Math.round(total / weight), parts };
+/**
+ * Positive 0..4 intensity level (no punitive "critical" failure state):
+ *   0 = quiet/rest day (< 25% of goal)
+ *   1 = moving (25%..59% of goal)
+ *   2 = active (60%..99% of goal)
+ *   3 = daily goal reached
+ *   4 = stretch / bonus goal reached
+ */
+export function stepIntensityLevel(steps, obj) {
+  if (steps == null || Number.isNaN(Number(steps))) return null;
+  const v = Number(steps);
+  if (obj.stretchGoal && v >= obj.stretchGoal) return 4;
+  if (v >= obj.dailyGoal) return 3;
+  if (v >= obj.dailyGoal * 0.6) return 2;
+  if (v >= obj.dailyGoal * 0.25) return 1;
+  return 0;
 }
 
-/** Aggregate Activity summary across a list of date keys. */
-export function activityPeriodSummary(entries, keys, settings) {
-  const tSteps = tiers(settings.objectives, 'steps');
-  const stepValues = [];
+const LEVEL_STATUS = ['quiet', 'moving', 'active', 'goal', 'stretch'];
+
+export function stepStatus(steps, obj) {
+  const lvl = stepIntensityLevel(steps, obj);
+  return lvl == null ? null : LEVEL_STATUS[lvl];
+}
+
+export const STEP_STATUS_LABELS = {
+  stretch: 'Stretch goal',
+  goal: 'Goal reached',
+  active: 'Getting close',
+  moving: 'Moving',
+  quiet: 'Rest / light day',
+};
+
+/** Full Mon–Sun week breakdown with weekly total, active days, and pace vs weekly target. */
+export function weekSummary(entries, mondayKey, settings, today) {
+  const obj = activityObjectives(settings);
+  const start = weekStart(mondayKey);
+  const end = addDays(start, 6);
+  const currentWeekStart = weekStart(today);
+  const isCurrentWeek = start === currentWeekStart;
+  const keys = dateRange(start, end);
+
   let totalSteps = 0;
-  let bestSteps = null;
-  let bestStepsKey = null;
-  let goalDays = 0;
-  let idealDays = 0;
-  const scores = [];
+  let loggedDays = 0;
+  let activeDays = 0;
+  let stretchDays = 0;
+  let bestDay = null;
+  let daysElapsed = 0;
 
-  for (const k of keys) {
-    const e = entries?.[k];
-    if (!hasActivityData(e)) continue;
-    const v = Number(e.steps);
-    stepValues.push(v);
-    totalSteps += v;
-    if (bestSteps == null || v > bestSteps) {
-      bestSteps = v;
-      bestStepsKey = k;
+  const days = keys.map((k, idx) => {
+    const isFuture = k > today;
+    const isToday = k === today;
+    if (!isFuture) daysElapsed++;
+    const steps = isFuture ? null : daySteps(entries, k);
+    const logged = steps != null;
+    const level = logged ? stepIntensityLevel(steps, obj) : null;
+    const status = logged ? LEVEL_STATUS[level] : null;
+    if (logged) {
+      totalSteps += steps;
+      loggedDays++;
+      if (steps >= obj.dailyGoal) activeDays++;
+      if (obj.stretchGoal && steps >= obj.stretchGoal) stretchDays++;
+      if (!bestDay || steps > bestDay.steps) bestDay = { key: k, steps };
     }
-    const st = tierStatus(v, tSteps);
-    if (st === 'ideal' || st === 'goal') goalDays++;
-    if (st === 'ideal') idealDays++;
-    const sc = activityDayScore(entries, k, settings)?.score ?? null;
-    if (sc != null) scores.push(sc);
-  }
+    return { key: k, dowIndex: idx, steps, logged, level, status, isToday, isFuture };
+  });
+
+  const elapsed = Math.max(1, daysElapsed);
+  const expectedByNow = Math.round((obj.weeklySteps / 7) * elapsed);
+  const paceDelta = totalSteps - expectedByNow;
+  const weeklyGoalMet = totalSteps >= obj.weeklySteps;
+  const activeDaysGoalMet = activeDays >= obj.activeDaysPerWeek;
+  const weekSuccess = weeklyGoalMet || activeDaysGoalMet;
+  const avgSteps = loggedDays ? totalSteps / loggedDays : null;
+  const progress = Math.min(1, totalSteps / Math.max(1, obj.weeklySteps));
+  const remainingSteps = Math.max(0, obj.weeklySteps - totalSteps);
 
   return {
-    days: keys.length,
-    logged: stepValues.length,
-    steps: avg(stepValues),
-    totalSteps: stepValues.length ? totalSteps : null,
-    bestSteps,
-    bestStepsKey,
-    goalDays,
-    idealDays,
-    score: avg(scores),
+    weekStart: start,
+    weekEnd: end,
+    isCurrentWeek,
+    daysElapsed: elapsed,
+    days,
+    totalSteps,
+    loggedDays,
+    activeDays,
+    stretchDays,
+    avgSteps,
+    bestDay,
+    expectedByNow,
+    paceDelta,
+    weeklyGoalMet,
+    activeDaysGoalMet,
+    weekSuccess,
+    progress,
+    remainingSteps,
   };
 }
 
-/** Monday-based weekly Activity summaries from `start` through `end`. */
-export function activityWeeklySummaries(entries, settings, start, end) {
+/**
+ * Consecutive weeks meeting either the weekly steps goal OR the weekly active-days goal.
+ * An in-progress current week that hasn't hit the goal yet does not break an active streak.
+ */
+export function weeklyStreak(entries, settings, today) {
+  const scoped = entriesUpTo(entries, today);
+  const keys = activityLogKeys(scoped);
+  if (!keys.length) return { current: 0, best: 0, totalGoalWeeks: 0 };
+
+  const firstWeek = weekStart(keys[0]);
+  const thisWeek = weekStart(today);
+  const weeks = [];
+  for (let w = firstWeek; w <= thisWeek; w = addDays(w, 7)) {
+    weeks.push(weekSummary(scoped, w, settings, today));
+  }
+
+  let best = 0;
+  let run = 0;
+  let totalGoalWeeks = 0;
+  for (const w of weeks) {
+    if (w.weekSuccess) {
+      run++;
+      totalGoalWeeks++;
+      best = Math.max(best, run);
+    } else if (!w.isCurrentWeek) {
+      run = 0;
+    }
+  }
+
+  let current = 0;
+  let idx = weeks.length - 1;
+  if (idx >= 0 && weeks[idx].isCurrentWeek && !weeks[idx].weekSuccess) {
+    idx--;
+  }
+  while (idx >= 0 && weeks[idx].weekSuccess) {
+    current++;
+    idx--;
+  }
+
+  return { current, best, totalGoalWeeks };
+}
+
+/** Monday-first monthly calendar grid + monthly totals for `(year, month)` (`month`: 0..11). */
+export function monthCalendarData(entries, year, month, settings, today) {
+  const obj = activityObjectives(settings);
+  const firstDate = new Date(year, month, 1);
+  const lastDate = new Date(year, month + 1, 0);
+  const daysInMonth = lastDate.getDate();
+  const leadingBlanks = (firstDate.getDay() + 6) % 7;
+
+  const cells = [];
+  for (let i = 0; i < leadingBlanks; i++) cells.push({ blank: true });
+
+  let totalSteps = 0;
+  let loggedDays = 0;
+  let activeDays = 0;
+  let stretchDays = 0;
+  let bestDay = null;
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = toKey(new Date(year, month, d));
+    const isFuture = key > today;
+    const isToday = key === today;
+    const steps = isFuture ? null : daySteps(entries, key);
+    const logged = steps != null;
+    const level = logged ? stepIntensityLevel(steps, obj) : null;
+    const status = logged ? LEVEL_STATUS[level] : null;
+    const goalProgress = logged ? Math.min(1, steps / Math.max(1, obj.dailyGoal)) : 0;
+
+    if (logged) {
+      totalSteps += steps;
+      loggedDays++;
+      if (steps >= obj.dailyGoal) activeDays++;
+      if (obj.stretchGoal && steps >= obj.stretchGoal) stretchDays++;
+      if (!bestDay || steps > bestDay.steps) bestDay = { key, steps };
+    }
+
+    cells.push({
+      blank: false,
+      day: d,
+      key,
+      isFuture,
+      isToday,
+      steps,
+      logged,
+      level,
+      status,
+      goalProgress,
+    });
+  }
+
+  while (cells.length % 7 !== 0) cells.push({ blank: true });
+
+  return {
+    year,
+    month,
+    daysInMonth,
+    cells,
+    totalSteps,
+    loggedDays,
+    activeDays,
+    stretchDays,
+    avgSteps: loggedDays ? totalSteps / loggedDays : null,
+    bestDay,
+  };
+}
+
+/** Weekly volume series between `start` and `end` (Monday-based). */
+export function activityWeeklySeries(entries, settings, start, end, today = end) {
   const weeks = [];
   for (let w = weekStart(start); w <= end; w = addDays(w, 7)) {
-    const keys = dateRange(w, addDays(w, 6)).filter((k) => k >= start && k <= end);
-    weeks.push({ week: w, ...activityPeriodSummary(entries, keys, settings) });
+    weeks.push(weekSummary(entries, w, settings, today));
   }
   return weeks;
 }
 
-/**
- * Average daily steps over the past `days` days ending on `today`, plus how the most recent
- * logged day in that window affected the average ('up' | 'down' | 'flat' | null).
- */
-export function recentStepsTrend(entries, today, { days = 14, flatThreshold = 50 } = {}) {
-  const keys = dateRange(addDays(today, -(days - 1)), today);
-  const logged = [];
-  for (const k of keys) {
-    if (hasActivityData(entries?.[k])) {
-      logged.push({ key: k, steps: Number(entries[k].steps) });
-    }
-  }
-  if (!logged.length) {
-    return { average: null, previous: null, delta: null, direction: null, lastKey: null, lastSteps: null, count: 0 };
-  }
-  const average = avg(logged.map((d) => d.steps));
-  const last = logged.at(-1);
-  if (logged.length < 2) {
-    return { average, previous: null, delta: null, direction: null, lastKey: last.key, lastSteps: last.steps, count: 1 };
-  }
-  const previous = avg(logged.slice(0, -1).map((d) => d.steps));
-  const delta = average - previous;
-  const eps = 1e-9;
-  const direction = delta >= flatThreshold - eps
-    ? 'up'
-    : delta <= -(flatThreshold - eps)
-      ? 'down'
-      : 'flat';
-  return { average, previous, delta, direction, lastKey: last.key, lastSteps: last.steps, count: logged.length };
-}
-
-/** Precomputes everything the Activity dashboard needs in a single pass, strictly as of `today`. */
-export function buildActivityContext(entries, settings, today) {
+/** Personal records and cumulative milestones strictly as of `today`. */
+export function activityRecords(entries, settings, today) {
   const scoped = entriesUpTo(entries, today);
-  const allKeys = activityLogKeys(scoped);
-  const first = allKeys[0] || today;
-  const keys = dateRange(first < today ? first : today, today);
-  const tSteps = tiers(settings.objectives, 'steps');
+  const obj = activityObjectives(settings);
+  const keys = activityLogKeys(scoped);
+  if (!keys.length) {
+    return {
+      bestDay: null,
+      bestWeek: null,
+      currentMonthTotal: 0,
+      currentMonthLogged: 0,
+      allTimeSteps: 0,
+      totalLoggedDays: 0,
+      totalActiveDays: 0,
+      lastLogged: null,
+    };
+  }
 
-  const scores = Object.fromEntries(keys.map((k) => [k, activityDayScore(scoped, k, settings)?.score ?? null]));
+  let bestDay = null;
+  let allTimeSteps = 0;
+  let totalActiveDays = 0;
+  let currentMonthTotal = 0;
+  let currentMonthLogged = 0;
+  const monthPrefix = today.slice(0, 7);
+  const weekTotals = new Map();
 
-  const goalOk = (k) => {
-    if (!hasActivityData(scoped[k])) return null;
-    return ['ideal', 'goal'].includes(tierStatus(Number(scoped[k].steps), tSteps));
-  };
-  const idealOk = (k) => {
-    if (!hasActivityData(scoped[k])) return null;
-    return tierStatus(Number(scoped[k].steps), tSteps) === 'ideal';
-  };
-
-  const streaks = {
-    goal: streak(keys, goalOk, today),
-    ideal: streak(keys, idealOk, today),
-    logging: streak(keys, (k) => hasActivityData(scoped[k]) || null, today),
-  };
-
-  let bestSteps = null;
-  let bestStepsKey = null;
-  for (const k of allKeys) {
-    const v = Number(scoped[k].steps);
-    if (bestSteps == null || v > bestSteps) {
-      bestSteps = v;
-      bestStepsKey = k;
+  for (const k of keys) {
+    const steps = Number(scoped[k].steps);
+    allTimeSteps += steps;
+    if (steps >= obj.dailyGoal) totalActiveDays++;
+    if (!bestDay || steps > bestDay.steps) bestDay = { key: k, steps };
+    if (k.startsWith(monthPrefix)) {
+      currentMonthTotal += steps;
+      currentMonthLogged++;
     }
+    const ws = weekStart(k);
+    const cur = weekTotals.get(ws) || { weekStart: ws, totalSteps: 0, activeDays: 0, loggedDays: 0 };
+    cur.totalSteps += steps;
+    cur.loggedDays++;
+    if (steps >= obj.dailyGoal) cur.activeDays++;
+    weekTotals.set(ws, cur);
+  }
+
+  let bestWeek = null;
+  for (const w of weekTotals.values()) {
+    if (!bestWeek || w.totalSteps > bestWeek.totalSteps) bestWeek = w;
   }
 
   return {
-    entries: scoped,
-    settings,
-    today,
-    keys,
-    scores,
-    streaks,
-    bestSteps,
-    bestStepsKey,
-    loggedDays: allKeys.length,
-    lastLogged: allKeys.at(-1) ?? null,
+    bestDay,
+    bestWeek,
+    currentMonthTotal,
+    currentMonthLogged,
+    allTimeSteps,
+    totalLoggedDays: keys.length,
+    totalActiveDays,
+    lastLogged: keys.at(-1) ?? null,
   };
 }
 
-/** Weekly focus tip when recent steps average is below ideal. */
-export function activityWeeklyFocus(entries, settings, today) {
-  const scoped = entriesUpTo(entries, today);
-  const keys = dateRange(addDays(today, -6), today);
-  const sum = activityPeriodSummary(scoped, keys, settings);
-  if (sum.score == null) return null;
-  const score = Math.round(sum.score);
-  const tSteps = tiers(settings.objectives, 'steps');
-  let tip;
-  if (score >= 85) {
-    tip = `You're averaging ${formatSteps(sum.steps)} steps/day this week — great momentum. Keep protecting your daily walking routine.`;
-  } else if (sum.steps != null && tSteps && sum.steps < tSteps.goal) {
-    const gap = Math.max(0, Math.round(tSteps.goal - sum.steps));
-    tip = `You're about ${formatSteps(gap)} steps/day shy of your ${formatSteps(tSteps.goal)} goal. A 20-minute walk after lunch or taking calls on foot adds ~2,500 steps.`;
-  } else {
-    tip = 'Add a 20-minute walk after lunch or take calls on foot — it is about 2,500 steps toward your ideal target.';
-  }
-  return { metric: 'steps', label: 'daily steps', score, tip };
-}
-
-/** Human-readable insights for Activity comparing weeks, weekday vs weekend, and sleep correlation. */
+/** Momentum-focused insights comparing recent weeks, weekday/weekend rhythm, and sleep. */
 export function activityInsights(entries, settings, today) {
   const scoped = entriesUpTo(entries, today);
+  const obj = activityObjectives(settings);
   const out = [];
-  const thisWeek = dateRange(addDays(today, -6), today);
-  const lastWeek = dateRange(addDays(today, -13), addDays(today, -7));
-  const a = activityPeriodSummary(scoped, thisWeek, settings);
-  const b = activityPeriodSummary(scoped, lastWeek, settings);
 
-  if (a.steps != null && b.steps != null && b.steps > 0) {
-    const pct = Math.round(((a.steps - b.steps) / b.steps) * 100);
+  const curWeekStart = weekStart(today);
+  const prevWeekStart = addDays(curWeekStart, -7);
+  const curW = weekSummary(scoped, curWeekStart, settings, today);
+  const prevW = weekSummary(scoped, prevWeekStart, settings, today);
+
+  if (curW.avgSteps != null && prevW.avgSteps != null && prevW.avgSteps > 0) {
+    const pct = Math.round(((curW.avgSteps - prevW.avgSteps) / prevW.avgSteps) * 100);
     if (Math.abs(pct) >= 5) {
       out.push({
         good: pct > 0,
-        text: `Steps are ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% vs last week (avg ${formatSteps(a.steps)}/day).`,
-      });
-    }
-  }
-  if (a.score != null && b.score != null) {
-    const d = Math.round(a.score - b.score);
-    if (Math.abs(d) >= 3) {
-      out.push({
-        good: d > 0,
-        text: `Average activity score ${d > 0 ? 'improved' : 'dropped'} by ${Math.abs(d)} points vs last week.`,
+        text: `Daily average is ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% vs last week (${formatSteps(curW.avgSteps)} vs ${formatSteps(prevW.avgSteps)} steps/day).`,
       });
     }
   }
@@ -280,49 +422,44 @@ export function activityInsights(entries, settings, today) {
     });
   }
 
-  const tSteps = tiers(settings.objectives, 'steps');
-  if (tSteps) {
-    const sleepCorr = compareBy(
-      all,
-      (k) => Number(scoped[k].steps) >= tSteps.goal,
-      (k) => nightSleepHours(scoped, k),
-    );
-    if (sleepCorr.nYes >= 3 && sleepCorr.nNo >= 3 && Math.abs(sleepCorr.yes - sleepCorr.no) >= 0.25) {
-      const moreSleep = sleepCorr.yes > sleepCorr.no;
-      out.push({
-        good: moreSleep,
-        text: `After hitting your steps goal, you sleep ${formatHours(Math.abs(sleepCorr.yes - sleepCorr.no))} ${moreSleep ? 'more' : 'less'} that night (${formatHours(sleepCorr.yes)} vs ${formatHours(sleepCorr.no)}).`,
-      });
-    }
+  const sleepCorr = compareBy(
+    all,
+    (k) => Number(scoped[k].steps) >= obj.dailyGoal,
+    (k) => nightSleepHours(scoped, k),
+  );
+  if (sleepCorr.nYes >= 3 && sleepCorr.nNo >= 3 && Math.abs(sleepCorr.yes - sleepCorr.no) >= 0.25) {
+    const moreSleep = sleepCorr.yes > sleepCorr.no;
+    out.push({
+      good: moreSleep,
+      text: `On days you hit your ${formatSteps(obj.dailyGoal)} steps goal, you sleep ${formatHours(Math.abs(sleepCorr.yes - sleepCorr.no))} ${moreSleep ? 'more' : 'less'} that night (${formatHours(sleepCorr.yes)} vs ${formatHours(sleepCorr.no)}).`,
+    });
   }
 
   return out;
 }
 
-/** Short encouraging message for the Activity dashboard hero. */
-export function activityMotivationMessage(ctx) {
-  const { streaks, entries, today, settings } = ctx;
-  const tSteps = tiers(settings.objectives, 'steps');
-  if (!ctx.loggedDays) return 'Welcome! Log your first day of steps to start tracking your activity.';
-  if (!hasActivityData(entries[today])) {
-    if (streaks.goal.current > 0) {
-      return `${streaks.goal.current}-day steps goal streak — log today's steps to keep it going.`;
-    }
-    if (streaks.logging.current > 0) {
-      return `${streaks.logging.current}-day logging streak — log today's steps to keep it going.`;
-    }
-    return `Welcome back! Your last activity log was on ${ctx.lastLogged}. Log today's steps to pick up where you left off.`;
+/** Positive, human copy for the Overview progress card. */
+export function activityOverviewMessage(todaySteps, week, obj, hasAnyHistory) {
+  if (!hasAnyHistory) {
+    return 'Tap below to record your first day of steps — weekly pace and streaks will build automatically.';
   }
-  const steps = Number(entries[today].steps);
-  const st = tierStatus(steps, tSteps);
-  if (st === 'ideal') return `Crushed it — ${formatSteps(steps)} steps today! Keep this active momentum going.`;
-  if (st === 'goal') {
-    const toIdeal = tSteps ? Math.max(0, Math.round(tSteps.ideal - steps)) : 0;
-    return toIdeal > 0
-      ? `Steps goal reached! ${formatSteps(toIdeal)} more steps to reach your ideal target.`
-      : 'Steps goal reached! Solid consistency today.';
+  if (todaySteps == null) {
+    if (week.weeklyGoalMet) return `Weekly step goal already hit (${formatSteps(week.totalSteps)} steps)! Tap to log today whenever you're ready.`;
+    if (week.activeDaysGoalMet) return `You've hit ${week.activeDays}/${obj.activeDaysPerWeek} active days this week! Log today's steps to add to your total.`;
+    return 'No steps logged yet today — tap to enter your step count.';
   }
-  const toGoal = tSteps ? Math.max(0, Math.round(tSteps.goal - steps)) : 0;
-  if (toGoal > 0) return `${formatSteps(steps)} steps logged — ${formatSteps(toGoal)} more to hit your daily goal.`;
-  return `${formatSteps(steps)} steps logged today.`;
+  if (obj.stretchGoal && todaySteps >= obj.stretchGoal) {
+    return `Stretch goal crushed — ${formatSteps(todaySteps)} steps today!`;
+  }
+  if (todaySteps >= obj.dailyGoal) {
+    if (obj.stretchGoal) {
+      return `Daily goal reached! ${formatSteps(obj.stretchGoal - todaySteps)} more steps for your stretch goal.`;
+    }
+    return `Daily goal reached — ${formatSteps(todaySteps)} steps today!`;
+  }
+  const toGoal = Math.max(0, obj.dailyGoal - todaySteps);
+  if (todaySteps >= obj.dailyGoal * 0.6) {
+    return `Almost there — just ${formatSteps(toGoal)} more steps to hit your daily goal.`;
+  }
+  return `${formatSteps(toGoal)} steps to go for today's goal. Every walk counts!`;
 }

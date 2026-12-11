@@ -51,7 +51,9 @@ test('merged settings expose active sleep and activity objectives while excludin
     objectives: { steps: { ideal: 12000 }, phone: { ideal: 90 }, sleepHours: { ideal: 9 } },
     habits: [{ id: 'x' }],
   });
-  assert.deepEqual(merged.objectives.steps, { ideal: 12000, goal: 7000, critical: 2000 });
+  assert.equal(merged.objectives.steps.ideal, 12000);
+  assert.equal(merged.objectives.steps.goal, 7000);
+  assert.equal(merged.objectives.steps.weeklySteps, 49000);
   assert.equal(merged.objectives.phone, undefined);
   assert.equal(merged.habits, undefined);
   assert.deepEqual(merged.objectives.sleepHours, { ideal: 9, goal: 7, critical: 4 });

@@ -10,7 +10,15 @@ export const DEFAULT_SLEEP_OBJECTIVES = {
 };
 
 export const DEFAULT_ACTIVITY_OBJECTIVES = {
-  steps: { ideal: 10000, goal: 7000, critical: 2000 },
+  steps: {
+    goal: 7000,
+    ideal: 10000,
+    weeklySteps: 49000,
+    activeDaysPerWeek: 5,
+    showDistance: true,
+    distanceUnit: 'km',
+    strideCm: 76,
+  },
 };
 
 export const DEFAULT_OBJECTIVES = {

@@ -5,143 +5,147 @@ import * as Act from '../public/shared/activity.js';
 
 const settings = S.mergeSettings({});
 
-test('hasActivityData and activityLogKeys detect numeric steps including 0 and ignore sleep-only entries', () => {
-  assert.equal(Act.hasActivityData({ steps: 0 }), true);
-  assert.equal(Act.hasActivityData({ steps: 8500 }), true);
-  assert.equal(Act.hasActivityData({ wake: '07:00', bedtime: '23:00' }), false);
-  assert.equal(Act.hasActivityData({ steps: null }), false);
-  assert.equal(Act.hasActivityData({ steps: '' }), false);
-  assert.equal(Act.hasActivityData(undefined), false);
+test('activityObjectives normalizes daily, optional stretch, weekly volume, active days, and distance config', () => {
+  const def = Act.activityObjectives(settings);
+  assert.deepEqual(def, {
+    dailyGoal: 7000,
+    stretchGoal: 10000,
+    weeklySteps: 49000,
+    activeDaysPerWeek: 5,
+    showDistance: true,
+    distanceUnit: 'km',
+    strideCm: 76,
+  });
 
-  const entries = {
-    '2026-01-03': { steps: 9200 },
-    '2026-01-01': { wake: '07:00' },
-    '2026-01-02': { wake: '07:00', steps: 0 },
-  };
-  assert.deepEqual(Act.activityLogKeys(entries), ['2026-01-02', '2026-01-03']);
+  // Stretch disabled when set to 0 or <= dailyGoal
+  const noStretch = Act.activityObjectives({ objectives: { steps: { goal: 8000, ideal: 0, distanceUnit: 'mi', showDistance: false } } });
+  assert.equal(noStretch.dailyGoal, 8000);
+  assert.equal(noStretch.stretchGoal, null);
+  assert.equal(noStretch.distanceUnit, 'mi');
+  assert.equal(noStretch.showDistance, false);
 });
 
-test('mergeActivityLog updates or clears steps while preserving sleep and archived fields', () => {
+test('hasActivityData, activityLogKeys, and mergeActivityLog manage steps while preserving sleep and archived fields', () => {
+  assert.equal(Act.hasActivityData({ steps: 0 }), true);
+  assert.equal(Act.hasActivityData({ steps: 8500 }), true);
+  assert.equal(Act.hasActivityData({ wake: '07:00' }), false);
+  assert.equal(Act.hasActivityData({ steps: null }), false);
+
   const entries = {
     '2026-01-01': { wake: '07:00', bedtime: '23:00', sport: 'Run', steps: 5000 },
-    '2026-01-02': { steps: 6000 },
+    '2026-01-02': { steps: 0 },
+    '2026-01-03': { wake: '07:00' },
   };
+  assert.deepEqual(Act.activityLogKeys(entries), ['2026-01-01', '2026-01-02']);
 
-  assert.deepEqual(Act.mergeActivityLog(entries, '2026-01-01', { steps: 8450 }), {
+  assert.deepEqual(Act.mergeActivityLog(entries, '2026-01-01', { steps: 9200 }), {
     wake: '07:00',
     bedtime: '23:00',
     sport: 'Run',
-    steps: 8450,
+    steps: 9200,
   });
-
-  // Clearing steps preserves sleep and archived fields
   assert.deepEqual(Act.mergeActivityLog(entries, '2026-01-01', { steps: null }), {
     wake: '07:00',
     bedtime: '23:00',
     sport: 'Run',
   });
-
-  // Clearing steps on a steps-only day returns null
   assert.equal(Act.mergeActivityLog(entries, '2026-01-02', { steps: null }), null);
-
-  // Creating a new entry on an unlogged date
-  assert.deepEqual(Act.mergeActivityLog(entries, '2026-01-03', { steps: 10000 }), { steps: 10000 });
 });
 
-test('activityDayScore scores daily steps against ideal / goal / critical tiers', () => {
+test('stepIntensityLevel and stepStatus use a positive 5-level ramp without critical failures', () => {
+  const obj = Act.activityObjectives(settings); // goal 7000, stretch 10000
+  assert.equal(Act.stepIntensityLevel(null, obj), null);
+  assert.equal(Act.stepStatus(1000, obj), 'quiet');   // < 25% of 7000
+  assert.equal(Act.stepStatus(2500, obj), 'moving');  // 25%..59%
+  assert.equal(Act.stepStatus(5000, obj), 'active');  // 60%..99%
+  assert.equal(Act.stepStatus(7000, obj), 'goal');    // >= 7000
+  assert.equal(Act.stepStatus(10500, obj), 'stretch'); // >= 10000
+});
+
+test('formatCompactSteps and formatDistance format values cleanly', () => {
+  assert.equal(Act.formatCompactSteps(850), '850');
+  assert.equal(Act.formatCompactSteps(7000), '7k');
+  assert.equal(Act.formatCompactSteps(8420), '8.4k');
+  assert.equal(Act.formatCompactSteps(49000), '49k');
+
+  const kmObj = Act.activityObjectives(settings);
+  assert.equal(Act.formatDistance(10000, kmObj), '7.6 km');
+  const miObj = Act.activityObjectives({ objectives: { steps: { distanceUnit: 'mi', strideCm: 76 } } });
+  assert.equal(Act.formatDistance(10000, miObj), '4.7 mi');
+});
+
+test('weekSummary computes Mon–Sun strip, weekly pace, active days, and weekly goal status', () => {
+  // 2026-01-05 is Monday, 2026-01-07 is Wednesday (daysElapsed = 3)
+  const entries = {
+    '2026-01-05': { steps: 10500 }, // Mon (stretch)
+    '2026-01-06': { steps: 3000 },  // Tue (rest/light)
+    '2026-01-07': { steps: 9500 },  // Wed (goal)
+    '2026-01-08': { steps: 12000 }, // Thu (future relative to Wed, must be excluded)
+  };
+  const w = Act.weekSummary(entries, '2026-01-05', settings, '2026-01-07');
+  assert.equal(w.weekStart, '2026-01-05');
+  assert.equal(w.weekEnd, '2026-01-11');
+  assert.equal(w.isCurrentWeek, true);
+  assert.equal(w.daysElapsed, 3);
+  assert.equal(w.totalSteps, 23000);
+  assert.equal(w.loggedDays, 3);
+  assert.equal(w.activeDays, 2);
+  assert.equal(w.stretchDays, 1);
+  assert.equal(w.expectedByNow, 21000); // 49000 / 7 * 3
+  assert.equal(w.paceDelta, 2000); // ahead of pace even with a low Tuesday
+  assert.equal(w.days[3].isFuture, true);
+  assert.equal(w.days[3].steps, null);
+});
+
+test('weeklyStreak counts consecutive successful weeks and survives rest days and an in-progress current week', () => {
+  const entries = {};
+  // Week 1 (2026-01-05..11): 5 active days of 7000 (35k total, activeDaysGoalMet = true!)
+  for (const k of S.dateRange('2026-01-05', '2026-01-09')) entries[k] = { steps: 7000 };
+  // Sat/Sun rest days (0 or unlogged) -> still counts as a successful week!
+
+  // Week 2 (2026-01-12..18): 4 huge days = 52k total (weeklyGoalMet = true, even with 3 rest days!)
+  for (const k of S.dateRange('2026-01-12', '2026-01-15')) entries[k] = { steps: 13000 };
+
+  // Week 3 (2026-01-19..25): in progress on Tuesday 2026-01-20 with 1 day logged
+  entries['2026-01-19'] = { steps: 8000 };
+
+  const st = Act.weeklyStreak(entries, settings, '2026-01-20');
+  assert.deepEqual(st, { current: 2, best: 2, totalGoalWeeks: 2 });
+});
+
+test('monthCalendarData builds Monday-first grid and monthly aggregates', () => {
+  // January 2026 starts on Thursday (leadingBlanks = 3)
   const entries = {
     '2026-01-01': { steps: 10000 },
-    '2026-01-02': { steps: 7000 },
-    '2026-01-03': { steps: 4500 },
-    '2026-01-04': { steps: 1500 },
-    '2026-01-05': { wake: '07:00' },
+    '2026-01-02': { steps: 7500 },
+    '2026-01-15': { steps: 4000 },
   };
-  assert.equal(Act.activityDayScore(entries, '2026-01-01', settings).score, 100);
-  assert.equal(Act.activityDayScore(entries, '2026-01-02', settings).score, 75);
-  assert.equal(Act.activityDayScore(entries, '2026-01-03', settings).score, 38);
-  assert.equal(Act.activityDayScore(entries, '2026-01-04', settings).score, 0);
-  assert.equal(Act.activityDayScore(entries, '2026-01-05', settings).score, null);
-  assert.equal(Act.activityDayScore(entries, '2026-01-06', settings), null);
+  const cal = Act.monthCalendarData(entries, 2026, 0, settings, '2026-01-20');
+  assert.equal(cal.daysInMonth, 31);
+  assert.equal(cal.cells.filter((c) => !c.blank).length, 31);
+  assert.equal(cal.cells.length % 7, 0);
+  assert.equal(cal.cells[0].blank, true);
+  assert.equal(cal.cells[3].day, 1);
+  assert.equal(cal.cells[3].steps, 10000);
+  assert.equal(cal.totalSteps, 21500);
+  assert.equal(cal.activeDays, 2);
+  assert.equal(cal.stretchDays, 1);
+  assert.deepEqual(cal.bestDay, { key: '2026-01-01', steps: 10000 });
 });
 
-test('activityPeriodSummary and activityWeeklySummaries aggregate steps and goal hit counts', () => {
-  const entries = {
-    '2026-01-05': { steps: 11000 }, // Mon (ideal)
-    '2026-01-06': { steps: 7500 },  // Tue (goal)
-    '2026-01-07': { steps: 4000 },  // Wed (warning)
-    '2026-01-08': { wake: '07:00' }, // Thu (sleep only)
-  };
-  const keys = S.dateRange('2026-01-05', '2026-01-08');
-  const sum = Act.activityPeriodSummary(entries, keys, settings);
-  assert.equal(sum.days, 4);
-  assert.equal(sum.logged, 3);
-  assert.equal(sum.steps, 7500);
-  assert.equal(sum.totalSteps, 22500);
-  assert.equal(sum.bestSteps, 11000);
-  assert.equal(sum.bestStepsKey, '2026-01-05');
-  assert.equal(sum.goalDays, 2);
-  assert.equal(sum.idealDays, 1);
-
-  const weeks = Act.activityWeeklySummaries(entries, settings, '2026-01-05', '2026-01-08');
-  assert.equal(weeks.length, 1);
-  assert.equal(weeks[0].week, '2026-01-05');
-  assert.equal(weeks[0].totalSteps, 22500);
-});
-
-test('recentStepsTrend computes 14-day steps average and up/down/flat direction', () => {
-  const today = '2026-01-20';
-  assert.deepEqual(Act.recentStepsTrend({}, today), {
-    average: null, previous: null, delta: null, direction: null, lastKey: null, lastSteps: null, count: 0,
-  });
-
-  const oneDay = Act.recentStepsTrend({ '2026-01-20': { steps: 8000 } }, today);
-  assert.equal(oneDay.average, 8000);
-  assert.equal(oneDay.direction, null);
-
-  const base = { '2026-01-06': { steps: 20000 } }; // outside 14-day window
-  for (const k of S.dateRange('2026-01-07', '2026-01-19')) base[k] = { steps: 7000 };
-
-  const up = Act.recentStepsTrend({ ...base, '2026-01-20': { steps: 10000 } }, today);
-  assert.equal(up.count, 14);
-  assert.equal(up.direction, 'up');
-  assert.equal(up.lastKey, '2026-01-20');
-
-  const down = Act.recentStepsTrend({ ...base, '2026-01-20': { steps: 3000 } }, today);
-  assert.equal(down.direction, 'down');
-
-  const flat = Act.recentStepsTrend({ ...base, '2026-01-20': { steps: 7200 } }, today);
-  assert.equal(flat.direction, 'flat');
-});
-
-test('buildActivityContext and activityInsights isolate stats strictly as of a past date', () => {
-  const entries = {
-    '2026-01-01': { steps: 8000 },
-    '2026-01-02': { steps: 10500 },
-    '2026-01-03': { steps: 11000 },
-    // Future dates after 2026-01-03
-    '2026-01-04': { steps: 1000 },
-    '2026-01-05': { steps: 1000 },
-  };
-
-  const ctx = Act.buildActivityContext(entries, settings, '2026-01-03');
-  assert.equal(ctx.loggedDays, 3);
-  assert.equal(ctx.lastLogged, '2026-01-03');
-  assert.deepEqual(ctx.streaks.goal, { current: 3, best: 3 });
-  assert.deepEqual(ctx.streaks.ideal, { current: 2, best: 2 });
-  assert.deepEqual(ctx.streaks.logging, { current: 3, best: 3 });
-  assert.equal(ctx.bestSteps, 11000);
-  assert.equal(ctx.bestStepsKey, '2026-01-03');
-
-  const scoped = S.entriesUpTo(entries, '2026-01-03');
-  assert.deepEqual(Act.activityInsights(entries, settings, '2026-01-03'), Act.activityInsights(scoped, settings, '2026-01-03'));
-  assert.deepEqual(Act.activityWeeklyFocus(entries, settings, '2026-01-03'), Act.activityWeeklyFocus(scoped, settings, '2026-01-03'));
-});
-
-test('activityInsights compares week-over-week steps changes', () => {
+test('activityRecords and activityInsights stay scoped as of today', () => {
   const entries = {};
-  for (const k of S.dateRange('2026-01-01', '2026-01-07')) entries[k] = { steps: 5000 };
-  for (const k of S.dateRange('2026-01-08', '2026-01-14')) entries[k] = { steps: 8000 };
+  for (const k of S.dateRange('2026-01-05', '2026-01-11')) entries[k] = { steps: 5000 };
+  for (const k of S.dateRange('2026-01-12', '2026-01-18')) entries[k] = { steps: 8500 };
+  entries['2026-01-15'] = { steps: 14000 };
+  // Future day after viewing date
+  entries['2026-01-25'] = { steps: 25000 };
 
-  const ins = Act.activityInsights(entries, settings, '2026-01-14');
-  assert.ok(ins.some((i) => i.good && i.text.includes('Steps are up 60% vs last week')));
+  const rec = Act.activityRecords(entries, settings, '2026-01-18');
+  assert.deepEqual(rec.bestDay, { key: '2026-01-15', steps: 14000 });
+  assert.equal(rec.bestWeek.weekStart, '2026-01-12');
+  assert.equal(rec.bestWeek.totalSteps, 6 * 8500 + 14000);
+
+  const ins = Act.activityInsights(entries, settings, '2026-01-18');
+  assert.ok(ins.some((i) => i.good && i.text.includes('Daily average is up')));
 });
