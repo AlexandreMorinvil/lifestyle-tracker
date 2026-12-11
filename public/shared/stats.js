@@ -1,12 +1,21 @@
 // Pure sleep statistics / scoring logic. No DOM access so it can be unit-tested with `node --test`.
 
-export const DEFAULT_OBJECTIVES = {
+export const DEFAULT_SLEEP_OBJECTIVES = {
   sleepHours: { ideal: 8, goal: 7, critical: 4 },
   sleepNeed: 7,
   bedtime: { ideal: '22:30', goal: '23:00', critical: '01:00' },
   wake: { ideal: '05:30', goal: '07:00', critical: '10:00' },
   outOfBed: { ideal: 1, goal: 5, critical: 30 },
   screenInBed: { ideal: 0, goal: 15, critical: 90 },
+};
+
+export const DEFAULT_ACTIVITY_OBJECTIVES = {
+  steps: { ideal: 10000, goal: 7000, critical: 2000 },
+};
+
+export const DEFAULT_OBJECTIVES = {
+  ...DEFAULT_SLEEP_OBJECTIVES,
+  ...DEFAULT_ACTIVITY_OBJECTIVES,
 };
 
 export const DEFAULT_SETTINGS = {

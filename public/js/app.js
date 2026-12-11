@@ -1,4 +1,5 @@
 import * as S from '../shared/stats.js';
+import * as Act from '../shared/activity.js';
 import * as I from '../shared/insights.js';
 import * as A from '../shared/assisted.js';
 import * as R from '../shared/reminders.js';
@@ -23,7 +24,7 @@ function saveHomeView(mode) {
 }
 
 const store = createSyncStore();
-const state = { doc: null, settings: null, statsRange: '30', homeView: getSavedHomeView(), streaksOpen: false, insightsOpen: false, expandedChart: null };
+const state = { doc: null, settings: null, statsRange: '30', homeView: getSavedHomeView(), streaksOpen: false, insightsOpen: false, activityStreaksOpen: false, activityInsightsOpen: false, expandedChart: null };
 const main = document.getElementById('view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const todayKey = () => S.toKey(new Date());
@@ -72,6 +73,9 @@ const ICONS = {
   trendUp: '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>',
   trendDown: '<path d="m7 7 10 10"/><path d="M17 7v10H7"/>',
   trendFlat: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  activity: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  footprints: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
 };
 const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -81,6 +85,7 @@ const METRICS = {
   wake: { label: 'Wake-up', icon: ico('sunrise'), fmt: S.formatMinutes },
   outOfBed: { label: 'Out of bed', icon: ico('clock'), fmt: (v) => `${Math.round(v)} min` },
   screenInBed: { label: 'Screen in bed', icon: ico('noScreen'), fmt: (v) => `${Math.round(v)} min` },
+  steps: { label: 'Steps', icon: ico('footprints'), fmt: Act.formatSteps },
 };
 const CHIP_ORDER = ['sleepHours', 'wake', 'outOfBed', 'bedtime', 'screenInBed'];
 const GLANCE_ORDER = ['bedtime', 'screenInBed', 'sleepHours', 'wake', 'outOfBed'];
@@ -178,8 +183,11 @@ function connectionBannerHtml() {
 const entries = () => state.doc.entries;
 const isLogged = (key) => S.hasSleepData(entries()[key]);
 const loggedKeys = () => Object.keys(entries()).filter(isLogged).sort();
+const isActivityLogged = (key) => Act.hasActivityData(entries()[key]);
+const activityLoggedKeys = () => Act.activityLogKeys(entries());
 const isValidDateKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
 const dashboardHash = (key) => (!isValidDateKey(key) || key >= todayKey() ? '#/dashboard' : `#/dashboard/${key}`);
+const activityDashboardHash = (key) => (!isValidDateKey(key) || key >= todayKey() ? '#/activity/dashboard' : `#/activity/dashboard/${key}`);
 const context = (asOf = todayKey()) => I.buildContext(entries(), state.settings, asOf);
 
 // ---------------- ui helpers ----------------
@@ -252,13 +260,15 @@ function closeSidebar() {
 function updateSidebarActive(view, arg) {
   const activeKey = view === 'home'
     ? 'home'
-    : view === 'profile'
-      ? 'profile'
-      : view === 'data'
-        ? 'data'
-        : view === 'settings'
-          ? 'settings'
-          : 'sleep';
+    : view === 'activity'
+      ? 'activity'
+      : view === 'profile'
+        ? 'profile'
+        : view === 'data'
+          ? 'data'
+          : view === 'settings'
+            ? 'settings'
+            : 'sleep';
   document.querySelectorAll('#app-sidebar [data-sidebar-route]').forEach((a) => {
     a.classList.toggle('active', a.dataset.sidebarRoute === activeKey);
   });
@@ -737,6 +747,20 @@ function scoreTrendTitle(trend, today) {
   return `Stable despite ${dayLabel} (${roundedDelta} pts)`;
 }
 
+function stepsTrendTitle(trend, today) {
+  if (!trend?.direction) return '';
+  const dayLabel = trend.lastKey === today
+    ? 'today'
+    : trend.lastKey === S.addDays(today, -1)
+      ? 'yesterday'
+      : shortDate(trend.lastKey);
+  const delta = Math.round(trend.delta ?? 0);
+  const signedDelta = `${delta > 0 ? '+' : ''}${delta.toLocaleString()}`;
+  if (trend.direction === 'up') return `Improved due to ${dayLabel} (${signedDelta} steps)`;
+  if (trend.direction === 'down') return `Decreased due to ${dayLabel} (${signedDelta} steps)`;
+  return `Stable despite ${dayLabel} (${signedDelta} steps)`;
+}
+
 const SLEEP_HEATMAP_LEGEND = '<span class="legend"><i class="hm-0"></i>&lt;25 <i class="hm-1"></i>25+ <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+ <i class="hm-5"></i>100</span>';
 
 function renderSleepHeatmap(container, { endDate = todayKey(), selectedKey = null } = {}) {
@@ -749,6 +773,23 @@ function renderSleepHeatmap(container, { endDate = todayKey(), selectedKey = nul
     label: (v) => (v === -1 ? 'Logged (no score)' : `Score: <b>${v}</b>`),
     selectedKey,
     onClick: (k) => { location.hash = dashboardHash(k); },
+  });
+}
+
+function renderActivityHeatmap(container, { endDate = todayKey(), selectedKey = null } = {}) {
+  if (!container) return;
+  const e = entries();
+  const hmKeys = S.dateRange(S.addDays(endDate, -364), endDate);
+  heatmap(container, {
+    keys: hmKeys,
+    values: Object.fromEntries(hmKeys.map((k) => [k, Act.hasActivityData(e[k]) ? (Act.activityDayScore(e, k, state.settings)?.score ?? -1) : null])),
+    label: (v, k) => {
+      if (v === -1) return 'Logged (no score)';
+      const st = e[k]?.steps;
+      return `${st != null ? `<b>${Act.formatSteps(st)}</b> steps · ` : ''}Score: <b>${v}</b>`;
+    },
+    selectedKey,
+    onClick: (k) => { location.hash = activityDashboardHash(k); },
   });
 }
 
@@ -780,6 +821,33 @@ const CATEGORIES = [
       subtitle: 'Sleep score – last 12 months',
       legendHtml: SLEEP_HEATMAP_LEGEND,
       render: (container) => renderSleepHeatmap(container),
+    },
+  },
+  {
+    id: 'activity',
+    name: 'Activity',
+    icon: 'activity',
+    route: '#/activity/dashboard',
+    metrics: () => {
+      const today = todayKey();
+      const todaySteps = Act.activityDayMetrics(entries(), today).steps;
+      const trend = Act.recentStepsTrend(entries(), today);
+      return [
+        { label: 'Steps', value: todaySteps == null ? '—' : Act.formatSteps(todaySteps) },
+        {
+          label: '14-day avg',
+          value: trend.average == null ? '—' : Act.formatSteps(trend.average),
+          trend: trend.direction ? {
+            direction: trend.direction,
+            title: stepsTrendTitle(trend, today),
+          } : null,
+        },
+      ];
+    },
+    summary: {
+      subtitle: 'Activity score – last 12 months',
+      legendHtml: SLEEP_HEATMAP_LEGEND,
+      render: (container) => renderActivityHeatmap(container),
     },
   },
 ];
@@ -2074,7 +2142,7 @@ function closeChartModal() {
   syncModalScrollLock();
 }
 
-function openChartModal(chart, { keys }) {
+function openChartModal(chart, { keys, onRangeChange = renderStats }) {
   hideTooltip();
   let modal = document.getElementById('chart-modal');
   if (!modal) {
@@ -2121,7 +2189,7 @@ function openChartModal(chart, { keys }) {
   modal.querySelectorAll('.ranges button').forEach((b) => {
     b.onclick = () => {
       state.statsRange = b.dataset.r;
-      renderStats();
+      onRangeChange();
     };
   });
 
@@ -2431,8 +2499,8 @@ function renderGoals() {
   const form = document.getElementById('goals');
   document.getElementById('reset').onclick = async () => {
     if (!confirm('Reset all sleep objectives to their default values?')) return;
-    // Only drop the sleep objectives; settings of removed features are preserved.
-    const resetPatch = Object.fromEntries(Object.keys(S.DEFAULT_OBJECTIVES).map((k) => [k, null]));
+    // Only drop the sleep objectives; Activity and archived settings are preserved.
+    const resetPatch = Object.fromEntries(Object.keys(S.DEFAULT_SLEEP_OBJECTIVES).map((k) => [k, null]));
     await saveSettings({ objectives: resetPatch });
     toast('Objectives reset');
     renderGoals();
@@ -2603,6 +2671,14 @@ function renderSettings(section, sub) {
     renderSleepSettingsHub();
     return;
   }
+  if (section === 'activity') {
+    if (sub === 'objectives') {
+      renderActivityGoals();
+      return;
+    }
+    renderActivitySettingsHub();
+    return;
+  }
   if (section === 'android') {
     if (sub === 'permissions') {
       renderAndroidPermissions();
@@ -2620,6 +2696,8 @@ function renderSettings(section, sub) {
 
 function renderSettingsHub() {
   const sleepBadge = sleepRemindersStatusBadge();
+  const stepsGoal = state.settings.objectives.steps?.goal;
+  const activityBadge = `<span class="rem-badge rem-badge-muted">Goal ${Act.formatSteps(stepsGoal)}</span>`;
   const androidBadge = androidPermissionsSummaryBadge();
   const cfg = store.getConnectionConfig();
   const syncInfo = store.getStatus();
@@ -2643,6 +2721,18 @@ function renderSettingsHub() {
             ${sleepBadge}
           </div>
           <p class="muted small">Sleep objectives, Android wind-down &amp; bedtime reminders, overnight sleep guard, and permissions.</p>
+        </div>
+        <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
+      </a>
+
+      <a href="#/settings/activity" class="settings-card">
+        <span class="settings-card-ico is-activity">${ico('activity')}</span>
+        <div class="settings-card-body">
+          <div class="settings-card-head">
+            <h3>Activity settings</h3>
+            ${activityBadge}
+          </div>
+          <p class="muted small">Daily steps objectives and activity scoring thresholds.</p>
         </div>
         <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
       </a>
@@ -3186,7 +3276,7 @@ function download(name, content, type) {
 }
 
 function renderData() {
-  const keys = loggedKeys();
+  const keys = [...new Set([...loggedKeys(), ...activityLoggedKeys()])].sort();
   const syncInfo = store.getStatus();
   const lastSyncLabel = syncInfo.lastSyncedAt ? new Date(syncInfo.lastSyncedAt).toLocaleString() : 'Never';
   const badge = backendStatusBadge(syncInfo);
@@ -3228,16 +3318,23 @@ function renderData() {
     renderData();
   };
 
-  document.getElementById('exp-json').onclick = () => download(`sleep-backup-${todayKey()}.json`, JSON.stringify(state.doc, null, 2), 'application/json');
+  document.getElementById('exp-json').onclick = () => download(`lifestyle-backup-${todayKey()}.json`, JSON.stringify(state.doc, null, 2), 'application/json');
   document.getElementById('exp-csv').onclick = () => {
     const q = (v) => (v == null ? '' : /[",\n;]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-    const header = ['date', 'score', 'sleepHours', ...S.SLEEP_FIELDS];
+    const header = ['date', 'score', 'sleepHours', ...S.SLEEP_FIELDS, 'activityScore', ...Act.ACTIVITY_FIELDS];
     const lines = keys.map((k) => {
-      const x = entries()[k];
+      const x = entries()[k] || {};
       const sl = S.nightSleepHours(entries(), k);
-      return [k, S.dayScore(entries(), k, state.settings)?.score, sl == null ? null : sl.toFixed(2), ...S.SLEEP_FIELDS.map((f) => (f === 'napMin' ? S.napMinutes(x) : x[f]))].map(q).join(',');
+      return [
+        k,
+        S.dayScore(entries(), k, state.settings)?.score,
+        sl == null ? null : sl.toFixed(2),
+        ...S.SLEEP_FIELDS.map((f) => (f === 'napMin' ? S.napMinutes(x) : x[f])),
+        Act.activityDayScore(entries(), k, state.settings)?.score,
+        ...Act.ACTIVITY_FIELDS.map((f) => x[f]),
+      ].map(q).join(',');
     });
-    download(`sleep-${todayKey()}.csv`, `\ufeff${[header.map(q).join(','), ...lines].join('\n')}`, 'text/csv');
+    download(`lifestyle-${todayKey()}.csv`, `\ufeff${[header.map(q).join(','), ...lines].join('\n')}`, 'text/csv');
   };
   document.getElementById('imp').onchange = async (ev) => {
     const file = ev.target.files[0];
@@ -3258,9 +3355,978 @@ function renderData() {
   };
 }
 
+// ---------------- activity category ----------------
+
+function activityScoreLabel(s) {
+  if (s == null) return 'Not logged';
+  if (s >= 100) return 'Ideal activity';
+  if (s >= 85) return 'Great day';
+  if (s >= 70) return 'On goal';
+  if (s >= 50) return 'Below goal';
+  if (s >= 25) return 'Light day';
+  return 'Very low activity';
+}
+
+function openQuickStepsModal({ key, currentSteps, onComplete }) {
+  closeStampModal({ cancelled: false });
+  const modal = document.createElement('div');
+  modal.id = 'stamp-modal';
+  modal.className = 'stamp-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'stamp-modal-title');
+  document.body.appendChild(modal);
+
+  let busy = false;
+  activeStampModal = { el: modal, onCancel: null };
+  syncModalScrollLock();
+
+  const tSteps = S.tiers(state.settings.objectives, 'steps');
+  const initialVal = currentSteps != null ? Math.round(currentSteps) : '';
+  const isToday = key === todayKey();
+  const presets = [...new Set([
+    3000,
+    5000,
+    tSteps?.goal ?? 7000,
+    tSteps?.ideal ?? 10000,
+    12000,
+    15000,
+  ])].filter((n) => n > 0).sort((a, b) => a - b);
+
+  modal.innerHTML = `
+    <div class="stamp-modal-panel">
+      <div class="stamp-modal-top">
+        <span class="stamp-time-pill">${ico('footprints')} ${isToday ? "Today's steps" : shortDate(key)}</span>
+        <button type="button" class="stamp-modal-close" id="stamp-modal-close" aria-label="Cancel">${ico('x')}</button>
+      </div>
+      <div class="stamp-modal-head">
+        <h2 id="stamp-modal-title">${currentSteps != null ? 'Update your step count' : 'How many steps today?'}</h2>
+        <p>Enter your total steps, tap a quick add, or choose a preset.</p>
+      </div>
+      <form id="steps-quick-form" class="stamp-custom-form" autocomplete="off">
+        <div class="stamp-custom-row">
+          <input type="number" id="steps-quick-input" min="0" step="1" inputmode="numeric" value="${esc(initialVal)}" placeholder="e.g. ${tSteps?.goal ?? 7000}" required>
+          <button type="submit" class="btn primary">${ico('check')} Save</button>
+        </div>
+      </form>
+      <div class="steps-modal-group">
+        <span class="small muted">Quick add</span>
+        <div class="stamp-duration-grid steps-add-grid">
+          ${[500, 1000, 2500, 5000].map((d) => `<button type="button" class="stamp-dur-btn" data-add="${d}">+${d.toLocaleString()}</button>`).join('')}
+        </div>
+      </div>
+      <div class="steps-modal-group">
+        <span class="small muted">Quick set</span>
+        <div class="stamp-duration-grid">
+          ${presets.map((p) => `<button type="button" class="stamp-dur-btn" data-set="${p}">${p.toLocaleString()}</button>`).join('')}
+        </div>
+      </div>
+    </div>`;
+
+  const input = document.getElementById('steps-quick-input');
+  const submitSteps = async (rawVal) => {
+    if (busy) return;
+    const val = Number(rawVal);
+    if (rawVal === '' || !Number.isFinite(val) || val < 0) {
+      input.focus();
+      return;
+    }
+    busy = true;
+    modal.querySelectorAll('button, input').forEach((n) => { n.disabled = true; });
+    try {
+      await onComplete(Math.round(val));
+      closeStampModal({ cancelled: false });
+    } catch (err) {
+      busy = false;
+      modal.querySelectorAll('button, input').forEach((n) => { n.disabled = false; });
+      toast(`Could not save: ${esc(err.message)}`, 'error');
+    }
+  };
+
+  document.getElementById('stamp-modal-close').onclick = () => closeStampModal({ cancelled: true });
+  modal.onclick = (ev) => {
+    if (ev.target === modal && !busy) closeStampModal({ cancelled: true });
+  };
+  document.getElementById('steps-quick-form').onsubmit = (ev) => {
+    ev.preventDefault();
+    submitSteps(input.value.trim());
+  };
+  modal.querySelectorAll('[data-add]').forEach((btn) => {
+    btn.onclick = () => {
+      const cur = Number(input.value) || 0;
+      input.value = String(Math.max(0, Math.round(cur + Number(btn.dataset.add))));
+      input.focus();
+    };
+  });
+  modal.querySelectorAll('[data-set]').forEach((btn) => {
+    btn.onclick = () => submitSteps(btn.dataset.set);
+  });
+  requestAnimationFrame(() => {
+    input.focus();
+    input.select();
+  });
+}
+
+function activityGlance(key, all = entries()) {
+  const m = Act.activityDayMetrics(all, key);
+  const o = state.settings.objectives;
+  const t = S.tiers(o, 'steps');
+  const s = Act.activityDayScore(all, key, state.settings);
+  const val = m.steps;
+  const st = S.tierStatus(val, t);
+  const bar = metricBarState(val, t);
+
+  const tags = [];
+  if (val != null && t) {
+    if (val >= t.ideal) {
+      tags.push(`<span class="pill pill-on">${ico('trophy')} Ideal reached (+${Act.formatSteps(val - t.ideal)})</span>`);
+    } else if (val >= t.goal) {
+      tags.push(`<span class="pill pill-on">${ico('checkCircle')} Goal reached</span>`);
+      tags.push(`<span class="pill">${Act.formatSteps(t.ideal - val)} to ideal</span>`);
+    } else {
+      tags.push(`<span class="pill">${Act.formatSteps(t.goal - val)} steps to goal</span>`);
+    }
+  }
+
+  return `
+    <div class="glance-hero">
+      <div class="glance-ring">${ring((s?.score ?? 0) / 100, { size: 76, stroke: 7, label: s?.score ?? '—', sub: 'score', color: scoreColor(s?.score) })}</div>
+      <div class="glance-summary">
+        <div class="glance-headline" style="color:${scoreColor(s?.score)}">${activityScoreLabel(s?.score)}</div>
+        <div class="glance-meta muted small">${val != null ? `${Act.formatSteps(val)} steps logged` : 'No steps logged yet'}</div>
+        ${tags.length ? `<div class="glance-tags">${tags.join('')}</div>` : ''}
+      </div>
+    </div>
+    <div class="glance-list">
+      <div class="glance-row ${st ? `st-${st}` : 'st-none'}" title="${esc(objectiveText('steps'))}">
+        <span class="glance-ico">${ico('footprints')}</span>
+        <div class="glance-info">
+          <span class="glance-name">Daily steps</span>
+          <span class="glance-sub">goal ≥ ${Act.formatSteps(t?.goal)} · ideal ≥ ${Act.formatSteps(t?.ideal)}</span>
+        </div>
+        <div class="glance-right">
+          <b class="glance-val">${val == null ? '—' : Act.formatSteps(val)}</b>
+          <span class="glance-badge">${st ? STATUS_TEXT[st] : 'No data'}</span>
+        </div>
+      </div>
+    </div>
+    ${t && val != null ? `
+    <div class="activity-goal-bar">
+      <div class="activity-goal-bar-head small muted">
+        <span>Progress toward ideal (${Act.formatSteps(t.ideal)})</span>
+        <b>${Math.round((val / Math.max(1, t.ideal)) * 100)}%</b>
+      </div>
+      ${progressBar(Math.min(1, val / Math.max(1, t.ideal)), bar.color)}
+    </div>` : ''}`;
+}
+
+function activityDayMarkerTooltip(key, activeMetric, all = entries(), viewDate = todayKey()) {
+  const m = Act.activityDayMetrics(all, key);
+  const o = state.settings.objectives;
+  const sc = Act.activityDayScore(all, key, state.settings)?.score ?? null;
+  const today = todayKey();
+  const rel = key === today
+    ? ' · Today'
+    : key === S.addDays(today, -1)
+      ? ' · Yesterday'
+      : (viewDate !== today && key === viewDate ? ' · Selected day' : '');
+  const dotColor = m.steps == null ? 'rgba(255,255,255,.28)' : metricBarState(m.steps, S.tiers(o, 'steps')).color;
+  const scoreHtml = sc == null
+    ? '<span class="tt-score tt-muted">No score</span>'
+    : `<span class="tt-score${activeMetric === 'score' ? ' is-active' : ''}" style="color:${scoreColor(sc)}">${Math.round(sc)}<small>/100</small></span>`;
+
+  return `<div class="tt-day">
+    <div class="tt-head"><span class="tt-date">${shortDate(key)}<span class="tt-rel">${rel}</span></span>${scoreHtml}</div>
+    <div class="tt-list">
+      <div class="tt-row${activeMetric === 'steps' ? ' is-active' : ''}">
+        <span class="tt-label"><span class="dot" style="background:${dotColor}"></span>Steps</span>
+        <b>${m.steps == null ? '—' : Act.formatSteps(m.steps)}</b>
+      </div>
+    </div>
+    <div class="tt-hint">${key === viewDate ? 'Currently viewing this day' : 'Click to view day'}</div>
+  </div>`;
+}
+
+function activityWeeklyObjectives(week, weekKeys, e = entries()) {
+  const o = state.settings.objectives;
+  const t = S.tiers(o, 'steps');
+  const daily = weekKeys.map((k) => ({
+    key: k,
+    label: shortDate(k),
+    steps: Act.activityDayMetrics(e, k).steps,
+    score: Act.activityDayScore(e, k, state.settings)?.score ?? null,
+  }));
+
+  const rows = [];
+  const bar = metricBarState(week.steps, t);
+  const met = bar.st === 'ideal' || bar.st === 'goal';
+  const stepMarkers = daily
+    .filter((d) => d.steps != null)
+    .map((d) => {
+      const m = metricBarState(d.steps, t);
+      return { key: d.key, metric: 'steps', progress: m.progress, color: m.color, title: `${d.label}: ${Act.formatSteps(d.steps)}` };
+    });
+
+  rows.push(weekRow({
+    icon: ico('footprints'),
+    label: 'Avg daily steps',
+    value: week.steps == null ? '—' : Act.formatSteps(week.steps),
+    target: `≥ ${Act.formatSteps(t.goal)}`,
+    progress: bar.progress,
+    color: bar.color,
+    status: bar.status,
+    check: met ? ` <span class="t-${bar.st}">${ico('check')}</span>` : '',
+    title: objectiveText('steps'),
+    markers: stepMarkers,
+  }));
+
+  if (week.score != null) {
+    const scoreProgress = (s) => Math.max(0.04, Math.min(1, s / 70));
+    const scoreCheckClass = week.score >= 100 ? 't-perfect' : 't-ideal';
+    const scoreMarkers = daily
+      .filter((d) => d.score != null)
+      .map((d) => ({
+        key: d.key,
+        metric: 'score',
+        progress: scoreProgress(d.score),
+        color: scoreColor(d.score),
+        title: `${d.label}: ${Math.round(d.score)} / 100`,
+      }));
+    rows.push(weekRow({
+      icon: ico('star'),
+      label: 'Avg activity score',
+      value: String(Math.round(week.score)),
+      target: '70',
+      progress: scoreProgress(week.score),
+      color: scoreColor(week.score),
+      status: scoreStatus(week.score),
+      check: week.score >= 70 ? ` <span class="${scoreCheckClass}">${ico('check')}</span>` : '',
+      markers: scoreMarkers,
+    }));
+  }
+
+  const pills = [];
+  if (week.totalSteps != null) {
+    pills.push(`<span class="pill">${ico('footprints')} Total ${Act.formatSteps(week.totalSteps)} steps</span>`);
+  }
+  if (week.logged > 0) {
+    pills.push(week.goalDays > 0
+      ? `<span class="pill pill-on">${ico('checkCircle')} ${week.goalDays}/${week.logged} ${week.logged === 1 ? 'day' : 'days'} on goal</span>`
+      : `<span class="pill">0/${week.logged} days on goal</span>`);
+  }
+  if (week.bestSteps != null) {
+    pills.push(`<span class="pill">${ico('trophy')} Best ${Act.formatSteps(week.bestSteps)}</span>`);
+  }
+
+  return `<div class="week-list">${rows.join('')}</div>${pills.length ? `<div class="glance-extra">${pills.join('')}</div>` : ''}`;
+}
+
+function activityStreakList(ctx) {
+  const st = ctx.streaks;
+  const rows = [
+    [ico('footprints'), 'Steps goal reached', st.goal],
+    [ico('trophy'), 'Ideal steps reached', st.ideal],
+    [ico('edit'), 'Logging', st.logging],
+  ];
+  const max = Math.max(7, ...rows.map((r) => r[2]?.best || 0));
+  return `<div class="streaks">${rows.map(([i, l, s]) => `<div class="streak-row"><span>${i} ${esc(l)}</span>
+    <span class="streak-val">${s.current ? `${ico('flame')} <b>${s.current}</b>` : '<span class="muted">0</span>'} <span class="muted small">best ${s.best}</span></span>
+    ${progressBar(s.current / max, s.current && s.current >= s.best ? STATUS_COLOR.ideal : 'var(--accent)')}</div>`).join('')}</div>`;
+}
+
+function renderActivity(sub = 'dashboard', arg) {
+  if (sub === 'stats') {
+    renderActivityStats();
+    return;
+  }
+  if (sub === 'history') {
+    renderActivityHistory();
+    return;
+  }
+  if (sub === 'log') {
+    renderActivityLog(arg);
+    return;
+  }
+  if (sub === 'dashboard') {
+    renderActivityDashboard(arg);
+    return;
+  }
+  renderActivityDashboard();
+}
+
+function renderActivityDashboard(dateKey) {
+  const today = todayKey();
+  const viewDate = isValidDateKey(dateKey) && dateKey < today ? dateKey : today;
+  const isPastDay = viewDate !== today;
+  const e = S.entriesUpTo(entries(), viewDate);
+  const ctx = Act.buildActivityContext(e, state.settings, viewDate);
+  const hasDayData = Act.hasActivityData(e[viewDate]);
+  const glanceKey = isPastDay
+    ? (hasDayData ? viewDate : null)
+    : (Act.hasActivityData(e[today]) ? today : ctx.lastLogged);
+  const dayScoreVal = ctx.scores[viewDate];
+  const focus = Act.activityWeeklyFocus(e, state.settings, viewDate);
+  const ins = Act.activityInsights(e, state.settings, viewDate);
+  const obj = state.settings.objectives;
+  const tSteps = S.tiers(obj, 'steps');
+  const recent14Keys = S.dateRange(S.addDays(viewDate, -13), viewDate);
+  const recent14 = Act.activityPeriodSummary(e, recent14Keys, state.settings);
+  const avgSteps14 = recent14.steps;
+  const avgStepsStatus = S.tierStatus(avgSteps14, tSteps);
+  const weekStartKey = S.weekStart(viewDate);
+  const weekKeys = S.dateRange(weekStartKey, viewDate);
+  const week = Act.activityPeriodSummary(e, weekKeys, state.settings);
+  const goalRate = recent14.logged ? Math.round((recent14.goalDays / recent14.logged) * 100) : null;
+  const goalRateColor = goalRate == null ? 'var(--muted)' : goalRate >= 75 ? STATUS_COLOR.ideal : goalRate >= 50 ? STATUS_COLOR.goal : goalRate >= 25 ? STATUS_COLOR.warning : STATUS_COLOR.critical;
+
+  const name = state.settings.profile.name;
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const todaySteps = Act.activityDayMetrics(e, today).steps;
+
+  const yesterday = S.addDays(today, -1);
+  const prevDay = S.addDays(viewDate, -1);
+  const nextDay = S.addDays(viewDate, 1);
+  const pastHeading = viewDate === yesterday
+    ? 'Yesterday'
+    : viewDate === S.addDays(today, -2)
+      ? 'Day before yesterday'
+      : shortDate(viewDate);
+  const pastMessage = hasDayData
+    ? 'You are viewing a previously logged day — statistics below are calculated as of this date. You can still edit it anytime.'
+    : 'You are viewing a past day (not logged yet) — statistics below are calculated as of this date. You can still log steps for it.';
+  const scoreCardTitle = !isPastDay
+    ? "Today's activity score"
+    : viewDate === yesterday
+      ? "Yesterday's activity score"
+      : `${shortDate(viewDate)} score`;
+  const glanceTitle = isPastDay
+    ? (viewDate === yesterday ? 'Yesterday at a glance' : `${shortDate(viewDate)} at a glance`)
+    : (glanceKey === today ? 'Today at a glance' : 'Latest logged day');
+  const glanceHeaderLink = isPastDay
+    ? `<a href="#/activity/log/${viewDate}" class="small glance-link">${hasDayData ? 'Edit log →' : 'Log day →'}</a>`
+    : (glanceKey
+      ? (glanceKey === today
+        ? `<a href="#/activity/log/${today}" class="small glance-link">Edit log →</a>`
+        : `<a href="${activityDashboardHash(glanceKey)}" class="small glance-link">${shortDate(glanceKey)} →</a>`)
+      : '');
+  const weekCardTitle = isPastDay ? `Week of ${shortDate(weekStartKey)}` : 'This week';
+  const hmEndDate = viewDate >= S.addDays(today, -364) ? today : viewDate;
+  const hmTitle = hmEndDate === today ? 'Activity score – last 12 months' : `Activity score – 12 months to ${shortDate(hmEndDate)}`;
+
+  const heroHtml = isPastDay
+    ? `<section class="hero hero-past">
+      <div class="hero-main">
+        <div class="hero-past-bar">
+          <span class="hero-past-badge">${ico('history')} ${hasDayData ? 'Previously logged day' : 'Past day'}</span>
+          <div class="hero-day-nav">
+            <a class="btn hero-ghost btn-sm" href="${activityDashboardHash(prevDay)}" title="Previous day" aria-label="Previous day">←</a>
+            <input type="date" id="act-dash-date-pick" class="hero-date-input" value="${viewDate}" max="${today}" aria-label="Choose dashboard date">
+            <a class="btn hero-ghost btn-sm" href="${activityDashboardHash(nextDay)}" title="${nextDay === today ? 'Back to today' : 'Next day'}" aria-label="Next day">→</a>
+          </div>
+        </div>
+        <h1>${esc(pastHeading)}</h1>
+        <p class="muted">${longDate(viewDate)}</p>
+        <p class="motivation">${pastMessage}</p>
+        <div class="hero-actions">
+          <a class="btn primary big" href="#/activity/log/${viewDate}">${hasDayData ? `${ico('edit')} Edit this day` : `${ico('plus')} Log steps`}</a>
+          <a class="btn hero-ghost big" href="#/activity/dashboard">${ico('arrowLeft')} Back to today</a>
+        </div>
+      </div>
+    </section>`
+    : `<section class="hero hero-activity hero-split">
+      <div class="hero-main">
+        <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
+        <p class="muted">${longDate(today)}</p>
+        <p class="motivation">${esc(Act.activityMotivationMessage(ctx))}</p>
+        <div class="hero-actions">
+          <a class="btn primary big" href="#/activity/log/${today}">${todaySteps != null ? `${ico('edit')} Edit today` : `${ico('plus')} Log today`}</a>
+        </div>
+      </div>
+      <div class="hero-quick">
+        <button type="button" id="quick-steps" class="quick-stamp quick-stamp-activity">
+          <span class="quick-stamp-ico">${ico('footprints')}</span>
+          <span class="quick-stamp-text">
+            <strong>${todaySteps != null ? `${Act.formatSteps(todaySteps)} steps` : 'Log steps'}</strong>
+            <small>${todaySteps != null ? 'Tap to update today' : `Goal ${Act.formatSteps(tSteps?.goal)} steps`}</small>
+          </span>
+        </button>
+      </div>
+    </section>`;
+
+  main.innerHTML = `
+  ${connectionBannerHtml()}
+  ${heroHtml}
+
+  <section class="grid cards4">
+    <div class="card center">
+      <h3>${esc(scoreCardTitle)}</h3>
+      ${ring((dayScoreVal ?? 0) / 100, { label: dayScoreVal ?? '—', sub: dayScoreVal == null ? 'not logged' : '/ 100', color: scoreColor(dayScoreVal) })}
+    </div>
+    <div class="card center">
+      <h3>Daily steps</h3>
+      <div class="big-number" style="color:${avgStepsStatus ? STATUS_COLOR[avgStepsStatus] : 'var(--muted)'}">${ico('footprints')} ${Act.formatSteps(avgSteps14)}</div>
+      <p class="small muted">${avgSteps14 == null ? 'no steps tracked in the last 14 days' : `${STATUS_TEXT[avgStepsStatus]} · 14-day avg · goal ≥ ${Act.formatSteps(tSteps?.goal)}`}</p>
+    </div>
+    <div class="card center">
+      <h3>${isPastDay ? 'Week total' : 'This week total'}</h3>
+      <div class="big-number" style="color:${week.totalSteps == null ? 'var(--muted)' : 'var(--accent)'}">${ico('activity')} ${Act.formatSteps(week.totalSteps)}</div>
+      <p class="small muted">${week.logged ? `${week.goalDays} of ${week.logged} logged ${week.logged === 1 ? 'day' : 'days'} on goal` : 'no steps logged this week'}</p>
+    </div>
+    <div class="card center">
+      <h3>Goal hit rate</h3>
+      <div class="big-number" style="color:${goalRateColor}">${ico('target')} ${goalRate == null ? '—' : `${goalRate}%`}</div>
+      <p class="small muted">${recent14.logged ? `${recent14.goalDays} of ${recent14.logged} logged days ≥ ${Act.formatSteps(tSteps?.goal)}` : 'no steps tracked in the last 14 days'}</p>
+    </div>
+  </section>
+
+  <section class="grid cards2">
+    <div class="card glance-card">
+      <div class="card-head"><h3>${esc(glanceTitle)}</h3>
+      ${glanceHeaderLink}</div>
+      ${glanceKey
+        ? activityGlance(glanceKey, e)
+        : isPastDay
+          ? `<p class="muted">No steps logged for ${shortDate(viewDate)} yet.${ctx.lastLogged ? ` Latest logged day before this: <a href="${activityDashboardHash(ctx.lastLogged)}">${shortDate(ctx.lastLogged)}</a>.` : ''}</p>`
+          : '<p class="muted">No steps logged yet. Tap <b>Log steps</b> above to record your first day.</p>'}
+    </div>
+    <div class="card week-card">
+      <div class="card-head">
+        <h3>${ico('target')} ${esc(weekCardTitle)}</h3>
+        <span class="pill week-logged${weekKeys.length && week.logged >= weekKeys.length ? ' is-complete' : ''}">${ico('edit')} ${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${weekKeys.length && week.logged >= weekKeys.length ? ` ${ico('check')}` : ''}</span>
+      </div>
+      ${activityWeeklyObjectives(week, weekKeys, e)}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h3>${ico('calendar')} ${esc(hmTitle)}</h3>${SLEEP_HEATMAP_LEGEND}</div>
+    <div id="act-hm" class="scroll-x"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head collapsible-head">
+      <div class="collapsible-title">
+        <h3>${ico('flame')} Streaks</h3>
+        <span id="act-streaks-summary" class="streak-summary" ${state.activityStreaksOpen ? 'hidden' : ''}>Steps goal: <b>${ctx.streaks.goal.current}</b> ${ctx.streaks.goal.current === 1 ? 'day' : 'days'} <span class="muted small">· best ${ctx.streaks.goal.best}</span></span>
+      </div>
+      <button type="button" class="btn btn-sm" id="toggle-act-streaks" aria-expanded="${state.activityStreaksOpen}" aria-controls="act-streaks-body">${state.activityStreaksOpen ? `Hide ${ico('chevronUp')}` : `Show ${ico('chevronDown')}`}</button>
+    </div>
+    <div id="act-streaks-body" class="collapsible-body" ${state.activityStreaksOpen ? '' : 'hidden'}>
+      ${activityStreakList(ctx)}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head collapsible-head">
+      <div class="collapsible-title">
+        <h3>${ico('bulb')} Insights</h3>
+        ${(focus || ins.length) ? `<span id="act-insights-summary" class="streak-summary muted" ${state.activityInsightsOpen ? 'hidden' : ''}>${[focus ? `Focus: ${esc(focus.label)}` : null, ins.length ? `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}` : null].filter(Boolean).join(' · ')}</span>` : ''}
+      </div>
+      <button type="button" class="btn btn-sm" id="toggle-act-insights" aria-expanded="${state.activityInsightsOpen}" aria-controls="act-insights-body">${state.activityInsightsOpen ? `Hide ${ico('chevronUp')}` : `Show ${ico('chevronDown')}`}</button>
+    </div>
+    <div id="act-insights-body" class="collapsible-body" ${state.activityInsightsOpen ? '' : 'hidden'}>
+      ${focus ? `<div class="focus"><b>Weekly focus: ${esc(focus.label)}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${esc(focus.tip)}</p></div>` : ''}
+      ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : (!focus ? '<p class="muted">Keep logging steps for a couple of weeks to unlock personalised insights.</p>' : '')}
+    </div>
+  </section>`;
+
+  const dashDatePick = document.getElementById('act-dash-date-pick');
+  if (dashDatePick) {
+    dashDatePick.onchange = (ev) => {
+      if (ev.target.value) location.hash = activityDashboardHash(ev.target.value);
+    };
+  }
+
+  const wireCollapsible = (btnId, bodyId, summaryId, key) => {
+    const btn = document.getElementById(btnId);
+    const body = document.getElementById(bodyId);
+    const summary = document.getElementById(summaryId);
+    btn.onclick = () => {
+      state[key] = !state[key];
+      body.hidden = !state[key];
+      if (summary) summary.hidden = state[key];
+      btn.setAttribute('aria-expanded', String(state[key]));
+      btn.innerHTML = state[key] ? `Hide ${ico('chevronUp')}` : `Show ${ico('chevronDown')}`;
+    };
+  };
+  wireCollapsible('toggle-act-streaks', 'act-streaks-body', 'act-streaks-summary', 'activityStreaksOpen');
+  wireCollapsible('toggle-act-insights', 'act-insights-body', 'act-insights-summary', 'activityInsightsOpen');
+
+  const quickStepsBtn = document.getElementById('quick-steps');
+  if (quickStepsBtn) {
+    quickStepsBtn.onclick = () => {
+      openQuickStepsModal({
+        key: today,
+        currentSteps: todaySteps,
+        onComplete: async (val) => {
+          const nextEntry = Act.mergeActivityLog(entries(), today, { steps: val });
+          await saveEntries({ [today]: nextEntry });
+          toast(`Saved ${Act.formatSteps(val)} steps!`);
+          renderActivityDashboard();
+        },
+      });
+    };
+  }
+
+  const weekCard = main.querySelector('.week-card');
+  if (weekCard) {
+    const openMarker = (el) => {
+      const rect = el.getBoundingClientRect();
+      showTooltip(
+        activityDayMarkerTooltip(el.dataset.day, el.dataset.metric, e, viewDate),
+        rect.left + rect.width / 2,
+        rect.top,
+        { centered: true, flipBelowY: rect.bottom },
+      );
+    };
+    weekCard.querySelectorAll('.bar-marker[data-day]').forEach((el) => {
+      el.addEventListener('mouseenter', () => openMarker(el));
+      el.addEventListener('focus', () => openMarker(el));
+      el.addEventListener('mouseleave', hideTooltip);
+      el.addEventListener('blur', hideTooltip);
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideTooltip();
+        location.hash = activityDashboardHash(el.dataset.day);
+      });
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          hideTooltip();
+          location.hash = activityDashboardHash(el.dataset.day);
+        }
+      });
+    });
+  }
+
+  renderActivityHeatmap(document.getElementById('act-hm'), { endDate: hmEndDate, selectedKey: isPastDay ? viewDate : null });
+}
+
+function activityRangeKeys(range) {
+  const today = todayKey();
+  const all = activityLoggedKeys();
+  if (!all.length) return S.dateRange(S.addDays(today, -29), today);
+  if (range === 'all') return S.dateRange(all[0] < today ? all[0] : today, today);
+  if (range === 'logged') return S.dateRange(all[0], all.at(-1));
+  return S.dateRange(S.addDays(today, -Number(range) + 1), today);
+}
+
+function renderActivityStats() {
+  const keys = activityRangeKeys(state.statsRange);
+  const e = entries();
+  const o = state.settings.objectives;
+  const tSteps = S.tiers(o, 'steps');
+  const sum = Act.activityPeriodSummary(e, keys, state.settings);
+  const stepSeries = keys.map((k) => Act.activityDayMetrics(e, k).steps);
+  const scores = keys.map((k) => Act.activityDayScore(e, k, state.settings)?.score ?? null);
+  const stepsTierStatus = S.tierStatus(sum.steps, tSteps);
+  const stepTierColor = (v) => STATUS_COLOR[S.tierStatus(v, tSteps)] || 'var(--muted)';
+  const stepRefs = [
+    { y: tSteps.ideal, label: `ideal ${Act.formatSteps(tSteps.ideal)}`, color: STATUS_COLOR.ideal },
+    { y: tSteps.goal, label: `goal ${Act.formatSteps(tSteps.goal)}`, color: STATUS_COLOR.goal },
+    { y: tSteps.critical, label: `critical ${Act.formatSteps(tSteps.critical)}`, color: STATUS_COLOR.critical },
+  ];
+
+  const charts = {
+    steps: {
+      title: `${ico('footprints')} Steps per day`,
+      label: 'Steps per day',
+      kind: 'time',
+      legend: [
+        { name: 'Steps', color: 'var(--ideal)' },
+        { name: '7-day avg', color: 'var(--accent)', line: true },
+      ],
+      render: (el, height) => timeChart(el, {
+        height,
+        keys,
+        yMin: 0,
+        yFormat: (v) => Act.formatSteps(v),
+        refs: stepRefs,
+        series: [
+          { name: 'Steps', type: 'bar', values: stepSeries, colorAt: stepTierColor, color: 'var(--goal)' },
+          { name: '7-day avg', values: movingAverage(stepSeries), color: 'var(--accent)', dots: false, connectGaps: true },
+        ],
+      }),
+    },
+    score: {
+      title: `${ico('star')} Daily activity score`,
+      label: 'Daily activity score',
+      kind: 'time',
+      legend: [
+        { name: 'Score', color: 'var(--accent)' },
+        { name: '7-day avg', color: 'var(--accent)', line: true },
+      ],
+      render: (el, height) => timeChart(el, {
+        height,
+        keys,
+        yMin: 0,
+        yMax: 100,
+        series: [
+          { name: 'Score', type: 'bar', values: scores, colorAt: scoreColor, color: 'var(--accent)' },
+          { name: '7-day avg', values: movingAverage(scores), color: 'var(--accent)', dots: false, connectGaps: true },
+        ],
+      }),
+    },
+    hm: {
+      title: `${ico('calendar')} Calendar`,
+      label: 'Calendar',
+      kind: 'heatmap',
+      legendHtml: SLEEP_HEATMAP_LEGEND,
+      render: (el, _height, { expanded = false } = {}) => heatmap(el, {
+        keys,
+        fit: expanded,
+        values: Object.fromEntries(keys.map((k, i) => [k, isActivityLogged(k) ? (scores[i] ?? -1) : null])),
+        label: (v, k) => {
+          if (v === -1) return 'Logged (no score)';
+          const st = e[k]?.steps;
+          return `${st != null ? `<b>${Act.formatSteps(st)}</b> steps · ` : ''}Score: <b>${v}</b>`;
+        },
+        onClick: (k) => { closeChartModal(); location.hash = activityDashboardHash(k); },
+      }),
+    },
+  };
+
+  const chartHead = (id) => `
+    <div class="card-head chart-card-head">
+      <h3>${charts[id].title}</h3>
+      <button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${esc(charts[id].label)}">${ico('maximize')} <span>Expand</span></button>
+    </div>`;
+
+  const goalPct = sum.logged ? Math.round((sum.goalDays / sum.logged) * 100) : 0;
+
+  main.innerHTML = `
+  <div class="page-head"><h1>${ico('chart')} Activity statistics</h1>
+    <div class="seg ranges">${RANGES.map(([v, l]) => `<button class="${state.statsRange === v ? 'active' : ''}" data-r="${v}">${l}</button>`).join('')}</div></div>
+  <p class="muted">${shortDate(keys[0])} → ${shortDate(keys.at(-1))} · ${sum.logged} of ${sum.days} days logged (${Math.round((sum.logged / sum.days) * 100)}%)</p>
+
+  <section class="tiles">
+    <div class="tile"><span>${ico('star')} Avg activity score</span><b style="color:${scoreColor(sum.score)}">${sum.score == null ? '—' : Math.round(sum.score)}</b><small>out of 100</small></div>
+    <div class="tile ${stepsTierStatus ? `st-${stepsTierStatus}` : 'st-none'}" title="${esc(objectiveText('steps'))}"><span>${ico('footprints')} Avg steps</span><b>${Act.formatSteps(sum.steps)}</b><small>${stepsTierStatus ? STATUS_TEXT[stepsTierStatus] : 'no data'} · avg/day</small></div>
+    <div class="tile"><span>${ico('activity')} Total steps</span><b>${Act.formatSteps(sum.totalSteps)}</b><small>in this period</small></div>
+    <div class="tile"><span>${ico('trophy')} Best day</span><b>${Act.formatSteps(sum.bestSteps)}</b><small>${sum.bestStepsKey ? shortDate(sum.bestStepsKey) : 'no data'}</small></div>
+    <div class="tile"><span>${ico('target')} Goal days</span><b>${sum.goalDays}</b><small>${sum.logged ? `${goalPct}% of logged days` : 'no data'}</small></div>
+    <div class="tile"><span>${ico('checkCircle')} Ideal days</span><b>${sum.idealDays}</b><small>≥ ${Act.formatSteps(tSteps.ideal)} steps</small></div>
+  </section>
+
+  <section class="card">${chartHead('steps')}<div id="c-act-steps"></div></section>
+  <section class="card">${chartHead('score')}<div id="c-act-score"></div></section>
+  <section class="card"><h3>${ico('calendar')} Weekly summary</h3><div class="scroll-x">${activityWeeklyTable(keys)}</div></section>
+  <section class="card">${chartHead('hm')}<div id="c-act-hm" class="scroll-x"></div></section>`;
+
+  main.querySelectorAll('.ranges button').forEach((b) => {
+    b.onclick = () => {
+      state.statsRange = b.dataset.r;
+      renderActivityStats();
+    };
+  });
+
+  for (const [id, chart] of Object.entries(charts)) {
+    chart.render(document.getElementById(`c-act-${id}`), 220, { expanded: false });
+  }
+
+  main.querySelectorAll('[data-expand]').forEach((btn) => {
+    btn.onclick = () => {
+      const id = btn.dataset.expand;
+      if (!charts[id]) return;
+      state.expandedChart = id;
+      openChartModal(charts[id], { keys, onRangeChange: renderActivityStats });
+    };
+  });
+
+  if (state.expandedChart && charts[state.expandedChart]) {
+    openChartModal(charts[state.expandedChart], { keys, onRangeChange: renderActivityStats });
+  }
+}
+
+function activityWeeklyTable(keys) {
+  const weeks = Act.activityWeeklySummaries(entries(), state.settings, keys[0], keys.at(-1)).filter((w) => w.logged).reverse();
+  if (!weeks.length) return '<p class="muted">No logged weeks in this period.</p>';
+  const tSteps = S.tiers(state.settings.objectives, 'steps');
+  const stepCell = (v) => {
+    const st = S.tierStatus(v, tSteps);
+    return `<td class="${st ? `t-${st}` : ''}">${Act.formatSteps(v)}</td>`;
+  };
+  return `<table class="table"><thead><tr><th>Week of</th><th>Logged</th><th>Score</th><th>Avg steps</th><th>Total steps</th><th>Goal days</th><th>Best day</th></tr></thead><tbody>
+  ${weeks.map((w) => `<tr><td>${shortDate(w.week)}</td><td>${w.logged}/${w.days}</td>
+    <td><b style="color:${scoreColor(w.score)}">${w.score == null ? '—' : Math.round(w.score)}</b></td>
+    ${stepCell(w.steps)}
+    <td>${Act.formatSteps(w.totalSteps)}</td>
+    <td>${w.goalDays}/${w.logged}</td>
+    <td>${Act.formatSteps(w.bestSteps)}</td></tr>`).join('')}
+  </tbody></table>`;
+}
+
+function renderActivityHistory() {
+  const e = entries();
+  const tSteps = S.tiers(state.settings.objectives, 'steps');
+  const keys = activityLoggedKeys().reverse();
+
+  main.innerHTML = `<div class="page-head"><h1>${ico('history')} Activity history</h1><input id="q" type="search" placeholder="Search dates or steps…"></div>
+    <p class="muted">${keys.length} logged ${keys.length === 1 ? 'day' : 'days'}. Click a row to view that day on the dashboard.</p>
+    <div class="card scroll-x"><table class="table history" id="hist"></table></div>`;
+
+  const draw = (q = '') => {
+    const ql = q.trim().toLowerCase();
+    const rows = keys.filter((k) => {
+      if (!ql) return true;
+      const steps = e[k]?.steps;
+      return k.includes(ql)
+        || shortDate(k).toLowerCase().includes(ql)
+        || String(steps ?? '').includes(ql)
+        || Act.formatSteps(steps).toLowerCase().includes(ql);
+    });
+    document.getElementById('hist').innerHTML = `<thead><tr><th>Date</th><th>Score</th><th>Steps</th><th>Status</th><th>vs Goal (${Act.formatSteps(tSteps.goal)})</th></tr></thead><tbody>
+    ${rows.map((k) => {
+      const steps = Number(e[k].steps);
+      const s = Act.activityDayScore(e, k, state.settings)?.score;
+      const st = S.tierStatus(steps, tSteps);
+      const diff = Math.round(steps - tSteps.goal);
+      const diffText = diff === 0 ? 'On target' : `${diff > 0 ? '+' : '−'}${Math.abs(diff).toLocaleString()}`;
+      const diffCls = diff >= 0 ? 't-ideal' : 'muted';
+      return `<tr data-k="${k}">
+        <td>${shortDate(k)} <small class="muted">${k.slice(0, 4)}</small></td>
+        <td><b style="color:${scoreColor(s)}">${s ?? '—'}</b></td>
+        <td class="${st ? `t-${st}` : ''}"><b>${Act.formatSteps(steps)}</b></td>
+        <td class="${st ? `t-${st}` : ''}">${st ? STATUS_TEXT[st] : '—'}</td>
+        <td class="${diffCls}">${diffText}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="5" class="muted">Nothing found.</td></tr>'}</tbody>`;
+  };
+  draw();
+  document.getElementById('q').oninput = (ev) => draw(ev.target.value);
+  document.getElementById('hist').onclick = (ev) => {
+    const tr = ev.target.closest('tr[data-k]');
+    if (tr) location.hash = activityDashboardHash(tr.dataset.k);
+  };
+}
+
+function renderActivityLog(key) {
+  if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) key = todayKey();
+  const prev = S.addDays(key, -1);
+  const next = S.addDays(key, 1);
+  const e = entries()[key] || {};
+  const today = todayKey();
+  const isToday = key === today;
+  const dayHeading = isToday
+    ? 'Today'
+    : key === S.addDays(today, -1)
+      ? 'Yesterday'
+      : key === S.addDays(today, -2)
+        ? 'Day before yesterday'
+        : shortDate(key);
+  const logged = isActivityLogged(key);
+  const tSteps = S.tiers(state.settings.objectives, 'steps');
+  const presets = [...new Set([
+    3000,
+    5000,
+    tSteps?.goal ?? 7000,
+    tSteps?.ideal ?? 10000,
+    12000,
+    15000,
+  ])].filter((n) => n > 0).sort((a, b) => a - b);
+
+  main.innerHTML = `
+  <div class="log-head">
+    <a class="btn" href="#/activity/log/${prev}" title="Previous day">←</a>
+    <div class="log-title"><h1>${dayHeading}</h1><input type="date" id="pick" value="${key}" max="${today}"></div>
+    <a class="btn ${key >= today ? 'disabled' : ''}" href="#/activity/log/${next}" title="Next day">→</a>
+  </div>
+  <p class="muted center">${longDate(key)} ${logged ? '· <span class="saved-tag">saved</span>' : '· not logged yet'} · <a href="${activityDashboardHash(key)}" class="assist-inline-link">View on dashboard</a></p>
+
+  <form id="act-log" class="log-grid log-grid-single" autocomplete="off">
+    <fieldset class="card">
+      <legend>${ico('footprints')} Daily steps</legend>
+      <label>Steps walked <small class="muted">(goal ≥ ${Act.formatSteps(tSteps?.goal)} · ideal ≥ ${Act.formatSteps(tSteps?.ideal)})</small>
+        <input type="number" min="0" step="1" inputmode="numeric" name="steps" value="${esc(logged ? e.steps : '')}" placeholder="e.g. ${tSteps?.goal ?? 7000}">
+      </label>
+      <div class="quick" data-target="steps">${presets.map((p) => `<button type="button" data-v="${p}">${p.toLocaleString()}</button>`).join('')}</div>
+      <div class="quick" data-add-target="steps">${[500, 1000, 2500].map((d) => `<button type="button" data-add="${d}">+${d.toLocaleString()}</button>`).join('')}</div>
+    </fieldset>
+  </form>
+
+  <div class="card glance-card preview" id="preview"></div>
+
+  <div class="actions sticky">
+    ${logged ? '<button class="btn danger" id="del">Delete day</button>' : '<span></span>'}
+    <button class="btn primary big" id="save">${ico('save')} Save ${isToday ? 'today' : shortDate(key)}</button>
+  </div>`;
+
+  const form = document.getElementById('act-log');
+  document.getElementById('pick').onchange = (ev) => {
+    if (ev.target.value) location.hash = `#/activity/log/${ev.target.value}`;
+  };
+  form.querySelectorAll('.quick[data-target]').forEach((q) => q.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-v]');
+    if (!b) return;
+    form.elements[q.dataset.target].value = b.dataset.v;
+    updatePreview();
+  }));
+  form.querySelectorAll('.quick[data-add-target]').forEach((q) => q.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-add]');
+    if (!b) return;
+    const input = form.elements[q.dataset.addTarget];
+    const cur = Number(input.value) || 0;
+    input.value = String(Math.max(0, Math.round(cur + Number(b.dataset.add))));
+    updatePreview();
+  }));
+
+  function readActivityForm() {
+    const raw = String(form.elements.steps.value || '').trim();
+    if (raw === '' || Number.isNaN(Number(raw)) || Number(raw) < 0) return { steps: null };
+    return { steps: Math.round(Number(raw)) };
+  }
+
+  function updatePreview() {
+    const draft = readActivityForm();
+    const nextEntry = Act.mergeActivityLog(entries(), key, draft);
+    const tmp = { ...entries() };
+    if (nextEntry) tmp[key] = nextEntry; else delete tmp[key];
+    document.getElementById('preview').innerHTML = `
+      <div class="card-head">
+        <h3>Live activity score preview</h3>
+        <span class="small muted">Scored against your daily steps thresholds</span>
+      </div>
+      ${activityGlance(key, tmp)}`;
+  }
+  form.addEventListener('input', updatePreview);
+  form.addEventListener('change', updatePreview);
+  updatePreview();
+
+  const doSave = async () => {
+    const draft = readActivityForm();
+    if (draft.steps == null) {
+      return toast('Enter a valid step count to save.', 'warn');
+    }
+    const nextEntry = Act.mergeActivityLog(entries(), key, draft);
+    try {
+      await saveEntries({ [key]: nextEntry });
+    } catch (err) {
+      return toast(`Could not save: ${esc(err.message)}`, 'error');
+    }
+    toast('Saved!');
+    renderActivityLog(key);
+  };
+  document.getElementById('save').onclick = doSave;
+  form.addEventListener('submit', (ev) => { ev.preventDefault(); doSave(); });
+  state.onSaveShortcut = doSave;
+
+  const del = document.getElementById('del');
+  if (del) {
+    del.onclick = async () => {
+      if (!confirm(`Delete the step count logged for ${longDate(key)}?`)) return;
+      const nextEntry = Act.mergeActivityLog(entries(), key, { steps: null });
+      try {
+        await saveEntries({ [key]: nextEntry });
+        toast('Activity log deleted');
+        renderActivityLog(key);
+      } catch (err) {
+        toast(`Could not delete: ${esc(err.message)}`, 'error');
+      }
+    };
+  }
+}
+
+const ACTIVITY_TIERED = [
+  ['steps', 'Steps per day', 'number', 500],
+];
+
+function renderActivitySettingsHub() {
+  const s = state.settings.objectives.steps;
+  const objSummary = `Ideal ${Act.formatSteps(s?.ideal)} · Goal ${Act.formatSteps(s?.goal)}`;
+
+  main.innerHTML = `
+  <div class="page-head">
+    <h1>${ico('settings')} Activity settings</h1>
+    <a class="btn btn-sm" href="#/settings">All settings ${ico('chevronRight')}</a>
+  </div>
+  <p class="muted">Choose what you want to configure for Activity.</p>
+
+  <div class="settings-choice-grid">
+    <a href="#/settings/activity/objectives" class="settings-choice-card">
+      <div class="settings-choice-top">
+        <span class="settings-choice-ico is-activity">${ico('target')}</span>
+        <span class="rem-badge rem-badge-muted">${esc(objSummary)}</span>
+      </div>
+      <div class="settings-choice-body">
+        <h2>Objectives</h2>
+        <p class="muted">Set your ideal, goal, and critical thresholds for daily steps and activity scoring.</p>
+      </div>
+      <span class="settings-choice-foot">Edit objectives ${ico('chevronRight')}</span>
+    </a>
+  </div>`;
+}
+
+function renderActivityGoals() {
+  const { objectives: o } = state.settings;
+  main.innerHTML = `
+  <div class="settings-nav-top">
+    <a class="btn btn-sm" href="#/settings/activity">${ico('arrowLeft')} Activity settings</a>
+  </div>
+  <div class="page-head"><h1>${ico('target')} Activity objectives</h1></div>
+  <form id="act-goals">
+    <section class="card">
+      <h3>Daily objectives</h3>
+      <p class="muted small">Each day is scored from these thresholds: reaching <b class="t-ideal">ideal</b> = 100 pts, <b class="t-goal">goal</b> = 75 pts, <b class="t-critical">critical</b> or lower = 0 pts.</p>
+      <div class="scroll-x"><table class="table goals-table"><thead><tr><th>Objective</th><th class="t-ideal">Ideal</th><th class="t-goal">Goal</th><th class="t-critical">Critical</th><th>Weight in score</th></tr></thead><tbody>
+      ${ACTIVITY_TIERED.map(([k, label, type, step]) => `<tr><td>${METRICS[k].icon} ${label}</td>
+        ${['ideal', 'goal', 'critical'].map((t) => `<td><input type="${type}" min="0" ${step ? `step="${step}"` : ''} name="${k}.${t}" value="${esc(o[k]?.[t] ?? '')}" required></td>`).join('')}
+        <td class="muted">${Act.ACTIVITY_SCORE_WEIGHTS[k]}%</td></tr>`).join('')}
+      </tbody></table></div>
+    </section>
+
+    <div class="actions sticky"><button type="button" class="btn" id="reset">Reset objectives to defaults</button><button class="btn primary big">${ico('save')} Save objectives</button></div>
+  </form>`;
+
+  const form = document.getElementById('act-goals');
+  document.getElementById('reset').onclick = async () => {
+    if (!confirm('Reset Activity objectives to their default values?')) return;
+    const resetPatch = Object.fromEntries(Object.keys(S.DEFAULT_ACTIVITY_OBJECTIVES).map((k) => [k, null]));
+    await saveSettings({ objectives: resetPatch });
+    toast('Activity objectives reset');
+    renderActivityGoals();
+  };
+  const doSave = async () => {
+    const f = new FormData(form);
+    const num = (k) => (f.get(k) === '' || f.get(k) == null ? null : Number(f.get(k)));
+    const objectivesPatch = {};
+    for (const [k] of ACTIVITY_TIERED) {
+      objectivesPatch[k] = Object.fromEntries(['ideal', 'goal', 'critical'].map((t) => [t, num(`${k}.${t}`)]));
+    }
+    try {
+      await saveSettings({ objectives: objectivesPatch });
+      toast('Activity objectives saved');
+    } catch (err) {
+      toast(`Could not save: ${esc(err.message)}`, 'error');
+    }
+  };
+  form.onsubmit = (ev) => {
+    ev.preventDefault();
+    doSave();
+  };
+  state.onSaveShortcut = doSave;
+}
+
 // ---------------- router ----------------
 
-const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, profile: renderProfile, data: renderData, settings: renderSettings };
+const CATEGORY_NAV_ROUTES = {
+  sleep: {
+    dashboard: '#/dashboard',
+    stats: '#/stats',
+    history: '#/history',
+    log: '#/log',
+    settings: '#/settings/sleep',
+  },
+  activity: {
+    dashboard: '#/activity/dashboard',
+    stats: '#/activity/stats',
+    history: '#/activity/history',
+    log: '#/activity/log',
+    settings: '#/settings/activity',
+  },
+};
+
+const ROUTES = { home: renderHome, dashboard: renderDashboard, log: renderLog, assist: renderAssist, stats: renderStats, history: renderHistory, goals: renderGoals, activity: renderActivity, profile: renderProfile, data: renderData, settings: renderSettings };
 
 function currentRoute() {
   const [, name = 'home', arg, sub] = location.hash.split('/');
@@ -3277,12 +4343,23 @@ function route() {
   const isProfile = view === 'profile';
   const isData = view === 'data';
   const isSleepSettings = view === 'settings' && arg === 'sleep';
-  const isGlobalSettings = view === 'settings' && !isSleepSettings;
+  const isActivitySettings = view === 'settings' && arg === 'activity';
+  const isActivity = view === 'activity' || isActivitySettings;
+  const isGlobalSettings = view === 'settings' && !isSleepSettings && !isActivitySettings;
   const showCatNav = !isHome && !isProfile && !isData && !isGlobalSettings;
+  const activeCategory = isActivity ? 'activity' : 'sleep';
 
   document.querySelector('.topbar')?.classList.toggle('is-home', !showCatNav);
   const nav = document.getElementById('cat-nav');
-  if (nav) nav.hidden = !showCatNav;
+  if (nav) {
+    nav.hidden = !showCatNav;
+    if (showCatNav) {
+      const links = CATEGORY_NAV_ROUTES[activeCategory];
+      nav.querySelectorAll('a[data-view]').forEach((a) => {
+        if (links[a.dataset.view]) a.href = links[a.dataset.view];
+      });
+    }
+  }
   const crumb = document.getElementById('cat-crumb');
   if (crumb) {
     crumb.hidden = isHome;
@@ -3292,6 +4369,8 @@ function route() {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('database')} <span>Data</span>`;
     } else if (isGlobalSettings) {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('settings')} <span>Settings</span>`;
+    } else if (isActivity) {
+      crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('activity')} <span>Activity</span>`;
     } else if (!isHome) {
       crumb.innerHTML = `<span class="crumb-sep">/</span> ${ico('moon')} <span>Sleep</span>`;
     }
@@ -3316,12 +4395,26 @@ function route() {
               : sub === 'reminders'
                 ? 'Sleep reminders · Sleep settings · Lifestyle Assistant'
                 : 'Sleep settings · Lifestyle Assistant')
-            : view === 'goals'
-              ? 'Objectives · Sleep settings · Lifestyle Assistant'
-              : view === 'dashboard' && isValidDateKey(arg) && arg < todayKey()
-                ? `${shortDate(arg)} · Sleep · Lifestyle Assistant`
-                : 'Sleep · Lifestyle Assistant';
-  const navActiveView = view === 'assist' ? 'log' : view === 'goals' ? 'settings' : view;
+            : isActivitySettings
+              ? (sub === 'objectives'
+                ? 'Objectives · Activity settings · Lifestyle Assistant'
+                : 'Activity settings · Lifestyle Assistant')
+              : view === 'activity'
+                ? (arg === 'dashboard' && isValidDateKey(sub) && sub < todayKey()
+                  ? `${shortDate(sub)} · Activity · Lifestyle Assistant`
+                  : 'Activity · Lifestyle Assistant')
+                : view === 'goals'
+                  ? 'Objectives · Sleep settings · Lifestyle Assistant'
+                  : view === 'dashboard' && isValidDateKey(arg) && arg < todayKey()
+                    ? `${shortDate(arg)} · Sleep · Lifestyle Assistant`
+                    : 'Sleep · Lifestyle Assistant';
+  const navActiveView = view === 'activity'
+    ? (['dashboard', 'stats', 'history', 'log'].includes(arg) ? arg : 'dashboard')
+    : view === 'assist'
+      ? 'log'
+      : view === 'goals'
+        ? 'settings'
+        : view;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === navActiveView));
   updateSidebarActive(view, arg);
   state.onSaveShortcut = null;
@@ -3363,7 +4456,8 @@ window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     const { view, arg, sub } = currentRoute();
-    if (view === 'stats' || view === 'dashboard' || (view === 'home' && state.homeView === 'summary')) {
+    const isActivityVisual = view === 'activity' && (!arg || arg === 'dashboard' || arg === 'stats');
+    if (view === 'stats' || view === 'dashboard' || isActivityVisual || (view === 'home' && state.homeView === 'summary')) {
       const y = window.scrollY;
       ROUTES[view](arg, sub);
       window.scrollTo(0, y);
@@ -3402,8 +4496,12 @@ const READ_ONLY_VIEWS = new Set(['home', 'dashboard', 'stats', 'history', 'data'
 store.onRemoteChange(() => {
   refreshStateFromStore();
   const { view, arg, sub } = currentRoute();
-  const isReadOnlySettings = view === 'settings' && arg !== 'backend' && !(arg === 'sleep' && sub === 'objectives');
-  if (READ_ONLY_VIEWS.has(view) || isReadOnlySettings) {
+  const isReadOnlyActivity = view === 'activity' && arg !== 'log';
+  const isReadOnlySettings = view === 'settings'
+    && arg !== 'backend'
+    && !(arg === 'sleep' && sub === 'objectives')
+    && !(arg === 'activity' && sub === 'objectives');
+  if (READ_ONLY_VIEWS.has(view) || isReadOnlyActivity || isReadOnlySettings) {
     const y = window.scrollY;
     ROUTES[view](arg, sub);
     window.scrollTo(0, y);

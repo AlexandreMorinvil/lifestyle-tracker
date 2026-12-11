@@ -23,6 +23,7 @@
   --hero-bg: linear-gradient(135deg, #4a3166 0%, #6d4c91 60%, #8663a8 100%);
   --hero-past-bg: linear-gradient(135deg, #4b505c 0%, #636978 58%, #7b8293 100%);
   --cat-sleep-bg: linear-gradient(135deg, #1b3b6f 0%, #27569b 58%, #3a77c4 100%);
+  --cat-activity-bg: linear-gradient(135deg, #0d6b58 0%, #118a72 58%, #18ad8f 100%);
   --shadow: 0 1px 2px rgba(31, 23, 38, .04), 0 4px 16px rgba(31, 23, 38, .06);
   --radius: 14px;
 }
@@ -51,6 +52,7 @@
   --hero-bg: linear-gradient(135deg, #322146 0%, #4b3366 60%, #624382 100%);
   --hero-past-bg: linear-gradient(135deg, #2b2f38 0%, #3b404d 58%, #4d5363 100%);
   --cat-sleep-bg: linear-gradient(135deg, #13284a 0%, #1d3f72 58%, #2a5691 100%);
+  --cat-activity-bg: linear-gradient(135deg, #0a4a3d 0%, #0f6654 58%, #15826c 100%);
   --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 16px rgba(0, 0, 0, .28);
 }
 
@@ -127,6 +129,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
 .hero .btn.hero-ghost:hover { background: rgba(255, 255, 255, .24); }
 .hero.hero-past { background: var(--hero-past-bg); }
 .hero.hero-past .btn.primary { background: #fff; color: #363b47; }
+.hero.hero-activity { background: var(--cat-activity-bg); }
+.hero.hero-activity .btn.primary { background: #fff; color: #0b5949; }
 .hero-past-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 .hero-past-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .28); font-size: .82rem; font-weight: 700; letter-spacing: .01em; color: #fff; }
 .hero-day-nav { display: inline-flex; align-items: center; gap: 6px; }
@@ -168,6 +172,17 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
   box-shadow: 0 10px 26px rgba(5, 150, 105, .4), inset 0 1px 0 rgba(255, 255, 255, .36);
 }
 .quick-stamp-outOfBed:hover { box-shadow: 0 14px 32px rgba(5, 150, 105, .52), inset 0 1px 0 rgba(255, 255, 255, .44); }
+
+/* activity quick steps mode */
+.quick-stamp-activity {
+  background:
+    radial-gradient(circle at 84% 18%, rgba(167, 243, 208, .38) 0%, rgba(167, 243, 208, 0) 48%),
+    radial-gradient(circle at 16% 86%, rgba(45, 212, 191, .3) 0%, rgba(45, 212, 191, 0) 52%),
+    linear-gradient(135deg, #075948 0%, #0b7a64 56%, #0f967c 100%);
+  border-color: rgba(167, 243, 208, .4);
+  box-shadow: 0 10px 26px rgba(6, 78, 63, .42), inset 0 1px 0 rgba(255, 255, 255, .32);
+}
+.quick-stamp-activity:hover { box-shadow: 0 14px 32px rgba(6, 78, 63, .54), inset 0 1px 0 rgba(255, 255, 255, .42); }
 
 /* starry night mode */
 .quick-stamp-sleep {
@@ -287,6 +302,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
 }
 .glance-notes { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--muted); font-size: .84rem; line-height: 1.4; }
 .glance-notes .ico { margin-top: 2px; color: var(--accent); }
+.activity-goal-bar { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.activity-goal-bar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+.steps-modal-group { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.steps-add-grid { grid-template-columns: repeat(4, 1fr); }
 
 /* this week */
 .week-card { display: flex; flex-direction: column; }
@@ -423,6 +442,7 @@ legend { font-weight: 700; font-size: 1.05rem; padding: 0 6px; }
 .log-title { display: flex; flex-direction: column; align-items: center; }
 .log-title input { width: auto; padding: 4px 8px; }
 .log-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; margin: 16px 0; }
+.log-grid-single { grid-template-columns: 1fr; }
 fieldset.card.log-tonight { background: color-mix(in srgb, var(--muted) 10%, var(--bg)); border-style: dashed; border-color: color-mix(in srgb, var(--muted) 45%, var(--border)); box-shadow: none; color: var(--muted); }
 fieldset.card.log-tonight legend { color: var(--muted); }
 fieldset.card.log-tonight input { background: var(--card); }
@@ -456,6 +476,7 @@ fieldset.card.log-tonight input { background: var(--card); }
 .summary-head:hover { filter: brightness(1.06); }
 .summary-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .summary-sleep .summary-head { background: var(--cat-sleep-bg); color: #fff; }
+.summary-activity .summary-head { background: var(--cat-activity-bg); color: #fff; }
 .summary-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .summary-icon { width: 42px; height: 42px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .16); color: currentColor; font-size: 1.35rem; flex-shrink: 0; }
 .summary-title-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -473,6 +494,8 @@ fieldset.card.log-tonight input { background: var(--card); }
 .cat-card:active { transform: translateY(-1px); }
 .cat-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .cat-sleep { background: var(--cat-sleep-bg); border-color: transparent; color: #fff; }
+.cat-activity { background: var(--cat-activity-bg); border-color: transparent; color: #fff; }
+.cat-activity:hover { box-shadow: 0 12px 28px rgba(13, 107, 88, .3); }
 .cat-head { display: flex; align-items: center; gap: 14px; }
 .cat-icon { width: 56px; height: 56px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .16); color: #fff; font-size: 1.85rem; flex-shrink: 0; }
 .cat-head h3 { margin: 0; font-size: 1.7rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
@@ -861,6 +884,7 @@ fieldset.card.log-tonight input { background: var(--card); }
   font-size: 1.4rem;
 }
 .settings-card-ico.is-sleep { background: var(--cat-sleep-bg); color: #fff; }
+.settings-card-ico.is-activity { background: var(--cat-activity-bg); color: #fff; }
 .settings-card-ico.is-android { background: linear-gradient(135deg, #2d8a68, #1f6d52); color: #fff; }
 .settings-card-ico.is-permissions { background: color-mix(in srgb, var(--ideal) 16%, transparent); color: var(--ideal); }
 .settings-card-ico.is-backend { background: var(--accent-soft); color: var(--accent); }
@@ -900,6 +924,7 @@ fieldset.card.log-tonight input { background: var(--card); }
 }
 .settings-choice-ico.is-objectives { background: var(--hero-bg); color: #fff; }
 .settings-choice-ico.is-sleep { background: var(--cat-sleep-bg); color: #fff; }
+.settings-choice-ico.is-activity { background: var(--cat-activity-bg); color: #fff; }
 .settings-choice-body { flex: 1; }
 .settings-choice-body h2 { margin: 0 0 8px; font-size: 1.35rem; font-weight: 800; line-height: 1.2; }
 .settings-choice-body p { margin: 0; font-size: .92rem; line-height: 1.45; }
@@ -1035,6 +1060,7 @@ fieldset.card.log-tonight input { background: var(--card); }
   .stamp-defer-btn { padding: 16px 8px; border-radius: 14px; }
   .stamp-defer-btn strong { font-size: 1.2rem; }
   .stamp-duration-grid { grid-template-columns: repeat(2, 1fr); }
+  .steps-add-grid { grid-template-columns: repeat(2, 1fr); }
   .stamp-confirm-card { padding: 28px 22px 24px; }
   .rem-row { flex-direction: column; }
   .settings-card { padding: 16px; gap: 14px; }

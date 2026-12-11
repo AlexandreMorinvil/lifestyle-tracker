@@ -202,7 +202,7 @@ export function heatmap(container, { keys, values, onClick, label = (v) => `${v}
       class: `hm ${heatClass(v)}${isSelected ? ' hm-selected' : ''}`,
       'data-day': k,
     }, svg);
-    rect.addEventListener('mousemove', (ev) => showTooltip(`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : label(v)}`, ev.clientX, ev.clientY));
+    rect.addEventListener('mousemove', (ev) => showTooltip(`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : label(v, k)}`, ev.clientX, ev.clientY));
     rect.addEventListener('mouseleave', hideTooltip);
     if (onClick) rect.addEventListener('click', () => { hideTooltip(); onClick(k); });
   });

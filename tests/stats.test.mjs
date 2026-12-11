@@ -46,9 +46,13 @@ test('only sleep fields count as logged data', () => {
   assert.equal(S.hasSleepData(undefined), false);
 });
 
-test('merged settings expose only sleep objectives', () => {
-  const merged = S.mergeSettings({ objectives: { steps: { ideal: 10000 }, sleepHours: { ideal: 9 } }, habits: [{ id: 'x' }] });
-  assert.equal(merged.objectives.steps, undefined);
+test('merged settings expose active sleep and activity objectives while excluding archived ones', () => {
+  const merged = S.mergeSettings({
+    objectives: { steps: { ideal: 12000 }, phone: { ideal: 90 }, sleepHours: { ideal: 9 } },
+    habits: [{ id: 'x' }],
+  });
+  assert.deepEqual(merged.objectives.steps, { ideal: 12000, goal: 7000, critical: 2000 });
+  assert.equal(merged.objectives.phone, undefined);
   assert.equal(merged.habits, undefined);
   assert.deepEqual(merged.objectives.sleepHours, { ideal: 9, goal: 7, critical: 4 });
 });
