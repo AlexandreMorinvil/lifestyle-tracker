@@ -23,8 +23,32 @@ function saveHomeView(mode) {
   try { localStorage.setItem(HOME_VIEW_KEY, state.homeView); } catch {}
 }
 
+const CARD_STATES_KEY = 'collapsibleCards';
+const DEFAULT_CARD_OPEN = {
+  'sleep.dash.streaks': false,
+  'sleep.dash.insights': false,
+};
+function loadCardStates() {
+  try {
+    const raw = localStorage.getItem(CARD_STATES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+function isCardOpen(id) {
+  if (typeof state.cardOpen[id] === 'boolean') return state.cardOpen[id];
+  return DEFAULT_CARD_OPEN[id] ?? true;
+}
+function setCardOpen(id, open) {
+  state.cardOpen[id] = Boolean(open);
+  try { localStorage.setItem(CARD_STATES_KEY, JSON.stringify(state.cardOpen)); } catch {}
+}
+
 const store = createSyncStore();
-const state = { doc: null, settings: null, statsRange: '30', weeklySummaryMode: 'table', weeklySummaryMetric: 'score', homeView: getSavedHomeView(), streaksOpen: false, insightsOpen: false, activityWeekStart: null, activityCalYear: null, activityCalMonth: null, activityTrendsRange: '12w', expandedChart: null };
+const state = { doc: null, settings: null, statsRange: '30', weeklySummaryMode: 'table', weeklySummaryMetric: 'score', homeView: getSavedHomeView(), cardOpen: loadCardStates(), activityWeekStart: null, activityCalYear: null, activityCalMonth: null, activityTrendsRange: '12w', expandedChart: null };
 const main = document.getElementById('view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const todayKey = () => S.toKey(new Date());
@@ -79,6 +103,82 @@ const ICONS = {
   dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
 };
 const ico = (name) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
+function collapsibleCardInnerHtml({
+  id,
+  titleHtml,
+  label,
+  summaryHtml = '',
+  headExtraHtml = '',
+  headClass = '',
+  bodyHtml = '',
+  bodyClass = '',
+}) {
+  const open = isCardOpen(id);
+  const bodyId = `cbody-${id.replace(/[^a-z0-9_-]/gi, '-')}`;
+  const actionLabel = `${open ? 'Collapse' : 'Expand'} ${label}`;
+  return `
+    <div class="card-head collapsible-head${headClass ? ` ${headClass}` : ''}">
+      <div class="collapsible-head-main">
+        <div class="collapsible-title">
+          <h3>${titleHtml}</h3>
+          ${summaryHtml ? `<span class="collapsible-summary"${open ? ' hidden' : ''}>${summaryHtml}</span>` : ''}
+        </div>
+        ${headExtraHtml ? `<div class="collapsible-head-extra"${open ? ' hidden' : ''}>${headExtraHtml}</div>` : ''}
+      </div>
+      <button type="button" class="collapse-chevron-btn" aria-expanded="${open}" aria-controls="${bodyId}" aria-label="${esc(actionLabel)}" title="${esc(actionLabel)}">${ico('chevronDown')}</button>
+    </div>
+    <div id="${bodyId}" class="collapsible-body${bodyClass ? ` ${bodyClass}` : ''}"${open ? '' : ' hidden'}>
+      ${bodyHtml}
+    </div>`;
+}
+
+function collapsibleCard({ id, tag = 'section', cardClass = '', cardId = '', ...rest }) {
+  const open = isCardOpen(id);
+  const cls = ['card', 'collapsible-card', cardClass, open ? '' : 'is-collapsed'].filter(Boolean).join(' ');
+  return `<${tag}${cardId ? ` id="${esc(cardId)}"` : ''} class="${cls}" data-collapsible="${esc(id)}" data-collapsible-label="${esc(rest.label)}">${collapsibleCardInnerHtml({ id, ...rest })}</${tag}>`;
+}
+
+function wireCollapsibles(root = main, onExpandMap = {}) {
+  const cards = root.matches?.('[data-collapsible]')
+    ? [root]
+    : [...root.querySelectorAll('[data-collapsible]')];
+
+  for (const card of cards) {
+    const id = card.dataset.collapsible;
+    const label = card.dataset.collapsibleLabel || 'section';
+    const head = card.querySelector(':scope > .collapsible-head');
+    const body = card.querySelector(':scope > .collapsible-body');
+    const btn = head?.querySelector('.collapse-chevron-btn');
+    const summary = head?.querySelector('.collapsible-summary');
+    const extra = head?.querySelector('.collapsible-head-extra');
+    if (!head || !body || !btn) continue;
+
+    const toggle = () => {
+      const next = !isCardOpen(id);
+      setCardOpen(id, next);
+      hideTooltip();
+      card.classList.toggle('is-collapsed', !next);
+      body.hidden = !next;
+      if (summary) summary.hidden = next;
+      if (extra) extra.hidden = !next;
+      btn.setAttribute('aria-expanded', String(next));
+      const actionLabel = `${next ? 'Collapse' : 'Expand'} ${label}`;
+      btn.setAttribute('aria-label', actionLabel);
+      btn.setAttribute('title', actionLabel);
+      if (next && typeof onExpandMap[id] === 'function') {
+        onExpandMap[id](body, card);
+      }
+    };
+
+    head.onclick = (ev) => {
+      if (ev.target.closest('a, button:not(.collapse-chevron-btn), input, select, textarea, label, [role="tab"]')) {
+        return;
+      }
+      toggle();
+    };
+  }
+}
 
 const METRICS = {
   sleepHours: { label: 'Sleep', icon: ico('bed'), fmt: S.formatHours, hint: 'last night' },
@@ -1046,37 +1146,70 @@ function renderDashboard(dateKey) {
       </div>` : ''}
     </section>`;
 
+  const metricsSummary = [
+    dayScoreVal != null ? `Score <b>${dayScoreVal}</b>` : null,
+    usualSleep != null ? `Sleep <b>${S.formatHours(usualSleep)}</b>` : null,
+    debt != null ? `Debt <b>${debt < 0 ? S.formatHours(debt) : '0h'}</b>` : null,
+    usualWake != null ? `Wake <b>${S.formatMinutes(usualWake)}</b>` : null,
+  ].filter(Boolean).join(' · ') || 'No recent data';
+  const glanceMetrics = glanceKey ? S.dayMetrics(e, glanceKey) : null;
+  const glanceSummary = glanceKey
+    ? ([
+      glanceMetrics?.sleepHours != null ? `<b>${S.formatHours(glanceMetrics.sleepHours)}</b>` : null,
+      glanceMetrics?.bedtime != null ? `Bed ${S.formatBedtime(glanceMetrics.bedtime)}` : null,
+      glanceMetrics?.wake != null ? `Wake ${S.formatMinutes(glanceMetrics.wake)}` : null,
+    ].filter(Boolean).join(' · ') || 'Partial log')
+    : 'Not logged yet';
+  const weekLoggedPill = `<span class="pill week-logged${weekKeys.length && week.logged >= weekKeys.length ? ' is-complete' : ''}">${ico('edit')} ${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${weekKeys.length && week.logged >= weekKeys.length ? ` ${ico('check')}` : ''}</span>`;
+  const weekSummary = `${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${week.score != null ? ` · avg <b>${Math.round(week.score)}</b>` : ''}`;
+  const hmSummary = recent14.score != null ? `14-day avg <b>${Math.round(recent14.score)}</b>` : 'Last 12 months';
+  const streaksSummary = `Sleep goal: <b>${ctx.streaks.sleep.current}</b> ${ctx.streaks.sleep.current === 1 ? 'night' : 'nights'} · best ${ctx.streaks.sleep.best}`;
+  const insightsSummary = [focus ? `Focus: ${esc(focus.label)}` : null, ins.length ? `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}` : null].filter(Boolean).join(' · ');
+
   main.innerHTML = `
   ${connectionBannerHtml()}
   ${heroHtml}
 
-  <section class="grid cards4">
-    <div class="card center">
-      <h3>${esc(scoreCardTitle)}</h3>
-      ${ring((dayScoreVal ?? 0) / 100, { label: dayScoreVal ?? '—', sub: dayScoreVal == null ? 'not logged' : '/ 100', color: scoreColor(dayScoreVal) })}
-    </div>
-    <div class="card center">
-      <h3>Usual sleep time</h3>
-      <div class="big-number" style="color:${usualSleepStatus ? STATUS_COLOR[usualSleepStatus] : 'var(--muted)'}">${ico('bed')} ${S.formatHours(usualSleep)}</div>
-      <p class="small muted">${usualSleep == null ? 'no nights tracked in the last 14 days' : `${STATUS_TEXT[usualSleepStatus]} · 14-day avg · goal ${S.formatHours(obj.sleepHours.goal)}`}</p>
-    </div>
-    <div class="card center">
-      <h3>Sleep debt</h3>
-      <div class="big-number" style="color:${debt == null ? 'var(--muted)' : debt <= -5 ? STATUS_COLOR.critical : debt < 0 ? STATUS_COLOR.warning : STATUS_COLOR.ideal}">${ico('battery')} ${debt == null ? '—' : debt < 0 ? S.formatHours(debt) : '0h'}</div>
-      <p class="small muted">${debt == null ? 'no nights tracked in the last 2 weeks' : `last 14 nights · need ${obj.sleepNeed ?? 7}h/night`}</p>
-    </div>
-    <div class="card center">
-      <h3>Usual wake-up time</h3>
-      <div class="big-number" style="color:${usualWakeStatus ? STATUS_COLOR[usualWakeStatus] : 'var(--muted)'}">${ico('sunrise')} ${S.formatMinutes(usualWake)}</div>
-      <p class="small muted">${usualWake == null ? 'no wake-ups tracked in the last 14 days' : `${STATUS_TEXT[usualWakeStatus]} · 14-day avg · goal ≤ ${S.formatMinutes(wakeGoal)}`}</p>
-    </div>
-  </section>
+  ${collapsibleCard({
+    id: 'sleep.dash.metrics',
+    cardClass: 'kpi-group-card',
+    titleHtml: `${ico('dashboard')} Key metrics`,
+    label: 'Key metrics',
+    summaryHtml: metricsSummary,
+    bodyHtml: `
+      <div class="grid cards4 kpi-subgrid">
+        <div class="kpi-tile">
+          <h4>${esc(scoreCardTitle)}</h4>
+          ${ring((dayScoreVal ?? 0) / 100, { label: dayScoreVal ?? '—', sub: dayScoreVal == null ? 'not logged' : '/ 100', color: scoreColor(dayScoreVal) })}
+        </div>
+        <div class="kpi-tile">
+          <h4>Usual sleep time</h4>
+          <div class="big-number" style="color:${usualSleepStatus ? STATUS_COLOR[usualSleepStatus] : 'var(--muted)'}">${ico('bed')} ${S.formatHours(usualSleep)}</div>
+          <p class="small muted">${usualSleep == null ? 'no nights tracked in the last 14 days' : `${STATUS_TEXT[usualSleepStatus]} · 14-day avg · goal ${S.formatHours(obj.sleepHours.goal)}`}</p>
+        </div>
+        <div class="kpi-tile">
+          <h4>Sleep debt</h4>
+          <div class="big-number" style="color:${debt == null ? 'var(--muted)' : debt <= -5 ? STATUS_COLOR.critical : debt < 0 ? STATUS_COLOR.warning : STATUS_COLOR.ideal}">${ico('battery')} ${debt == null ? '—' : debt < 0 ? S.formatHours(debt) : '0h'}</div>
+          <p class="small muted">${debt == null ? 'no nights tracked in the last 2 weeks' : `last 14 nights · need ${obj.sleepNeed ?? 7}h/night`}</p>
+        </div>
+        <div class="kpi-tile">
+          <h4>Usual wake-up time</h4>
+          <div class="big-number" style="color:${usualWakeStatus ? STATUS_COLOR[usualWakeStatus] : 'var(--muted)'}">${ico('sunrise')} ${S.formatMinutes(usualWake)}</div>
+          <p class="small muted">${usualWake == null ? 'no wake-ups tracked in the last 14 days' : `${STATUS_TEXT[usualWakeStatus]} · 14-day avg · goal ≤ ${S.formatMinutes(wakeGoal)}`}</p>
+        </div>
+      </div>`,
+  })}
 
   <section class="grid cards2">
-    <div class="card glance-card">
-      <div class="card-head"><h3>${esc(glanceTitle)}</h3>
-      ${glanceHeaderLink}</div>
-      ${glanceKey
+    ${collapsibleCard({
+      id: 'sleep.dash.glance',
+      tag: 'div',
+      cardClass: 'glance-card',
+      titleHtml: esc(glanceTitle),
+      label: glanceTitle,
+      summaryHtml: glanceSummary,
+      headExtraHtml: glanceHeaderLink,
+      bodyHtml: glanceKey
         ? glance(glanceKey, e)
         : `<div class="glance-empty">
             <span class="glance-empty-ico">${ico('moon')}</span>
@@ -1088,48 +1221,46 @@ function renderDashboard(dateKey) {
               <a class="btn btn-sm primary" href="#/assist${isPastDay ? `/${viewDate}` : ''}">${ico('sparkles')} Assisted fill</a>
               <a class="btn btn-sm" href="#/log/${viewDate}">${ico('plus')} Full form</a>
             </div>
-          </div>`}
-    </div>
-    <div class="card week-card">
-      <div class="card-head">
-        <h3>${ico('target')} ${esc(weekCardTitle)}</h3>
-        <span class="pill week-logged${weekKeys.length && week.logged >= weekKeys.length ? ' is-complete' : ''}">${ico('edit')} ${week.logged}/${weekKeys.length} ${weekKeys.length === 1 ? 'day' : 'days'} logged${weekKeys.length && week.logged >= weekKeys.length ? ` ${ico('check')}` : ''}</span>
-      </div>
-      ${weeklyObjectives(week, weekKeys, e)}
-    </div>
+          </div>`,
+    })}
+    ${collapsibleCard({
+      id: 'sleep.dash.week',
+      tag: 'div',
+      cardClass: 'week-card',
+      titleHtml: `${ico('target')} ${esc(weekCardTitle)}`,
+      label: weekCardTitle,
+      summaryHtml: weekSummary,
+      headExtraHtml: weekLoggedPill,
+      bodyHtml: weeklyObjectives(week, weekKeys, e),
+    })}
   </section>
 
-  <section class="card">
-    <div class="card-head"><h3>${ico('calendar')} ${esc(hmTitle)}</h3>${SLEEP_HEATMAP_LEGEND}</div>
-    <div id="hm" class="scroll-x"></div>
-  </section>
+  ${collapsibleCard({
+    id: 'sleep.dash.heatmap',
+    titleHtml: `${ico('calendar')} ${esc(hmTitle)}`,
+    label: hmTitle,
+    summaryHtml: hmSummary,
+    headExtraHtml: SLEEP_HEATMAP_LEGEND,
+    bodyHtml: '<div id="hm" class="scroll-x"></div>',
+  })}
 
-  <section class="card">
-    <div class="card-head collapsible-head">
-      <div class="collapsible-title">
-        <h3>${ico('flame')} Streaks</h3>
-        <span id="streaks-summary" class="streak-summary" ${state.streaksOpen ? 'hidden' : ''}>Sleep goal: <b>${ctx.streaks.sleep.current}</b> ${ctx.streaks.sleep.current === 1 ? 'night' : 'nights'} <span class="muted small">· best ${ctx.streaks.sleep.best}</span></span>
-      </div>
-      <button type="button" class="btn btn-sm" id="toggle-streaks" aria-expanded="${state.streaksOpen}" aria-controls="streaks-body">${state.streaksOpen ? `Hide ${ico('chevronUp')}` : `Show ${ico('chevronDown')}`}</button>
-    </div>
-    <div id="streaks-body" class="collapsible-body" ${state.streaksOpen ? '' : 'hidden'}>
-      ${streakList(ctx)}
-    </div>
-  </section>
+  ${collapsibleCard({
+    id: 'sleep.dash.streaks',
+    titleHtml: `${ico('flame')} Streaks`,
+    label: 'Streaks',
+    summaryHtml: streaksSummary,
+    bodyHtml: streakList(ctx),
+  })}
 
-  <section class="card">
-    <div class="card-head collapsible-head">
-      <div class="collapsible-title">
-        <h3>${ico('bulb')} Insights</h3>
-        ${(focus || ins.length) ? `<span id="insights-summary" class="streak-summary muted" ${state.insightsOpen ? 'hidden' : ''}>${[focus ? `Focus: ${esc(focus.label)}` : null, ins.length ? `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}` : null].filter(Boolean).join(' · ')}</span>` : ''}
-      </div>
-      <button type="button" class="btn btn-sm" id="toggle-insights" aria-expanded="${state.insightsOpen}" aria-controls="insights-body">${state.insightsOpen ? `Hide ${ico('chevronUp')}` : `Show ${ico('chevronDown')}`}</button>
-    </div>
-    <div id="insights-body" class="collapsible-body" ${state.insightsOpen ? '' : 'hidden'}>
+  ${collapsibleCard({
+    id: 'sleep.dash.insights',
+    titleHtml: `${ico('bulb')} Insights`,
+    label: 'Insights',
+    summaryHtml: insightsSummary,
+    bodyHtml: `
       ${focus ? `<div class="focus"><b>Focus of the week: ${esc(focus.label)}</b> <span class="muted">(avg ${focus.score}/100)</span><p>${esc(focus.tip)}</p></div>` : ''}
-      ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : (!focus ? '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>' : '')}
-    </div>
-  </section>`;
+      ${ins.length ? `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>` : (!focus ? '<p class="muted">Keep logging for a couple of weeks to unlock personalised insights.</p>' : '')}`,
+  })}`;
 
   const dashDatePick = document.getElementById('dash-date-pick');
   if (dashDatePick) {
@@ -1138,20 +1269,10 @@ function renderDashboard(dateKey) {
     };
   }
 
-  const wireCollapsible = (btnId, bodyId, summaryId, key) => {
-    const btn = document.getElementById(btnId);
-    const body = document.getElementById(bodyId);
-    const summary = document.getElementById(summaryId);
-    btn.onclick = () => {
-      state[key] = !state[key];
-      body.hidden = !state[key];
-      if (summary) summary.hidden = state[key];
-      btn.setAttribute('aria-expanded', String(state[key]));
-      btn.innerHTML = state[key] ? `Hide ${ico('chevronUp')}` : `Show ${ico('chevronDown')}`;
-    };
-  };
-  wireCollapsible('toggle-streaks', 'streaks-body', 'streaks-summary', 'streaksOpen');
-  wireCollapsible('toggle-insights', 'insights-body', 'insights-summary', 'insightsOpen');
+  const drawHeatmap = () => renderSleepHeatmap(document.getElementById('hm'), { endDate: hmEndDate, selectedKey: isPastDay ? viewDate : null });
+  wireCollapsibles(main, {
+    'sleep.dash.heatmap': drawHeatmap,
+  });
 
   const quickBtn = document.getElementById('quick-stamp');
   if (quickBtn && quickAction) {
@@ -1301,7 +1422,9 @@ function renderDashboard(dateKey) {
     });
   }
 
-  renderSleepHeatmap(document.getElementById('hm'), { endDate: hmEndDate, selectedKey: isPastDay ? viewDate : null });
+  if (isCardOpen('sleep.dash.heatmap')) {
+    drawHeatmap();
+  }
 }
 
 function scoreLabel(s, hasData = true) {
@@ -2505,64 +2628,115 @@ function renderStats() {
     };
   };
 
-  const chartHead = (id) => `
-    <div class="card-head chart-card-head">
-      <h3>${charts[id].title}</h3>
-      <button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${esc(charts[id].label)}">${ico('maximize')} <span>Expand</span></button>
-    </div>`;
+  const lastDebt = debtSeries.filter((d) => d.hours != null).at(-1)?.debt ?? null;
+  const loggedWeeksCount = allWeeks.filter((w) => w.logged).length;
+  const statsSummaryLine = [
+    sum.score != null ? `Score <b>${Math.round(sum.score)}</b>` : null,
+    sum.sleepHours != null ? `Sleep <b>${S.formatHours(sum.sleepHours)}</b>` : null,
+    sum.wake != null ? `Wake <b>${S.formatMinutes(sum.wake)}</b>` : null,
+  ].filter(Boolean).join(' · ') || 'No data';
+
+  const chartSummaries = {
+    score: sum.score != null ? `avg <b>${Math.round(sum.score)}</b> / 100` : 'No data',
+    sleep: sum.sleepHours != null ? `avg <b>${S.formatHours(sum.sleepHours)}</b>` : 'No data',
+    debt: lastDebt != null ? `current <b>${lastDebt < 0 ? S.formatHours(lastDebt) : '0h'}</b>` : 'No data',
+    bed: sum.bedtime != null ? `avg <b>${S.formatBedtime(sum.bedtime)}</b>` : 'No data',
+    wake: sum.wake != null ? `avg <b>${S.formatMinutes(sum.wake)}</b>` : 'No data',
+    screen: `${sum.screenNights} ${sum.screenNights === 1 ? 'night' : 'nights'}${sum.screenInBed != null ? ` · avg <b>${Math.round(sum.screenInBed)} min</b>` : ''}`,
+    hm: `${sum.logged}/${sum.days} days logged`,
+  };
+
+  const chartCard = (id, { tag = 'section', bodyClass = '' } = {}) => collapsibleCard({
+    id: `sleep.stats.${id}`,
+    tag,
+    titleHtml: charts[id].title,
+    label: charts[id].label,
+    summaryHtml: chartSummaries[id] || '',
+    headClass: 'chart-card-head',
+    headExtraHtml: `<button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${esc(charts[id].label)}">${ico('maximize')} <span>Expand</span></button>`,
+    bodyHtml: `<div id="c-${id}"${bodyClass ? ` class="${bodyClass}"` : ''}></div>`,
+  });
 
   main.innerHTML = `
   <div class="page-head"><h1>${ico('chart')} Statistics</h1>
     <div class="seg ranges">${RANGES.map(([v, l]) => `<button class="${state.statsRange === v ? 'active' : ''}" data-r="${v}">${l}</button>`).join('')}</div></div>
   <p class="muted">${shortDate(keys[0])} → ${shortDate(keys.at(-1))} · ${sum.logged} of ${sum.days} days logged (${Math.round((sum.logged / sum.days) * 100)}%)</p>
 
-  <section class="tiles">
-    <div class="tile"><span>${ico('star')} Avg sleep score</span><b style="color:${scoreColor(sum.score)}">${sum.score == null ? '—' : Math.round(sum.score)}</b><small>out of 100</small></div>
-    ${tile('sleepHours', sum.sleepHours, ' · avg/night')}
-    ${tile('bedtime', sum.bedtime, ' · avg')}
-    ${tile('wake', sum.wake, ' · avg')}
-    ${tile('outOfBed', sum.outOfBed, ' · avg')}
-    <div class="tile"><span>${ico('noScreen')} Screen in bed</span><b>${sum.screenNights}</b><small>nights · avg ${sum.screenInBed == null ? '—' : Math.round(sum.screenInBed)} min</small></div>
-    <div class="tile"><span>${ico('alert')} Disrupted nights</span><b>${sum.disruptedNights}</b><small>in this period</small></div>
-  </section>
+  ${collapsibleCard({
+    id: 'sleep.stats.summary',
+    cardClass: 'stats-summary-card',
+    titleHtml: `${ico('dashboard')} Period summary`,
+    label: 'Period summary',
+    summaryHtml: statsSummaryLine,
+    bodyHtml: `
+      <div class="tiles stats-summary-tiles">
+        <div class="tile"><span>${ico('star')} Avg sleep score</span><b style="color:${scoreColor(sum.score)}">${sum.score == null ? '—' : Math.round(sum.score)}</b><small>out of 100</small></div>
+        ${tile('sleepHours', sum.sleepHours, ' · avg/night')}
+        ${tile('bedtime', sum.bedtime, ' · avg')}
+        ${tile('wake', sum.wake, ' · avg')}
+        ${tile('outOfBed', sum.outOfBed, ' · avg')}
+        <div class="tile"><span>${ico('noScreen')} Screen in bed</span><b>${sum.screenNights}</b><small>nights · avg ${sum.screenInBed == null ? '—' : Math.round(sum.screenInBed)} min</small></div>
+        <div class="tile"><span>${ico('alert')} Disrupted nights</span><b>${sum.disruptedNights}</b><small>in this period</small></div>
+      </div>`,
+  })}
 
-  <section class="card">${chartHead('score')}<div id="c-score"></div></section>
+  ${chartCard('score')}
   <section class="grid cards2">
-    <div class="card">${chartHead('sleep')}<div id="c-sleep"></div></div>
-    <div class="card">${chartHead('debt')}<div id="c-debt"></div></div>
-    <div class="card">${chartHead('bed')}<div id="c-bed"></div></div>
-    <div class="card">${chartHead('wake')}<div id="c-wake"></div></div>
+    ${chartCard('sleep', { tag: 'div' })}
+    ${chartCard('debt', { tag: 'div' })}
+    ${chartCard('bed', { tag: 'div' })}
+    ${chartCard('wake', { tag: 'div' })}
   </section>
-  <section class="card">${chartHead('screen')}<div id="c-screen"></div></section>
+  ${chartCard('screen')}
 
-  <section class="card" id="weekly-summary-card"></section>
-  <section class="card">${chartHead('hm')}<div id="c-hm" class="scroll-x"></div></section>`;
+  <section class="card collapsible-card" id="weekly-summary-card" data-collapsible="sleep.stats.weekly" data-collapsible-label="Weekly summary"></section>
+  ${chartCard('hm', { bodyClass: 'scroll-x' })}`;
 
   main.querySelectorAll('.ranges button[data-r]').forEach((b) => b.onclick = () => { state.statsRange = b.dataset.r; renderStats(); });
 
+  const statsExpandHandlers = {};
   for (const [id, chart] of Object.entries(charts)) {
-    chart.render(document.getElementById(`c-${id}`), 220, { expanded: false });
+    const cardKey = `sleep.stats.${id}`;
+    const draw = () => chart.render(document.getElementById(`c-${id}`), 220, { expanded: false });
+    statsExpandHandlers[cardKey] = draw;
+    if (isCardOpen(cardKey)) {
+      draw();
+    }
   }
+  wireCollapsibles(main, statsExpandHandlers);
 
   function renderWeeklyCard() {
     const card = document.getElementById('weekly-summary-card');
     if (!card) return;
     const isGraph = state.weeklySummaryMode === 'graph';
+    const open = isCardOpen('sleep.stats.weekly');
     charts.weekly = buildWeeklyChart(state.weeklySummaryMetric);
-    card.innerHTML = `
-      <div class="card-head chart-card-head weekly-card-head">
-        <h3>${ico('calendar')} Weekly summary</h3>
+    card.classList.toggle('is-collapsed', !open);
+    card.innerHTML = collapsibleCardInnerHtml({
+      id: 'sleep.stats.weekly',
+      titleHtml: `${ico('calendar')} Weekly summary`,
+      label: 'Weekly summary',
+      summaryHtml: `${loggedWeeksCount} ${loggedWeeksCount === 1 ? 'week' : 'weeks'} logged`,
+      headClass: 'chart-card-head weekly-card-head',
+      headExtraHtml: `
         <div class="weekly-card-controls">
           <div class="seg ranges weekly-mode-toggle" role="tablist" aria-label="Weekly summary view">
             <button type="button" role="tab" aria-selected="${!isGraph}" class="${!isGraph ? 'active' : ''}" data-weekly-mode="table">Table</button>
             <button type="button" role="tab" aria-selected="${isGraph}" class="${isGraph ? 'active' : ''}" data-weekly-mode="graph">Graph</button>
           </div>
           ${isGraph ? `<button type="button" class="btn btn-sm chart-expand-btn" data-expand="weekly" title="Expand graph to fill page" aria-label="Expand ${esc(charts.weekly.label)}">${ico('maximize')} <span>Expand</span></button>` : ''}
-        </div>
-      </div>
-      ${isGraph
-    ? `<div class="seg ranges weekly-metric-pills" role="tablist" aria-label="Weekly metric">${WEEKLY_SUMMARY_METRICS.map((m) => `<button type="button" role="tab" aria-selected="${state.weeklySummaryMetric === m.id}" class="${state.weeklySummaryMetric === m.id ? 'active' : ''}" data-weekly-metric="${m.id}">${esc(m.label)}</button>`).join('')}</div><div id="c-weekly"></div>`
-    : `<div class="scroll-x">${weeklyTable(allWeeks)}</div>`}`;
+        </div>`,
+      bodyHtml: isGraph
+        ? `<div class="seg ranges weekly-metric-pills" role="tablist" aria-label="Weekly metric">${WEEKLY_SUMMARY_METRICS.map((m) => `<button type="button" role="tab" aria-selected="${state.weeklySummaryMetric === m.id}" class="${state.weeklySummaryMetric === m.id ? 'active' : ''}" data-weekly-metric="${m.id}">${esc(m.label)}</button>`).join('')}</div><div id="c-weekly"></div>`
+        : `<div class="scroll-x">${weeklyTable(allWeeks)}</div>`,
+    });
+
+    const drawWeekly = () => {
+      if (isGraph) {
+        charts.weekly.render(document.getElementById('c-weekly'), 220, { expanded: false });
+      }
+    };
+    wireCollapsibles(card, { 'sleep.stats.weekly': drawWeekly });
 
     card.querySelectorAll('[data-weekly-mode]').forEach((btn) => {
       btn.onclick = () => {
@@ -2573,7 +2747,7 @@ function renderStats() {
       };
     });
     if (isGraph) {
-      charts.weekly.render(document.getElementById('c-weekly'), 220, { expanded: false });
+      if (open) drawWeekly();
       card.querySelectorAll('[data-weekly-metric]').forEach((btn) => {
         btn.onclick = () => {
           const next = btn.dataset.weeklyMetric;
@@ -3877,6 +4051,10 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
   const nextMonday = S.addDays(viewedMonday, 7);
   const weekRangeLabel = `${shortDate(viewedWeek.weekStart)} – ${shortDate(viewedWeek.weekEnd)}`;
 
+  const actWeekTitleText = viewedWeek.isCurrentWeek ? 'This week' : `Week of ${shortDate(viewedWeek.weekStart)}`;
+  const actWeekSummary = `<b>${Act.formatSteps(viewedWeek.totalSteps)}</b> / ${Act.formatSteps(obj.weeklySteps)} steps · ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active`;
+  const actStreakSummary = `<b>${wStreak.current}</b> ${wStreak.current === 1 ? 'week' : 'weeks'} · best ${wStreak.best}`;
+
   main.innerHTML = `
   ${connectionBannerHtml()}
 
@@ -3909,90 +4087,99 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
     </div>
   </section>
 
-  <section class="card act-week-card">
-    <div class="act-week-head">
-      <div class="act-week-title">
-        <h3>${ico('activity')} ${viewedWeek.isCurrentWeek ? 'This week' : `Week of ${shortDate(viewedWeek.weekStart)}`}</h3>
-        <span class="muted small">${weekRangeLabel}</span>
-      </div>
+  ${collapsibleCard({
+    id: 'move.overview.week',
+    cardClass: 'act-week-card',
+    titleHtml: `${ico('activity')} ${esc(actWeekTitleText)} <small class="muted collapsible-title-sub">${weekRangeLabel}</small>`,
+    label: actWeekTitleText,
+    summaryHtml: actWeekSummary,
+    headExtraHtml: `
       <div class="act-week-nav">
         <button type="button" class="btn btn-sm" id="act-week-prev" title="Previous week" aria-label="Previous week">←</button>
         ${!viewedWeek.isCurrentWeek ? '<button type="button" class="btn btn-sm" id="act-week-now">This week</button>' : ''}
         <button type="button" class="btn btn-sm" id="act-week-next" title="Next week" aria-label="Next week" ${nextMonday > currentMonday ? 'disabled' : ''}>→</button>
-      </div>
-    </div>
-
-    <div class="act-pace-box">
-      <div class="act-pace-top">
-        <div class="act-pace-total">
-          <strong>${Act.formatSteps(viewedWeek.totalSteps)}</strong>
-          <span class="muted">/ ${Act.formatSteps(obj.weeklySteps)} steps</span>
-          ${obj.showDistance && viewedWeek.totalSteps > 0 ? `<span class="small muted">· ~${Act.formatDistance(viewedWeek.totalSteps, obj)}</span>` : ''}
+      </div>`,
+    bodyHtml: `
+      <div class="act-pace-box">
+        <div class="act-pace-top">
+          <div class="act-pace-total">
+            <strong>${Act.formatSteps(viewedWeek.totalSteps)}</strong>
+            <span class="muted">/ ${Act.formatSteps(obj.weeklySteps)} steps</span>
+            ${obj.showDistance && viewedWeek.totalSteps > 0 ? `<span class="small muted">· ~${Act.formatDistance(viewedWeek.totalSteps, obj)}</span>` : ''}
+          </div>
+          <div class="act-pace-pills">
+            ${paceBadgeHtml}
+            <span class="pill ${viewedWeek.activeDaysGoalMet ? 'pill-act-ok' : 'pill-act-calm'}">${ico('checkCircle')} ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active ${obj.activeDaysPerWeek === 1 ? 'day' : 'days'}</span>
+          </div>
         </div>
-        <div class="act-pace-pills">
-          ${paceBadgeHtml}
-          <span class="pill ${viewedWeek.activeDaysGoalMet ? 'pill-act-ok' : 'pill-act-calm'}">${ico('checkCircle')} ${viewedWeek.activeDays}/${obj.activeDaysPerWeek} active ${obj.activeDaysPerWeek === 1 ? 'day' : 'days'}</span>
+        ${progressBar(viewedWeek.progress, weeklyBarColor)}
+      </div>
+
+      <div class="act-week-strip">
+        <div class="act-week-goal-line" style="bottom:calc(45px + (var(--track-h, 118px) - 4px) * ${(goalLineBottomPct / 100).toFixed(4)})">
+          <span>Goal ${Act.formatCompactSteps(obj.dailyGoal)}</span>
         </div>
+        ${viewedWeek.days.map((d) => {
+          const hPct = d.logged ? Math.max(6, Math.min(100, (d.steps / maxWeekVal) * 100)) : 0;
+          const barCls = d.level != null ? `act-level-${d.level}` : '';
+          const colCls = [
+            'act-day-col',
+            d.logged ? 'has-data' : '',
+            d.isToday ? 'is-today' : '',
+            selectedDay === d.key ? 'is-selected' : '',
+          ].filter(Boolean).join(' ');
+          const tip = d.isFuture
+            ? `${shortDate(d.key)} (upcoming)`
+            : d.logged
+              ? `${shortDate(d.key)}: ${Act.formatSteps(d.steps)} steps — tap to edit`
+              : `${shortDate(d.key)}: not logged — tap to log`;
+          return `<button type="button" class="${colCls}" data-edit-day="${d.key}" title="${esc(tip)}" ${d.isFuture ? 'disabled' : ''}>
+            <span class="act-day-val">${d.logged ? Act.formatCompactSteps(d.steps) : '—'}</span>
+            <span class="act-day-track">
+              <span class="act-day-bar ${barCls}" style="height:${hPct.toFixed(1)}%"></span>
+            </span>
+            <span class="act-day-lbl">
+              <strong>${DOW_SHORT[d.dowIndex]}</strong>
+              <small>${S.fromKey(d.key).getDate()}</small>
+            </span>
+          </button>`;
+        }).join('')}
       </div>
-      ${progressBar(viewedWeek.progress, weeklyBarColor)}
-    </div>
 
-    <div class="act-week-strip">
-      <div class="act-week-goal-line" style="bottom:calc(45px + (var(--track-h, 118px) - 4px) * ${(goalLineBottomPct / 100).toFixed(4)})">
-        <span>Goal ${Act.formatCompactSteps(obj.dailyGoal)}</span>
-      </div>
-      ${viewedWeek.days.map((d) => {
-        const hPct = d.logged ? Math.max(6, Math.min(100, (d.steps / maxWeekVal) * 100)) : 0;
-        const barCls = d.level != null ? `act-level-${d.level}` : '';
-        const colCls = [
-          'act-day-col',
-          d.logged ? 'has-data' : '',
-          d.isToday ? 'is-today' : '',
-          selectedDay === d.key ? 'is-selected' : '',
-        ].filter(Boolean).join(' ');
-        const tip = d.isFuture
-          ? `${shortDate(d.key)} (upcoming)`
-          : d.logged
-            ? `${shortDate(d.key)}: ${Act.formatSteps(d.steps)} steps — tap to edit`
-            : `${shortDate(d.key)}: not logged — tap to log`;
-        return `<button type="button" class="${colCls}" data-edit-day="${d.key}" title="${esc(tip)}" ${d.isFuture ? 'disabled' : ''}>
-          <span class="act-day-val">${d.logged ? Act.formatCompactSteps(d.steps) : '—'}</span>
-          <span class="act-day-track">
-            <span class="act-day-bar ${barCls}" style="height:${hPct.toFixed(1)}%"></span>
-          </span>
-          <span class="act-day-lbl">
-            <strong>${DOW_SHORT[d.dowIndex]}</strong>
-            <small>${S.fromKey(d.key).getDate()}</small>
-          </span>
-        </button>`;
-      }).join('')}
-    </div>
+      <div class="act-week-foot">
+        <span class="small muted">Tap any day bar to log or update steps.</span>
+        ${ACTIVITY_HEATMAP_LEGEND}
+      </div>`,
+  })}
 
-    <div class="act-week-foot">
-      <span class="small muted">Tap any day bar to log or update steps.</span>
-      ${ACTIVITY_HEATMAP_LEGEND}
-    </div>
-  </section>
-
-  <section class="card act-streak-card">
-    <h3>${ico('flame')} Weekly consistency</h3>
-    <div class="act-streak-row">
-      <div class="act-streak-hero">
-        <span class="act-streak-badge">${ico('flame')}</span>
-        <div>
-          <div class="act-streak-num">${wStreak.current} ${wStreak.current === 1 ? 'week' : 'weeks'}</div>
-          <div class="small muted">Best: <b>${wStreak.best}</b> ${wStreak.best === 1 ? 'week' : 'weeks'} · ${wStreak.totalGoalWeeks} goal ${wStreak.totalGoalWeeks === 1 ? 'week' : 'weeks'} total</div>
+  ${collapsibleCard({
+    id: 'move.overview.streak',
+    cardClass: 'act-streak-card',
+    titleHtml: `${ico('flame')} Weekly consistency`,
+    label: 'Weekly consistency',
+    summaryHtml: actStreakSummary,
+    bodyHtml: `
+      <div class="act-streak-row">
+        <div class="act-streak-hero">
+          <span class="act-streak-badge">${ico('flame')}</span>
+          <div>
+            <div class="act-streak-num">${wStreak.current} ${wStreak.current === 1 ? 'week' : 'weeks'}</div>
+            <div class="small muted">Best: <b>${wStreak.best}</b> ${wStreak.best === 1 ? 'week' : 'weeks'} · ${wStreak.totalGoalWeeks} goal ${wStreak.totalGoalWeeks === 1 ? 'week' : 'weeks'} total</div>
+          </div>
         </div>
-      </div>
-      <p class="small muted act-streak-note">Hit either your <b>${Act.formatSteps(obj.weeklySteps)}</b> weekly steps target or <b>${obj.activeDaysPerWeek}</b> active days/week — planned rest days never break your streak.</p>
-    </div>
-  </section>
+        <p class="small muted act-streak-note">Hit either your <b>${Act.formatSteps(obj.weeklySteps)}</b> weekly steps target or <b>${obj.activeDaysPerWeek}</b> active days/week — planned rest days never break your streak.</p>
+      </div>`,
+  })}
 
-  ${ins.length ? `
-  <section class="card">
-    <h3>${ico('bulb')} Move insights</h3>
-    <ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>
-  </section>` : ''}`;
+  ${ins.length ? collapsibleCard({
+    id: 'move.overview.insights',
+    titleHtml: `${ico('bulb')} Move insights`,
+    label: 'Move insights',
+    summaryHtml: `${ins.length} ${ins.length === 1 ? 'insight' : 'insights'}`,
+    bodyHtml: `<ul class="insights">${ins.map((i) => `<li class="${i.good ? 'good' : 'bad'}">${i.good ? '▲' : '▼'} ${esc(i.text)}</li>`).join('')}</ul>`,
+  }) : ''}`;
+
+  wireCollapsibles(main);
 
   const openEditor = (k) => openStepsModal({
     key: k,
@@ -4147,166 +4334,200 @@ function renderActivityTrends() {
     },
   };
 
-  const chartHead = (id) => `
-    <div class="card-head chart-card-head">
-      <h3>${charts[id].title}</h3>
-      <button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${esc(charts[id].label)}">${ico('maximize')} <span>Expand</span></button>
-    </div>`;
+  const loggedTrendWeeks = weeklySeries.filter((w) => w.loggedDays > 0).length;
+  const calSummary = cal.loggedDays
+    ? `<b>${Act.formatSteps(cal.totalSteps)}</b> steps · ${cal.activeDays} active ${cal.activeDays === 1 ? 'day' : 'days'}`
+    : 'No logs yet';
+  const recordsSummary = [
+    records.bestDay ? `Best day <b>${Act.formatSteps(records.bestDay.steps)}</b>` : null,
+    records.totalSteps ? `Total <b>${Act.formatCompactSteps(records.totalSteps)}</b>` : null,
+  ].filter(Boolean).join(' · ') || esc(rangeLabel);
+  const trendChartSummaries = {
+    weekly: `${loggedTrendWeeks} active ${loggedTrendWeeks === 1 ? 'week' : 'weeks'}`,
+    daily: periodAvg != null ? `avg <b>${Act.formatSteps(periodAvg)}</b>/day` : 'No data',
+  };
+
+  const chartCard = (id) => collapsibleCard({
+    id: `move.trends.${id}`,
+    titleHtml: charts[id].title,
+    label: charts[id].label,
+    summaryHtml: trendChartSummaries[id] || '',
+    headClass: 'chart-card-head',
+    headExtraHtml: `<button type="button" class="btn btn-sm chart-expand-btn" data-expand="${id}" title="Expand graph to fill page" aria-label="Expand ${esc(charts[id].label)}">${ico('maximize')} <span>Expand</span></button>`,
+    bodyHtml: `<div id="c-act-${id}"></div>`,
+  });
 
   main.innerHTML = `
   <div class="page-head">
     <h1>${ico('calendar')} Calendar &amp; Trends</h1>
   </div>
 
-  <section class="card act-cal-card">
-    <div class="act-cal-head">
-      <h3>${esc(monthName)}</h3>
+  ${collapsibleCard({
+    id: 'move.trends.calendar',
+    cardClass: 'act-cal-card',
+    titleHtml: `${ico('calendar')} ${esc(monthName)}`,
+    label: monthName,
+    summaryHtml: calSummary,
+    headExtraHtml: `
       <div class="act-week-nav">
         <button type="button" class="btn btn-sm" id="act-cal-prev" title="Previous month" aria-label="Previous month">←</button>
         ${!isCurrentMonth ? '<button type="button" class="btn btn-sm" id="act-cal-today">This month</button>' : ''}
         <button type="button" class="btn btn-sm" id="act-cal-next" title="Next month" aria-label="Next month" ${isCurrentMonth ? 'disabled' : ''}>→</button>
+      </div>`,
+    bodyHtml: `
+      <div class="act-cal-summary">
+        <div class="act-cal-stat">
+          <span>Month total</span>
+          <b>${cal.loggedDays ? Act.formatSteps(cal.totalSteps) : '—'}</b>
+          <small>${obj.showDistance && cal.totalSteps > 0 ? `~${Act.formatDistance(cal.totalSteps, obj)}` : `${cal.loggedDays} ${cal.loggedDays === 1 ? 'day' : 'days'} logged`}</small>
+        </div>
+        <div class="act-cal-stat">
+          <span>Active days</span>
+          <b style="color:var(--act-3)">${cal.activeDays}</b>
+          <small>≥ ${Act.formatSteps(obj.dailyGoal)} steps</small>
+        </div>
+        <div class="act-cal-stat">
+          <span>Daily average</span>
+          <b>${cal.avgSteps != null ? Act.formatSteps(cal.avgSteps) : '—'}</b>
+          <small>${cal.stretchDays > 0 ? `${cal.stretchDays} peak ${cal.stretchDays === 1 ? 'day' : 'days'}` : 'logged days'}</small>
+        </div>
+        <div class="act-cal-stat">
+          <span>Best day</span>
+          <b>${cal.bestDay ? Act.formatSteps(cal.bestDay.steps) : '—'}</b>
+          <small>${cal.bestDay ? shortDate(cal.bestDay.key) : 'no logs yet'}</small>
+        </div>
       </div>
-    </div>
 
-    <div class="act-cal-summary">
-      <div class="act-cal-stat">
-        <span>Month total</span>
-        <b>${cal.loggedDays ? Act.formatSteps(cal.totalSteps) : '—'}</b>
-        <small>${obj.showDistance && cal.totalSteps > 0 ? `~${Act.formatDistance(cal.totalSteps, obj)}` : `${cal.loggedDays} ${cal.loggedDays === 1 ? 'day' : 'days'} logged`}</small>
+      <div class="act-cal-dow">${DOW_SHORT.map((d) => `<span>${d}</span>`).join('')}</div>
+      <div class="act-cal-grid">
+        ${cal.cells.map((c) => {
+          if (c.blank) return '<div class="act-cal-cell is-blank" aria-hidden="true"></div>';
+          const cls = ['act-cal-cell', c.logged ? 'has-data' : '', c.isToday ? 'is-today' : ''].filter(Boolean).join(' ');
+          const tip = c.isFuture
+            ? `${shortDate(c.key)} (upcoming)`
+            : c.logged
+              ? `${shortDate(c.key)}: ${Act.formatSteps(c.steps)} steps — tap to edit`
+              : `${shortDate(c.key)}: not logged — tap to log`;
+          return `<button type="button" class="${cls}" data-cal-day="${c.key}" title="${esc(tip)}" ${c.isFuture ? 'disabled' : ''}>
+            ${miniStepRing(c.goalProgress, c.level, c.day)}
+            <span class="act-cal-steps">${c.logged ? Act.formatCompactSteps(c.steps) : '—'}</span>
+          </button>`;
+        }).join('')}
       </div>
-      <div class="act-cal-stat">
-        <span>Active days</span>
-        <b style="color:var(--act-3)">${cal.activeDays}</b>
-        <small>≥ ${Act.formatSteps(obj.dailyGoal)} steps</small>
-      </div>
-      <div class="act-cal-stat">
-        <span>Daily average</span>
-        <b>${cal.avgSteps != null ? Act.formatSteps(cal.avgSteps) : '—'}</b>
-        <small>${cal.stretchDays > 0 ? `${cal.stretchDays} peak ${cal.stretchDays === 1 ? 'day' : 'days'}` : 'logged days'}</small>
-      </div>
-      <div class="act-cal-stat">
-        <span>Best day</span>
-        <b>${cal.bestDay ? Act.formatSteps(cal.bestDay.steps) : '—'}</b>
-        <small>${cal.bestDay ? shortDate(cal.bestDay.key) : 'no logs yet'}</small>
-      </div>
-    </div>
 
-    <div class="act-cal-dow">${DOW_SHORT.map((d) => `<span>${d}</span>`).join('')}</div>
-    <div class="act-cal-grid">
-      ${cal.cells.map((c) => {
-        if (c.blank) return '<div class="act-cal-cell is-blank" aria-hidden="true"></div>';
-        const cls = ['act-cal-cell', c.logged ? 'has-data' : '', c.isToday ? 'is-today' : ''].filter(Boolean).join(' ');
-        const tip = c.isFuture
-          ? `${shortDate(c.key)} (upcoming)`
-          : c.logged
-            ? `${shortDate(c.key)}: ${Act.formatSteps(c.steps)} steps — tap to edit`
-            : `${shortDate(c.key)}: not logged — tap to log`;
-        return `<button type="button" class="${cls}" data-cal-day="${c.key}" title="${esc(tip)}" ${c.isFuture ? 'disabled' : ''}>
-          ${miniStepRing(c.goalProgress, c.level, c.day)}
-          <span class="act-cal-steps">${c.logged ? Act.formatCompactSteps(c.steps) : '—'}</span>
-        </button>`;
-      }).join('')}
-    </div>
-
-    <div class="act-cal-foot">
-      <span class="small muted">Tap any day to log or edit steps.</span>
-      ${ACTIVITY_HEATMAP_LEGEND}
-    </div>
-  </section>
+      <div class="act-cal-foot">
+        <span class="small muted">Tap any day to log or edit steps.</span>
+        ${ACTIVITY_HEATMAP_LEGEND}
+      </div>`,
+  })}
 
   <div class="page-head" style="margin-top:20px">
     <h2>${ico('chart')} Volume &amp; trends</h2>
     <div class="seg ranges">${ACTIVITY_TREND_RANGES.map(([v, l]) => `<button type="button" class="${state.activityTrendsRange === v ? 'active' : ''}" data-r="${v}">${l}</button>`).join('')}</div>
   </div>
-  <p class="muted small">${shortDate(bounds.start)} → ${shortDate(bounds.end)} · ${weeklySeries.filter((w) => w.loggedDays > 0).length} active ${weeklySeries.filter((w) => w.loggedDays > 0).length === 1 ? 'week' : 'weeks'}</p>
+  <p class="muted small">${shortDate(bounds.start)} → ${shortDate(bounds.end)} · ${loggedTrendWeeks} active ${loggedTrendWeeks === 1 ? 'week' : 'weeks'}</p>
 
-  <section class="card">${chartHead('weekly')}<div id="c-act-weekly"></div></section>
-  <section class="card">${chartHead('daily')}<div id="c-act-daily"></div></section>
+  ${chartCard('weekly')}
+  ${chartCard('daily')}
 
-  <section class="card act-records-card">
-    <div class="card-head">
-      <h3>${ico('trophy')} Milestones &amp; records</h3>
-      <span class="small muted">${esc(rangeLabel)}</span>
-    </div>
-    <div class="act-records-list">
-      ${records.bestDay ? `<a href="${activityOverviewHash(records.bestDay.key)}" class="act-record-row" title="View week of ${shortDate(records.bestDay.key)}">` : '<div class="act-record-row">'}
-        <span class="act-record-left">
-          <span class="act-record-ico">${ico('trophy')}</span>
-          <span><strong>Best day</strong><br><small class="muted">${records.bestDay ? shortDate(records.bestDay.key) : 'No logs in period'}</small></span>
-        </span>
-        <span class="act-record-right">
-          <b>${records.bestDay ? Act.formatSteps(records.bestDay.steps) : '—'}</b>
-          ${obj.showDistance && records.bestDay ? `<small class="muted">~${Act.formatDistance(records.bestDay.steps, obj)}</small>` : ''}
-        </span>
-      ${records.bestDay ? '</a>' : '</div>'}
+  ${collapsibleCard({
+    id: 'move.trends.records',
+    cardClass: 'act-records-card',
+    titleHtml: `${ico('trophy')} Milestones &amp; records`,
+    label: 'Milestones & records',
+    summaryHtml: recordsSummary,
+    headExtraHtml: `<span class="small muted">${esc(rangeLabel)}</span>`,
+    bodyHtml: `
+      <div class="act-records-list">
+        ${records.bestDay ? `<a href="${activityOverviewHash(records.bestDay.key)}" class="act-record-row" title="View week of ${shortDate(records.bestDay.key)}">` : '<div class="act-record-row">'}
+          <span class="act-record-left">
+            <span class="act-record-ico">${ico('trophy')}</span>
+            <span><strong>Best day</strong><br><small class="muted">${records.bestDay ? shortDate(records.bestDay.key) : 'No logs in period'}</small></span>
+          </span>
+          <span class="act-record-right">
+            <b>${records.bestDay ? Act.formatSteps(records.bestDay.steps) : '—'}</b>
+            ${obj.showDistance && records.bestDay ? `<small class="muted">~${Act.formatDistance(records.bestDay.steps, obj)}</small>` : ''}
+          </span>
+        ${records.bestDay ? '</a>' : '</div>'}
 
-      ${records.bestWeek ? `<a href="${activityOverviewHash(records.bestWeek.weekStart)}" class="act-record-row" title="View week of ${shortDate(records.bestWeek.weekStart)}">` : '<div class="act-record-row">'}
-        <span class="act-record-left">
-          <span class="act-record-ico">${ico('activity')}</span>
-          <span><strong>Best week</strong><br><small class="muted">${records.bestWeek ? `Week of ${shortDate(records.bestWeek.weekStart)}` : 'No logs in period'}</small></span>
-        </span>
-        <span class="act-record-right">
-          <b>${records.bestWeek ? Act.formatSteps(records.bestWeek.totalSteps) : '—'}</b>
-          ${records.bestWeek ? `<small class="muted">${records.bestWeek.activeDays} active ${records.bestWeek.activeDays === 1 ? 'day' : 'days'}</small>` : ''}
-        </span>
-      ${records.bestWeek ? '</a>' : '</div>'}
+        ${records.bestWeek ? `<a href="${activityOverviewHash(records.bestWeek.weekStart)}" class="act-record-row" title="View week of ${shortDate(records.bestWeek.weekStart)}">` : '<div class="act-record-row">'}
+          <span class="act-record-left">
+            <span class="act-record-ico">${ico('activity')}</span>
+            <span><strong>Best week</strong><br><small class="muted">${records.bestWeek ? `Week of ${shortDate(records.bestWeek.weekStart)}` : 'No logs in period'}</small></span>
+          </span>
+          <span class="act-record-right">
+            <b>${records.bestWeek ? Act.formatSteps(records.bestWeek.totalSteps) : '—'}</b>
+            ${records.bestWeek ? `<small class="muted">${records.bestWeek.activeDays} active ${records.bestWeek.activeDays === 1 ? 'day' : 'days'}</small>` : ''}
+          </span>
+        ${records.bestWeek ? '</a>' : '</div>'}
 
-      <div class="act-record-row">
-        <span class="act-record-left">
-          <span class="act-record-ico">${ico('flame')}</span>
-          <span><strong>Best streak</strong><br><small class="muted">${wStreak.totalGoalWeeks} goal ${wStreak.totalGoalWeeks === 1 ? 'week' : 'weeks'}</small></span>
-        </span>
-        <span class="act-record-right">
-          <b>${wStreak.best} ${wStreak.best === 1 ? 'wk' : 'wks'}</b>
-          <small class="muted">${bounds.end >= today ? `${wStreak.current} current` : 'in period'}</small>
-        </span>
-      </div>
+        <div class="act-record-row">
+          <span class="act-record-left">
+            <span class="act-record-ico">${ico('flame')}</span>
+            <span><strong>Best streak</strong><br><small class="muted">${wStreak.totalGoalWeeks} goal ${wStreak.totalGoalWeeks === 1 ? 'week' : 'weeks'}</small></span>
+          </span>
+          <span class="act-record-right">
+            <b>${wStreak.best} ${wStreak.best === 1 ? 'wk' : 'wks'}</b>
+            <small class="muted">${bounds.end >= today ? `${wStreak.current} current` : 'in period'}</small>
+          </span>
+        </div>
 
-      <div class="act-record-row">
-        <span class="act-record-left">
-          <span class="act-record-ico">${ico('footprints')}</span>
-          <span><strong>${isAllTimeRange ? 'All-time steps' : 'Total steps'}</strong><br><small class="muted">${records.totalLoggedDays} ${records.totalLoggedDays === 1 ? 'day' : 'days'} logged</small></span>
-        </span>
-        <span class="act-record-right">
-          <b>${Act.formatCompactSteps(records.totalSteps)}</b>
-          <small class="muted">${Act.formatSteps(records.totalSteps)}</small>
-        </span>
-      </div>
+        <div class="act-record-row">
+          <span class="act-record-left">
+            <span class="act-record-ico">${ico('footprints')}</span>
+            <span><strong>${isAllTimeRange ? 'All-time steps' : 'Total steps'}</strong><br><small class="muted">${records.totalLoggedDays} ${records.totalLoggedDays === 1 ? 'day' : 'days'} logged</small></span>
+          </span>
+          <span class="act-record-right">
+            <b>${Act.formatCompactSteps(records.totalSteps)}</b>
+            <small class="muted">${Act.formatSteps(records.totalSteps)}</small>
+          </span>
+        </div>
 
-      <div class="act-record-row">
-        <span class="act-record-left">
-          <span class="act-record-ico">${ico('checkCircle')}</span>
-          <span><strong>Active days</strong><br><small class="muted">≥ ${Act.formatSteps(obj.dailyGoal)} steps</small></span>
-        </span>
-        <span class="act-record-right">
-          <b${records.totalActiveDays > 0 ? ' style="color:var(--act-3)"' : ''}>${records.totalActiveDays}</b>
-          <small class="muted">${records.totalLoggedDays ? `${Math.round((records.totalActiveDays / records.totalLoggedDays) * 100)}% of logged` : 'no logs in period'}</small>
-        </span>
-      </div>
+        <div class="act-record-row">
+          <span class="act-record-left">
+            <span class="act-record-ico">${ico('checkCircle')}</span>
+            <span><strong>Active days</strong><br><small class="muted">≥ ${Act.formatSteps(obj.dailyGoal)} steps</small></span>
+          </span>
+          <span class="act-record-right">
+            <b${records.totalActiveDays > 0 ? ' style="color:var(--act-3)"' : ''}>${records.totalActiveDays}</b>
+            <small class="muted">${records.totalLoggedDays ? `${Math.round((records.totalActiveDays / records.totalLoggedDays) * 100)}% of logged` : 'no logs in period'}</small>
+          </span>
+        </div>
 
-      ${obj.showDistance ? `
-      <div class="act-record-row">
-        <span class="act-record-left">
-          <span class="act-record-ico">${ico('activity')}</span>
-          <span><strong>Est. distance</strong><br><small class="muted">${isAllTimeRange ? 'all-time walked' : 'walked in period'}</small></span>
-        </span>
-        <span class="act-record-right">
-          <b>${records.totalSteps ? Act.formatDistance(records.totalSteps, obj) : '—'}</b>
-          ${periodAvg != null ? `<small class="muted">~${Act.formatSteps(periodAvg)}/day</small>` : ''}
-        </span>
-      </div>` : `
-      <div class="act-record-row">
-        <span class="act-record-left">
-          <span class="act-record-ico">${ico('chart')}</span>
-          <span><strong>Daily average</strong><br><small class="muted">${isAllTimeRange ? 'all logged days' : 'logged days in period'}</small></span>
-        </span>
-        <span class="act-record-right">
-          <b>${periodAvg != null ? Act.formatSteps(periodAvg) : '—'}</b>
-          <small class="muted">steps / day</small>
-        </span>
-      </div>`}
-    </div>
-  </section>`;
+        ${obj.showDistance ? `
+        <div class="act-record-row">
+          <span class="act-record-left">
+            <span class="act-record-ico">${ico('activity')}</span>
+            <span><strong>Est. distance</strong><br><small class="muted">${isAllTimeRange ? 'all-time walked' : 'walked in period'}</small></span>
+          </span>
+          <span class="act-record-right">
+            <b>${records.totalSteps ? Act.formatDistance(records.totalSteps, obj) : '—'}</b>
+            ${periodAvg != null ? `<small class="muted">~${Act.formatSteps(periodAvg)}/day</small>` : ''}
+          </span>
+        </div>` : `
+        <div class="act-record-row">
+          <span class="act-record-left">
+            <span class="act-record-ico">${ico('chart')}</span>
+            <span><strong>Daily average</strong><br><small class="muted">${isAllTimeRange ? 'all logged days' : 'logged days in period'}</small></span>
+          </span>
+          <span class="act-record-right">
+            <b>${periodAvg != null ? Act.formatSteps(periodAvg) : '—'}</b>
+            <small class="muted">steps / day</small>
+          </span>
+        </div>`}
+      </div>`,
+  })}`;
+
+  const trendsExpandHandlers = {};
+  for (const [id, chart] of Object.entries(charts)) {
+    const cardKey = `move.trends.${id}`;
+    const draw = () => chart.render(document.getElementById(`c-act-${id}`), 220, { expanded: false });
+    trendsExpandHandlers[cardKey] = draw;
+    if (isCardOpen(cardKey)) {
+      draw();
+    }
+  }
+  wireCollapsibles(main, trendsExpandHandlers);
 
   document.getElementById('act-cal-prev').onclick = () => {
     const prev = new Date(cal.year, cal.month - 1, 1);
@@ -4343,10 +4564,6 @@ function renderActivityTrends() {
       renderActivityTrends();
     };
   });
-
-  for (const [id, chart] of Object.entries(charts)) {
-    chart.render(document.getElementById(`c-act-${id}`), 220, { expanded: false });
-  }
 
   const expandModalOpts = {
     keys: dailyKeys,

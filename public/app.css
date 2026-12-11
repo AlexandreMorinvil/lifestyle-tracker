@@ -149,12 +149,65 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
 .grid > .card { margin-bottom: 0; }
 .card.center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.collapsible-head { align-items: center; }
-.collapsible-head h3 { margin: 0; }
-.collapsible-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.collapsible-card { transition: padding .18s ease, border-color .15s ease; }
+.collapsible-card.is-collapsed { padding-top: 13px; padding-bottom: 13px; }
+.grid > .collapsible-card.is-collapsed { align-self: start; }
+.collapsible-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 10px;
+  cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  margin: -4px -6px 0; padding: 4px 6px; border-radius: 10px;
+  transition: background .15s ease;
+}
+.card.collapsible-card > .collapsible-head {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  margin-bottom: 0;
+}
+.collapsible-head-main {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px;
+}
+.collapsible-head h3 { margin: 0; display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; line-height: 1.35; }
+.collapsible-title-sub { font-size: .82rem; font-weight: 500; }
+.collapsible-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.collapsible-summary { font-size: .88rem; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.collapsible-summary b { color: var(--text); }
+.collapsible-summary[hidden] { display: none; }
+.collapsible-head-extra { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.collapsible-head-extra[hidden] { display: none; }
+.collapse-chevron-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; margin-top: -1px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+  cursor: pointer; flex-shrink: 0;
+  transition: background .15s ease, color .15s ease;
+}
+.collapsible-head:hover .collapse-chevron-btn { background: var(--accent-soft); color: var(--text); }
+.collapsible-card.is-collapsed > .collapsible-head:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.collapse-chevron-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; color: var(--text); }
+.collapse-chevron-btn .ico {
+  width: 1.05em; height: 1.05em; vertical-align: 0;
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1);
+  transform: rotate(180deg);
+}
+.collapsible-card.is-collapsed .collapse-chevron-btn .ico { transform: rotate(0deg); }
+.collapsible-body { margin-top: 12px; }
+.collapsible-body[hidden] { display: none !important; }
+.glance-card > .collapsible-body,
+.week-card > .collapsible-body { flex: 1; display: flex; flex-direction: column; }
+.kpi-subgrid { margin-bottom: 0; gap: 12px; }
+.kpi-tile {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 12px; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+.kpi-tile h4 { margin: 0 0 .45em; font-size: .95rem; font-weight: 700; color: var(--text); }
+.kpi-tile p { margin: 4px 0 0; }
+.kpi-tile .big-number { margin: 10px 0 4px; }
+.stats-summary-tiles { margin: 0; }
+.stats-summary-tiles .tile { background: var(--bg); box-shadow: none; }
 .streak-summary { font-size: .9rem; font-variant-numeric: tabular-nums; }
 .streak-summary[hidden] { display: none; }
-.collapsible-body { margin-top: 12px; }
 .page-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
 .scroll-x { overflow-x: auto; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -1338,4 +1391,5 @@ fieldset.card.log-tonight input { background: var(--card); }
 @media (pointer: coarse) {
   .btn, nav a, .assist-chip, .sync-pill, .home-view-toggle button, .sidebar-item, .hero-date-input { min-height: 44px; }
   .assist-choice, .stamp-dur-btn { min-height: 52px; }
+  .collapse-chevron-btn { width: 34px; height: 34px; margin-top: -4px; }
 }
