@@ -1029,7 +1029,7 @@ function renderDashboard(dateKey) {
         </div>
       </div>
     </section>`
-    : `<section class="hero${quickAction ? ' hero-split' : ''}">
+    : `<section class="hero hero-sleep${quickAction ? ' hero-split' : ''}">
       <div class="hero-main">
         <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
         <p class="muted">${longDate(today)}</p>
@@ -4307,6 +4307,28 @@ function currentRoute() {
   return { view: ROUTES[name] ? name : 'home', arg, sub };
 }
 
+const CATEGORY_THEME_COLORS = {
+  light: { default: '#6d4c91', sleep: '#27569b', move: '#bf1f2f' },
+  dark: { default: '#322146', sleep: '#13284a', move: '#63131b' },
+};
+
+function syncThemeColorMeta() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  const mode = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  const cat = document.documentElement.dataset.category || 'default';
+  meta.setAttribute('content', CATEGORY_THEME_COLORS[mode][cat] || CATEGORY_THEME_COLORS[mode].default);
+}
+
+function applyCategoryTheme(category) {
+  if (category) {
+    document.documentElement.dataset.category = category;
+  } else {
+    delete document.documentElement.dataset.category;
+  }
+  syncThemeColorMeta();
+}
+
 function route() {
   closeSidebar();
   closeChartModal();
@@ -4322,6 +4344,7 @@ function route() {
   const isGlobalSettings = view === 'settings' && !isSleepSettings && !isActivitySettings;
   const showCatNav = !isHome && !isProfile && !isData && !isGlobalSettings;
   const activeCategory = isActivity ? 'activity' : 'sleep';
+  applyCategoryTheme(showCatNav ? (isActivity ? 'move' : 'sleep') : null);
 
   document.querySelector('.topbar')?.classList.toggle('is-home', !showCatNav);
   const nav = document.getElementById('cat-nav');
@@ -4435,6 +4458,7 @@ document.getElementById('theme').onclick = () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   localStorage.setItem('theme', dark ? 'dark' : 'light');
+  syncThemeColorMeta();
 };
 
 document.getElementById('sync-pill')?.addEventListener('click', async () => {

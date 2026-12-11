@@ -4,6 +4,7 @@
   --text: #1f1726;
   --muted: #6e6478;
   --border: #e6e0eb;
+  --app-accent: #6d4c91;
   --accent: #6d4c91;
   --accent-muted: #a68dc4;
   --accent-soft: #f0eaf6;
@@ -24,6 +25,7 @@
   --hero-past-bg: linear-gradient(135deg, #4b505c 0%, #636978 58%, #7b8293 100%);
   --cat-sleep-bg: linear-gradient(135deg, #1b3b6f 0%, #27569b 58%, #3a77c4 100%);
   --cat-activity-bg: linear-gradient(135deg, #991b1b 0%, #bf1f2f 58%, #dc3545 100%);
+  --sleep-accent: #27569b;
   --move-accent: #c82333;
   --act-0: #b02a3b;
   --act-1: #e86b78;
@@ -40,6 +42,7 @@
   --text: #ece7f2;
   --muted: #9c91a8;
   --border: #2e2838;
+  --app-accent: #a682cf;
   --accent: #a682cf;
   --accent-muted: #7f62a3;
   --accent-soft: #261f32;
@@ -60,6 +63,7 @@
   --hero-past-bg: linear-gradient(135deg, #2b2f38 0%, #3b404d 58%, #4d5363 100%);
   --cat-sleep-bg: linear-gradient(135deg, #13284a 0%, #1d3f72 58%, #2a5691 100%);
   --cat-activity-bg: linear-gradient(135deg, #63131b 0%, #8a1c27 58%, #ad2633 100%);
+  --sleep-accent: #558bd6;
   --move-accent: #f0525e;
   --act-0: #a62639;
   --act-1: #e86474;
@@ -68,6 +72,28 @@
   --act-4: #2ec4b6;
   --act-stretch: #60a5fa;
   --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 16px rgba(0, 0, 0, .28);
+}
+[data-category="sleep"] {
+  --accent: var(--sleep-accent);
+  --accent-muted: #6c94cc;
+  --accent-soft: #eaf1fb;
+  --hm-logged: #9ebae0;
+}
+[data-theme="dark"][data-category="sleep"] {
+  --accent: var(--sleep-accent);
+  --accent-muted: #3d649c;
+  --accent-soft: #1a2438;
+  --hm-logged: #36527a;
+}
+[data-category="move"] {
+  --accent: var(--move-accent);
+  --accent-muted: #e07a84;
+  --accent-soft: #fdf0f1;
+}
+[data-theme="dark"][data-category="move"] {
+  --accent: var(--move-accent);
+  --accent-muted: #b54550;
+  --accent-soft: #2e191d;
 }
 
 * { box-sizing: border-box; }
@@ -103,7 +129,7 @@ code { background: var(--accent-soft); padding: 1px 5px; border-radius: 5px; fon
 .conn-form input { width: 100%; }
 .conn-form .row { margin-top: 12px; }
 .brand { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; font-size: 1.15rem; color: var(--text); white-space: nowrap; }
-.brand .ico { color: var(--accent); }
+.brand .ico { color: var(--app-accent); }
 .cat-crumb { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .cat-crumb[hidden] { display: none; }
 .cat-crumb .crumb-sep { color: var(--border); font-weight: 400; margin-right: 2px; }
@@ -143,6 +169,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
 .hero .btn.hero-ghost:hover { background: rgba(255, 255, 255, .24); }
 .hero.hero-past { background: var(--hero-past-bg); }
 .hero.hero-past .btn.primary { background: #fff; color: #363b47; }
+.hero.hero-sleep { background: var(--cat-sleep-bg); }
+.hero.hero-sleep .btn.primary { background: #fff; color: #1b3b6f; }
 .hero.hero-activity { background: var(--cat-activity-bg); }
 .hero.hero-activity .btn.primary { background: #fff; color: #991b1b; }
 .hero-past-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
@@ -1058,8 +1086,10 @@ fieldset.card.log-tonight input { background: var(--card); }
 .sidebar-item-ico {
   width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--bg); color: var(--accent); font-size: 1.15rem;
+  background: var(--bg); color: var(--app-accent); font-size: 1.15rem;
 }
+.sidebar-item[data-sidebar-route="sleep"] .sidebar-item-ico { color: var(--sleep-accent); }
+.sidebar-item[data-sidebar-route="move"] .sidebar-item-ico { color: var(--move-accent); }
 .sidebar-item.active .sidebar-item-ico { background: var(--accent); color: #fff; }
 .sidebar-item-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .sidebar-item-text strong { font-size: .96rem; font-weight: 700; line-height: 1.25; }
@@ -1131,7 +1161,7 @@ fieldset.card.log-tonight input { background: var(--card); }
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 1.7rem;
 }
-.settings-choice-ico.is-objectives { background: var(--hero-bg); color: #fff; }
+.settings-choice-ico.is-objectives { background: var(--cat-sleep-bg); color: #fff; }
 .settings-choice-ico.is-sleep { background: var(--cat-sleep-bg); color: #fff; }
 .settings-choice-ico.is-activity { background: var(--cat-activity-bg); color: #fff; }
 .settings-choice-body { flex: 1; }
