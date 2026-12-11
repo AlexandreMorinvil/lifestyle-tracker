@@ -3972,49 +3972,66 @@ function renderActivity(sub = 'overview', arg) {
 
 function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek = false } = {}) {
   const today = todayKey();
+  const viewDate = isValidDateKey(focusKey) && focusKey < today ? focusKey : today;
+  const isPastDay = viewDate !== today;
   const obj = Act.activityObjectives(state.settings);
   const e = entries();
   const currentMonday = S.weekStart(today);
 
-  if (isValidDateKey(focusKey) && focusKey <= today) {
+  if (!preserveWeek && isValidDateKey(focusKey) && focusKey <= today) {
     state.activityWeekStart = S.weekStart(focusKey);
   } else if (!preserveWeek || !state.activityWeekStart || state.activityWeekStart > currentMonday) {
     state.activityWeekStart = currentMonday;
   }
 
   const viewedMonday = state.activityWeekStart;
-  const selectedDay = isValidDateKey(focusKey) && focusKey <= today ? focusKey : null;
-  const todaySteps = Act.daySteps(e, today);
-  const todayStatus = Act.stepStatus(todaySteps, obj);
+  const selectedDay = viewDate;
+  const daySteps = Act.daySteps(e, viewDate);
+  const dayStatus = Act.stepStatus(daySteps, obj);
   const thisWeek = Act.weekSummary(e, currentMonday, state.settings, today);
   const viewedWeek = viewedMonday === currentMonday
     ? thisWeek
     : Act.weekSummary(e, viewedMonday, state.settings, today);
-  const wStreak = Act.weeklyStreak(e, state.settings, today);
-  const records = Act.activityRecords(e, state.settings, today);
-  const ins = Act.activityInsights(e, state.settings, today);
+  const wStreak = Act.weeklyStreak(e, state.settings, viewDate);
+  const records = Act.activityRecords(e, state.settings, viewDate);
+  const ins = Act.activityInsights(e, state.settings, viewDate);
 
   const name = state.settings.profile.name;
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const yesterday = S.addDays(today, -1);
+  const prevDay = S.addDays(viewDate, -1);
+  const nextDay = S.addDays(viewDate, 1);
+  const pastHeading = viewDate === yesterday
+    ? 'Yesterday'
+    : viewDate === S.addDays(today, -2)
+      ? 'Day before yesterday'
+      : shortDate(viewDate);
+  const pastMessage = daySteps != null
+    ? 'You are viewing a previously logged day — you can still update its steps or navigate to another date.'
+    : 'You are viewing a past day (not logged yet) — tap below to log steps for this date.';
 
-  // Today's progress bar & ring math
-  const todayGoalPct = todaySteps != null ? Math.round((todaySteps / Math.max(1, obj.dailyGoal)) * 100) : 0;
-  const barScale = obj.stretchGoal && todaySteps != null && todaySteps > obj.dailyGoal
-    ? Math.max(obj.stretchGoal, todaySteps)
+  // Selected day's progress bar & ring math
+  const dayGoalPct = daySteps != null ? Math.round((daySteps / Math.max(1, obj.dailyGoal)) * 100) : 0;
+  const barScale = obj.stretchGoal && daySteps != null && daySteps > obj.dailyGoal
+    ? Math.max(obj.stretchGoal, daySteps)
     : (obj.stretchGoal || obj.dailyGoal);
-  const todayBarPct = todaySteps != null ? Math.min(100, (todaySteps / Math.max(1, barScale)) * 100) : 0;
+  const dayBarPct = daySteps != null ? Math.min(100, (daySteps / Math.max(1, barScale)) * 100) : 0;
   const goalMarkerPct = obj.stretchGoal ? Math.min(98, (obj.dailyGoal / Math.max(1, barScale)) * 100) : null;
-  const ringProgress = todaySteps != null ? Math.min(1, todaySteps / Math.max(1, obj.dailyGoal)) : 0;
-  const ringColor = todayStatus === 'stretch' ? '#93c5fd' : todayStatus === 'goal' ? '#6ee7b7' : '#ffffff';
+  const ringProgress = daySteps != null ? Math.min(1, daySteps / Math.max(1, obj.dailyGoal)) : 0;
+  const ringColor = dayStatus === 'stretch' ? '#93c5fd' : dayStatus === 'goal' ? '#6ee7b7' : '#ffffff';
 
   // Mon–Sun bar chart scale
   const maxWeekVal = Math.max(
-    obj.stretchGoal || obj.dailyGoal,
+    obj.stretchGoal ? obj.stretchGoal * 1.1 : obj.dailyGoal * 1.15,
     obj.dailyGoal * 1.15,
     ...viewedWeek.days.map((d) => d.steps || 0),
   );
-  const goalLineBottomPct = Math.max(8, Math.min(92, (obj.dailyGoal / maxWeekVal) * 100));
+  const goalLineBottomPct = Math.max(4, Math.min(96, (obj.dailyGoal / maxWeekVal) * 100));
+  const peakLineBottomPct = obj.stretchGoal
+    ? Math.max(4, Math.min(96, (obj.stretchGoal / maxWeekVal) * 100))
+    : null;
+  const goalLabelBelow = peakLineBottomPct != null && (peakLineBottomPct - goalLineBottomPct) < 20;
 
   // Weekly pace label & semantic bar color (Red → Amber → Green → Blue)
   const weeklyStretchTarget = obj.stretchGoal ? obj.stretchGoal * 7 : null;
@@ -4059,32 +4076,47 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
   main.innerHTML = `
   ${connectionBannerHtml()}
 
-  <section class="hero hero-activity act-hero">
-    <div class="act-hero-left">
-      <div class="act-hero-head">
-        <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
-        <p class="muted act-hero-date">${longDate(today)}</p>
+  <section class="hero ${isPastDay ? 'hero-past' : 'hero-activity'} act-hero">
+    ${isPastDay ? `
+    <div class="hero-past-bar">
+      <span class="hero-past-badge">${ico('history')} ${daySteps != null ? 'Previously logged day' : 'Past day'}</span>
+      <div class="hero-day-nav">
+        <a class="btn hero-ghost btn-sm" href="${activityOverviewHash(prevDay)}" title="Previous day" aria-label="Previous day">←</a>
+        <input type="date" id="act-date-pick" class="hero-date-input" value="${viewDate}" max="${today}" aria-label="Choose overview date">
+        <a class="btn hero-ghost btn-sm" href="${activityOverviewHash(nextDay)}" title="${nextDay === today ? 'Back to today' : 'Next day'}" aria-label="Next day">→</a>
       </div>
-      <button type="button" id="act-today-edit" class="act-hero-count-btn" title="Tap to log or update today's steps">
-        <span class="act-hero-count">${todaySteps == null ? '—' : Act.formatSteps(todaySteps)}</span>
-        <span class="act-hero-target">/ ${Act.formatSteps(obj.dailyGoal)} steps</span>
-      </button>
-      <div class="act-hero-pills">
-        ${todayStatus ? `<span class="act-hero-pill ${todayStatus === 'stretch' ? 'is-stretch' : todayStatus === 'goal' ? 'is-goal' : ''}">${todayStatus === 'stretch' ? ico('trophy') : todayStatus === 'goal' ? ico('checkCircle') : ico('footprints')} ${Act.STEP_STATUS_LABELS[todayStatus]}</span>` : ''}
-        ${obj.showDistance && todaySteps != null ? `<span class="act-hero-pill">~${Act.formatDistance(todaySteps, obj)}</span>` : ''}
-        ${obj.stretchGoal ? `<span class="act-hero-pill">Peak ${Act.formatSteps(obj.stretchGoal)}</span>` : ''}
+    </div>` : ''}
+    <div class="act-hero-body">
+      <div class="act-hero-left">
+        <div class="act-hero-head">
+          <h1>${isPastDay ? esc(pastHeading) : `${greet}${name ? `, ${esc(name)}` : ''}`}</h1>
+          <p class="muted act-hero-date">${longDate(viewDate)}</p>
+        </div>
+        <button type="button" id="act-today-edit" class="act-hero-count-btn" title="${isPastDay ? 'Tap to log or update steps for this day' : "Tap to log or update today's steps"}">
+          <span class="act-hero-count">${daySteps == null ? '—' : Act.formatSteps(daySteps)}</span>
+          <span class="act-hero-target">/ ${Act.formatSteps(obj.dailyGoal)} steps</span>
+        </button>
+        <div class="act-hero-pills">
+          ${dayStatus ? `<span class="act-hero-pill ${dayStatus === 'stretch' ? 'is-stretch' : dayStatus === 'goal' ? 'is-goal' : ''}">${dayStatus === 'stretch' ? ico('trophy') : dayStatus === 'goal' ? ico('checkCircle') : ico('footprints')} ${Act.STEP_STATUS_LABELS[dayStatus]}</span>` : ''}
+          ${obj.showDistance && daySteps != null ? `<span class="act-hero-pill">~${Act.formatDistance(daySteps, obj)}</span>` : ''}
+          ${obj.stretchGoal ? `<span class="act-hero-pill">Peak ${Act.formatSteps(obj.stretchGoal)}</span>` : ''}
+        </div>
+        <div class="act-hero-progress" aria-hidden="true">
+          <div class="act-hero-progress-fill${dayStatus === 'stretch' ? ' is-stretch' : ''}" style="width:${dayBarPct.toFixed(1)}%"></div>
+          ${goalMarkerPct != null ? `<span class="act-hero-progress-marker" style="left:${goalMarkerPct.toFixed(1)}%" title="Daily goal: ${Act.formatSteps(obj.dailyGoal)}"></span>` : ''}
+        </div>
+        <p class="act-hero-msg">${esc(isPastDay ? pastMessage : Act.activityOverviewMessage(daySteps, thisWeek, obj, records.totalLoggedDays > 0))}</p>
+        ${isPastDay ? `
+        <div class="hero-actions act-hero-actions">
+          <a class="btn hero-ghost" href="#/move/overview">${ico('arrowLeft')} Back to today</a>
+        </div>` : ''}
       </div>
-      <div class="act-hero-progress" aria-hidden="true">
-        <div class="act-hero-progress-fill${todayStatus === 'stretch' ? ' is-stretch' : ''}" style="width:${todayBarPct.toFixed(1)}%"></div>
-        ${goalMarkerPct != null ? `<span class="act-hero-progress-marker" style="left:${goalMarkerPct.toFixed(1)}%" title="Daily goal: ${Act.formatSteps(obj.dailyGoal)}"></span>` : ''}
+      <div class="act-hero-right">
+        <button type="button" id="act-today-ring" class="act-hero-ring-btn" title="${isPastDay ? 'Log or edit steps for this day' : "Log or edit today's steps"}" aria-label="${isPastDay ? 'Log or edit steps for this day' : "Log or edit today's steps"}">
+          ${ring(ringProgress, { size: 112, stroke: 9, color: ringColor, label: daySteps == null ? 'Log' : `${dayGoalPct}%`, sub: daySteps == null ? (isPastDay ? 'day' : 'today') : 'of goal' })}
+        </button>
+        <button type="button" id="act-today-btn" class="btn primary">${ico('footprints')} ${daySteps != null ? (isPastDay ? 'Edit this day' : 'Update steps') : (isPastDay ? 'Log this day' : 'Log steps')}</button>
       </div>
-      <p class="act-hero-msg">${esc(Act.activityOverviewMessage(todaySteps, thisWeek, obj, records.totalLoggedDays > 0))}</p>
-    </div>
-    <div class="act-hero-right">
-      <button type="button" id="act-today-ring" class="act-hero-ring-btn" title="Log or edit today's steps" aria-label="Log or edit today's steps">
-        ${ring(ringProgress, { size: 112, stroke: 9, color: ringColor, label: todaySteps == null ? 'Log' : `${todayGoalPct}%`, sub: todaySteps == null ? 'today' : 'of goal' })}
-      </button>
-      <button type="button" id="act-today-btn" class="btn primary">${ico('footprints')} ${todaySteps != null ? 'Update steps' : 'Log steps'}</button>
     </div>
   </section>
 
@@ -4117,7 +4149,11 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
       </div>
 
       <div class="act-week-strip">
-        <div class="act-week-goal-line" style="bottom:calc(45px + (var(--track-h, 118px) - 4px) * ${(goalLineBottomPct / 100).toFixed(4)})">
+        ${peakLineBottomPct != null ? `
+        <div class="act-week-goal-line act-week-peak-line" style="bottom:calc(49px + (var(--track-h, 118px) - 4px) * ${(peakLineBottomPct / 100).toFixed(4)})">
+          <span>Peak ${Act.formatCompactSteps(obj.stretchGoal)}</span>
+        </div>` : ''}
+        <div class="act-week-goal-line${goalLabelBelow ? ' is-below' : ''}" style="bottom:calc(49px + (var(--track-h, 118px) - 4px) * ${(goalLineBottomPct / 100).toFixed(4)})">
           <span>Goal ${Act.formatCompactSteps(obj.dailyGoal)}</span>
         </div>
         ${viewedWeek.days.map((d) => {
@@ -4131,10 +4167,12 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
           ].filter(Boolean).join(' ');
           const tip = d.isFuture
             ? `${shortDate(d.key)} (upcoming)`
-            : d.logged
-              ? `${shortDate(d.key)}: ${Act.formatSteps(d.steps)} steps — tap to edit`
-              : `${shortDate(d.key)}: not logged — tap to log`;
-          return `<button type="button" class="${colCls}" data-edit-day="${d.key}" title="${esc(tip)}" ${d.isFuture ? 'disabled' : ''}>
+            : d.key === viewDate
+              ? `${shortDate(d.key)}: ${d.logged ? `${Act.formatSteps(d.steps)} steps` : 'not logged'} (selected)`
+              : d.logged
+                ? `${shortDate(d.key)}: ${Act.formatSteps(d.steps)} steps — view day`
+                : `${shortDate(d.key)}: not logged — view day`;
+          return `<button type="button" class="${colCls}" data-view-day="${d.key}" title="${esc(tip)}" ${d.isFuture ? 'disabled' : ''}>
             <span class="act-day-val">${d.logged ? Act.formatCompactSteps(d.steps) : '—'}</span>
             <span class="act-day-track">
               <span class="act-day-bar ${barCls}" style="height:${hPct.toFixed(1)}%"></span>
@@ -4148,7 +4186,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
       </div>
 
       <div class="act-week-foot">
-        <span class="small muted">Tap any day bar to log or update steps.</span>
+        <span class="small muted">Tap any day bar to view that day on Overview.</span>
         ${ACTIVITY_HEATMAP_LEGEND}
       </div>`,
   })}
@@ -4182,35 +4220,42 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
 
   wireCollapsibles(main);
 
+  const actDatePick = document.getElementById('act-date-pick');
+  if (actDatePick) {
+    actDatePick.onchange = (ev) => {
+      if (ev.target.value) location.hash = activityOverviewHash(ev.target.value);
+    };
+  }
+
   const openEditor = (k) => openStepsModal({
     key: k,
-    onSaved: () => renderActivityOverview(selectedDay, { preserveWeek: true }),
+    onSaved: () => renderActivityOverview(isPastDay ? viewDate : null, { preserveWeek: true }),
   });
 
-  document.getElementById('act-today-edit').onclick = () => openEditor(today);
-  document.getElementById('act-today-ring').onclick = () => openEditor(today);
-  document.getElementById('act-today-btn').onclick = () => openEditor(today);
+  document.getElementById('act-today-edit').onclick = () => openEditor(viewDate);
+  document.getElementById('act-today-ring').onclick = () => openEditor(viewDate);
+  document.getElementById('act-today-btn').onclick = () => openEditor(viewDate);
 
   document.getElementById('act-week-prev').onclick = () => {
     state.activityWeekStart = prevMonday;
-    renderActivityOverview(null, { preserveWeek: true });
+    renderActivityOverview(isPastDay ? viewDate : null, { preserveWeek: true });
   };
   document.getElementById('act-week-next').onclick = () => {
     if (nextMonday <= currentMonday) {
       state.activityWeekStart = nextMonday;
-      renderActivityOverview(null, { preserveWeek: true });
+      renderActivityOverview(isPastDay ? viewDate : null, { preserveWeek: true });
     }
   };
   const nowWeekBtn = document.getElementById('act-week-now');
   if (nowWeekBtn) {
     nowWeekBtn.onclick = () => {
       state.activityWeekStart = currentMonday;
-      renderActivityOverview(null, { preserveWeek: true });
+      renderActivityOverview(isPastDay ? viewDate : null, { preserveWeek: true });
     };
   }
 
-  main.querySelectorAll('[data-edit-day]').forEach((btn) => {
-    btn.onclick = () => openEditor(btn.dataset.editDay);
+  main.querySelectorAll('[data-view-day]').forEach((btn) => {
+    btn.onclick = () => { location.hash = activityOverviewHash(btn.dataset.viewDay); };
   });
 
   if (openEditorFor) {
@@ -4407,8 +4452,8 @@ function renderActivityTrends() {
           const tip = c.isFuture
             ? `${shortDate(c.key)} (upcoming)`
             : c.logged
-              ? `${shortDate(c.key)}: ${Act.formatSteps(c.steps)} steps — tap to edit`
-              : `${shortDate(c.key)}: not logged — tap to log`;
+              ? `${shortDate(c.key)}: ${Act.formatSteps(c.steps)} steps — view day`
+              : `${shortDate(c.key)}: not logged — view day`;
           return `<button type="button" class="${cls}" data-cal-day="${c.key}" title="${esc(tip)}" ${c.isFuture ? 'disabled' : ''}>
             ${miniStepRing(c.goalProgress, c.level, c.day)}
             <span class="act-cal-steps">${c.logged ? Act.formatCompactSteps(c.steps) : '—'}</span>
@@ -4417,7 +4462,7 @@ function renderActivityTrends() {
       </div>
 
       <div class="act-cal-foot">
-        <span class="small muted">Tap any day to log or edit steps.</span>
+        <span class="small muted">Tap any day to view it on Overview.</span>
         ${ACTIVITY_HEATMAP_LEGEND}
       </div>`,
   })}
@@ -4440,7 +4485,7 @@ function renderActivityTrends() {
     headExtraHtml: `<span class="small muted">${esc(rangeLabel)}</span>`,
     bodyHtml: `
       <div class="act-records-list">
-        ${records.bestDay ? `<a href="${activityOverviewHash(records.bestDay.key)}" class="act-record-row" title="View week of ${shortDate(records.bestDay.key)}">` : '<div class="act-record-row">'}
+        ${records.bestDay ? `<a href="${activityOverviewHash(records.bestDay.key)}" class="act-record-row" title="View ${shortDate(records.bestDay.key)}">` : '<div class="act-record-row">'}
           <span class="act-record-left">
             <span class="act-record-ico">${ico('trophy')}</span>
             <span><strong>Best day</strong><br><small class="muted">${records.bestDay ? shortDate(records.bestDay.key) : 'No logs in period'}</small></span>
@@ -4553,10 +4598,7 @@ function renderActivityTrends() {
   }
 
   main.querySelectorAll('[data-cal-day]').forEach((btn) => {
-    btn.onclick = () => openStepsModal({
-      key: btn.dataset.calDay,
-      onSaved: () => renderActivityTrends(),
-    });
+    btn.onclick = () => { location.hash = activityOverviewHash(btn.dataset.calDay); };
   });
 
   main.querySelectorAll('.ranges button').forEach((b) => {
@@ -4859,7 +4901,9 @@ function route() {
               : (view === 'move' || view === 'activity')
                 ? (['trends', 'stats', 'history'].includes(arg)
                   ? 'Calendar & Trends · Move · Lifestyle Assistant'
-                  : 'Move · Lifestyle Assistant')
+                  : (!arg || arg === 'overview') && isValidDateKey(sub) && sub < todayKey()
+                    ? `${shortDate(sub)} · Move · Lifestyle Assistant`
+                    : 'Move · Lifestyle Assistant')
                 : view === 'goals'
                   ? 'Objectives · Sleep settings · Lifestyle Assistant'
                   : view === 'dashboard' && isValidDateKey(arg) && arg < todayKey()
@@ -4955,7 +4999,7 @@ store.onRemoteChange(() => {
   if (READ_ONLY_VIEWS.has(view) || isReadOnlyActivity || isReadOnlySettings) {
     const y = window.scrollY;
     if (isReadOnlyActivity && (!arg || arg === 'overview')) {
-      const activeFocus = isValidDateKey(sub) && S.weekStart(sub) === state.activityWeekStart ? sub : null;
+      const activeFocus = isValidDateKey(sub) ? sub : null;
       renderActivityOverview(activeFocus, { preserveWeek: true });
     } else {
       ROUTES[view](arg, sub);
