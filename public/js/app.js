@@ -125,7 +125,7 @@ function collapsibleCardInnerHtml({
           <h3>${titleHtml}</h3>
           ${summaryHtml ? `<span class="collapsible-summary"${open ? ' hidden' : ''}>${summaryHtml}</span>` : ''}
         </div>
-        ${headExtraHtml ? `<div class="collapsible-head-extra"${open ? ' hidden' : ''}>${headExtraHtml}</div>` : ''}
+        ${headExtraHtml ? `<div class="collapsible-head-extra"${open ? '' : ' hidden'}>${headExtraHtml}</div>` : ''}
       </div>
       <button type="button" class="collapse-chevron-btn" aria-expanded="${open}" aria-controls="${bodyId}" aria-label="${esc(actionLabel)}" title="${esc(actionLabel)}">${ico('chevronDown')}</button>
     </div>
