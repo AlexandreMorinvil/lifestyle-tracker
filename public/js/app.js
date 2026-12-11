@@ -3643,7 +3643,10 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
 
   <section class="hero hero-activity act-hero">
     <div class="act-hero-left">
-      <p class="muted act-hero-date">${greet}${name ? `, ${esc(name)}` : ''} · ${longDate(today)}</p>
+      <div class="act-hero-head">
+        <h1>${greet}${name ? `, ${esc(name)}` : ''}</h1>
+        <p class="muted act-hero-date">${longDate(today)}</p>
+      </div>
       <button type="button" id="act-today-edit" class="act-hero-count-btn" title="Tap to log or update today's steps">
         <span class="act-hero-count">${todaySteps == null ? '—' : Act.formatSteps(todaySteps)}</span>
         <span class="act-hero-target">/ ${Act.formatSteps(obj.dailyGoal)} steps</span>

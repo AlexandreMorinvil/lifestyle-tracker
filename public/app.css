@@ -355,7 +355,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 20px calc(24px + env(safe-are
   padding: 24px 26px;
 }
 .act-hero-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.act-hero-date { margin: 0; font-size: .92rem; }
+.act-hero-head h1 { margin: 0 0 .15em; line-height: 1.2; }
+.act-hero-date { margin: 0; }
 .act-hero-count-btn {
   display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 8px 12px;
   padding: 4px 10px 4px 0; margin: 2px 0; border: 0; background: transparent;
