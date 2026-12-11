@@ -946,9 +946,8 @@ function renderDashboard(dateKey) {
   const e = S.entriesUpTo(entries(), viewDate);
   const ctx = I.buildContext(e, state.settings, viewDate);
   const hasDayData = S.hasSleepData(e[viewDate]) || S.hasNightLog(e, viewDate);
-  const glanceKey = isPastDay
-    ? (hasDayData ? viewDate : null)
-    : (S.hasSleepData(e[today]) ? today : ctx.lastLogged);
+  const hasGlanceData = S.hasNightLog(e, viewDate) || Boolean(e[S.addDays(viewDate, -1)]?.screenInBedPending);
+  const glanceKey = hasGlanceData ? viewDate : null;
   const dayScoreVal = ctx.scores[viewDate];
   const focus = I.weeklyFocus(e, state.settings, viewDate);
   const ins = I.insights(e, state.settings, viewDate);
@@ -994,16 +993,12 @@ function renderDashboard(dateKey) {
     : viewDate === yesterday
       ? "Yesterday's sleep score"
       : `${shortDate(viewDate)} score`;
-  const glanceTitle = isPastDay
-    ? (viewDate === yesterday ? 'Yesterday at a glance' : `${shortDate(viewDate)} at a glance`)
-    : (glanceKey === today ? 'Today at a glance' : 'Latest logged day');
-  const glanceHeaderLink = isPastDay
-    ? `<a href="#/log/${viewDate}" class="small glance-link">${hasDayData ? 'Edit log →' : 'Log day →'}</a>`
-    : (glanceKey
-      ? (glanceKey === today
-        ? `<a href="#/log/${today}" class="small glance-link">Edit log →</a>`
-        : `<a href="${dashboardHash(glanceKey)}" class="small glance-link">${shortDate(glanceKey)} →</a>`)
-      : '');
+  const glanceTitle = !isPastDay
+    ? 'Today at a glance'
+    : viewDate === yesterday
+      ? 'Yesterday at a glance'
+      : `${shortDate(viewDate)} at a glance`;
+  const glanceHeaderLink = `<a href="#/log/${viewDate}" class="small glance-link">${hasGlanceData ? 'Edit log →' : (isPastDay ? 'Log day →' : 'Log today →')}</a>`;
   const weekCardTitle = isPastDay ? `Week of ${shortDate(weekStartKey)}` : 'This week';
   const hmEndDate = viewDate >= S.addDays(today, -364) ? today : viewDate;
   const hmTitle = hmEndDate === today ? 'Sleep score – last 12 months' : `Sleep score – 12 months to ${shortDate(hmEndDate)}`;
@@ -1083,9 +1078,17 @@ function renderDashboard(dateKey) {
       ${glanceHeaderLink}</div>
       ${glanceKey
         ? glance(glanceKey, e)
-        : isPastDay
-          ? `<p class="muted">No sleep data logged for ${shortDate(viewDate)} yet.${ctx.lastLogged ? ` Latest logged day before this: <a href="${dashboardHash(ctx.lastLogged)}">${shortDate(ctx.lastLogged)}</a>.` : ''}</p>`
-          : '<p class="muted">No data yet.</p>'}
+        : `<div class="glance-empty">
+            <span class="glance-empty-ico">${ico('moon')}</span>
+            <p class="glance-empty-title">No sleep data logged for ${isPastDay ? (viewDate === yesterday ? 'yesterday' : shortDate(viewDate)) : 'today'} yet</p>
+            <p class="muted small">${isPastDay
+              ? `Log that night’s sleep to see its breakdown.${ctx.lastLogged ? ` Latest logged day before this: <a href="${dashboardHash(ctx.lastLogged)}">${shortDate(ctx.lastLogged)}</a>.` : ''}`
+              : 'Record last night’s bedtime and this morning’s wake-up to see today’s breakdown.'}</p>
+            <div class="glance-empty-actions">
+              <a class="btn btn-sm primary" href="#/assist${isPastDay ? `/${viewDate}` : ''}">${ico('sparkles')} Assisted fill</a>
+              <a class="btn btn-sm" href="#/log/${viewDate}">${ico('plus')} Full form</a>
+            </div>
+          </div>`}
     </div>
     <div class="card week-card">
       <div class="card-head">
@@ -1301,8 +1304,8 @@ function renderDashboard(dateKey) {
   renderSleepHeatmap(document.getElementById('hm'), { endDate: hmEndDate, selectedKey: isPastDay ? viewDate : null });
 }
 
-function scoreLabel(s) {
-  if (s == null) return 'Partial log';
+function scoreLabel(s, hasData = true) {
+  if (s == null) return hasData ? 'Partial log' : 'Not logged yet';
   if (s >= 100) return 'Perfect night';
   if (s >= 85) return 'Ideal sleep';
   if (s >= 70) return 'On goal';
@@ -1361,12 +1364,13 @@ function glance(key, all = entries()) {
   }).join('');
 
   const notes = [prev.screenNote, e.sleepNote].filter(Boolean);
+  const hasAnyGlanceData = loggedCount > 0 || tags.length > 0 || notes.length > 0 || Boolean(prev.screenInBedPending);
 
   return `
     <div class="glance-hero">
       <div class="glance-ring">${ring((s?.score ?? 0) / 100, { size: 76, stroke: 7, label: s?.score ?? '—', sub: 'score', color: scoreColor(s?.score) })}</div>
       <div class="glance-summary">
-        <div class="glance-headline" style="color:${scoreColor(s?.score)}">${scoreLabel(s?.score)}</div>
+        <div class="glance-headline" style="color:${scoreColor(s?.score)}">${scoreLabel(s?.score, hasAnyGlanceData)}</div>
         <div class="glance-meta muted small">${loggedCount === GLANCE_ORDER.length ? `All ${GLANCE_ORDER.length} metrics logged` : `${loggedCount} of ${GLANCE_ORDER.length} metrics logged`}</div>
         ${tags.length ? `<div class="glance-tags">${tags.join('')}</div>` : ''}
       </div>
