@@ -60,6 +60,13 @@ test('stepIntensityLevel and stepStatus use a positive 5-level ramp without crit
   assert.equal(Act.stepStatus(5000, obj), 'active');  // 60%..99%
   assert.equal(Act.stepStatus(7000, obj), 'goal');    // >= 7000
   assert.equal(Act.stepStatus(10500, obj), 'stretch'); // >= 10000
+  assert.deepEqual(Act.STEP_STATUS_LABELS, {
+    quiet: 'Sedentary',
+    moving: 'Light',
+    active: 'Moderate',
+    goal: 'Goal',
+    stretch: 'Peak',
+  });
 });
 
 test('formatCompactSteps and formatDistance format values cleanly', () => {

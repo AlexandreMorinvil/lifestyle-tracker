@@ -749,7 +749,7 @@ function scoreTrendTitle(trend, today) {
 }
 
 const SLEEP_HEATMAP_LEGEND = '<span class="legend"><i class="hm-0"></i>&lt;25 <i class="hm-1"></i>25+ <i class="hm-2"></i>50+ <i class="hm-3"></i>70+ <i class="hm-4"></i>85+ <i class="hm-5"></i>100</span>';
-const ACTIVITY_HEATMAP_LEGEND = '<span class="legend"><i class="act-hm-0"></i>Quiet <i class="act-hm-1"></i>Moving <i class="act-hm-2"></i>Active <i class="act-hm-3"></i>Goal <i class="act-hm-4"></i>Stretch</span>';
+const ACTIVITY_HEATMAP_LEGEND = '<span class="legend"><i class="act-hm-0"></i>Sedentary <i class="act-hm-1"></i>Light <i class="act-hm-2"></i>Moderate <i class="act-hm-3"></i>Goal <i class="act-hm-4"></i>Peak</span>';
 const ACTIVITY_LEVEL_COLORS = ['var(--act-0)', 'var(--act-1)', 'var(--act-2)', 'var(--act-3)', 'var(--act-stretch)'];
 const activityHeatClass = (level) => (level == null ? 'hm-empty' : `act-hm-${Math.max(0, Math.min(4, level))}`);
 
@@ -2730,7 +2730,7 @@ function renderSettingsHub() {
             <h3>Move goals</h3>
             ${activityBadge}
           </div>
-          <p class="muted small">Daily &amp; stretch step goals, weekly volume and active-days rhythm, and distance estimates.</p>
+          <p class="muted small">Daily &amp; peak step goals, weekly volume and active-days rhythm, and distance estimates.</p>
         </div>
         <span class="settings-card-arrow" aria-hidden="true">${ico('chevronRight')}</span>
       </a>
@@ -3356,6 +3356,8 @@ function renderData() {
 
 const DOW_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const ACTIVITY_TREND_RANGES = [
+  ['1w', '1 week'],
+  ['4w', '4 weeks'],
   ['12w', '12 weeks'],
   ['26w', '6 months'],
   ['52w', '1 year'],
@@ -3476,7 +3478,7 @@ function openStepsModal({ key, onSaved }) {
       const barPct = valid ? Math.min(1, val / Math.max(1, barMax)) : 0;
       previewEl.innerHTML = `
         <div class="steps-modal-preview-top">
-          <span>${valid ? `<b>${pct}%</b> of ${Act.formatSteps(obj.dailyGoal)} goal${dist}` : `Daily goal: <b>${Act.formatSteps(obj.dailyGoal)}</b>${obj.stretchGoal ? ` · Stretch: ${Act.formatSteps(obj.stretchGoal)}` : ''}`}</span>
+          <span>${valid ? `<b>${pct}%</b> of ${Act.formatSteps(obj.dailyGoal)} goal${dist}` : `Daily goal: <b>${Act.formatSteps(obj.dailyGoal)}</b>${obj.stretchGoal ? ` · Peak: ${Act.formatSteps(obj.stretchGoal)}` : ''}`}</span>
           <span class="small muted">${status ? Act.STEP_STATUS_LABELS[status] : 'Not logged'}</span>
         </div>
         ${progressBar(barPct, activityLevelColor(lvl))}`;
@@ -3609,7 +3611,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
   let paceBadgeHtml = '';
   let weeklyBarColor = 'var(--act-3)';
   if (weeklyStretchMet) {
-    paceBadgeHtml = `<span class="pill pill-act-stretch">${ico('trophy')} Stretch week reached!</span>`;
+    paceBadgeHtml = `<span class="pill pill-act-stretch">${ico('trophy')} Peak week reached!</span>`;
     weeklyBarColor = 'var(--act-stretch)';
   } else if (viewedWeek.weeklyGoalMet) {
     paceBadgeHtml = `<span class="pill pill-act-ok">${ico('trophy')} Weekly goal reached!</span>`;
@@ -3654,7 +3656,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null } = {}) {
       <div class="act-hero-pills">
         ${todayStatus ? `<span class="act-hero-pill ${todayStatus === 'stretch' ? 'is-stretch' : todayStatus === 'goal' ? 'is-goal' : ''}">${todayStatus === 'stretch' ? ico('trophy') : todayStatus === 'goal' ? ico('checkCircle') : ico('footprints')} ${Act.STEP_STATUS_LABELS[todayStatus]}</span>` : ''}
         ${obj.showDistance && todaySteps != null ? `<span class="act-hero-pill">~${Act.formatDistance(todaySteps, obj)}</span>` : ''}
-        ${obj.stretchGoal ? `<span class="act-hero-pill">Stretch ${Act.formatSteps(obj.stretchGoal)}</span>` : ''}
+        ${obj.stretchGoal ? `<span class="act-hero-pill">Peak ${Act.formatSteps(obj.stretchGoal)}</span>` : ''}
       </div>
       <div class="act-hero-progress" aria-hidden="true">
         <div class="act-hero-progress-fill${todayStatus === 'stretch' ? ' is-stretch' : ''}" style="width:${todayBarPct.toFixed(1)}%"></div>
@@ -3800,7 +3802,7 @@ function activityTrendDateBounds(range) {
   if (range === 'all' && all.length) {
     return { start: all[0] < today ? all[0] : today, end: today };
   }
-  const weeks = range === '52w' ? 52 : range === '26w' ? 26 : 12;
+  const weeks = range === '52w' ? 52 : range === '26w' ? 26 : range === '4w' ? 4 : range === '1w' ? 1 : 12;
   const start = S.addDays(S.weekStart(today), -(weeks - 1) * 7);
   return { start, end: today };
 }
@@ -3842,11 +3844,11 @@ function renderActivityTrends() {
       label: 'Weekly volume',
       kind: 'time',
       legend: [
-        ...(obj.stretchGoal ? [{ name: 'Stretch week', color: 'var(--act-stretch)' }] : []),
+        ...(obj.stretchGoal ? [{ name: 'Peak week', color: 'var(--act-stretch)' }] : []),
         { name: 'Weekly goal met', color: 'var(--act-3)' },
         { name: 'Active days met', color: 'var(--act-4)' },
-        { name: 'Getting close', color: 'var(--act-2)' },
-        { name: 'Below goal', color: 'var(--act-1)' },
+        { name: 'Moderate', color: 'var(--act-2)' },
+        { name: 'Light / sedentary', color: 'var(--act-1)' },
       ],
       render: (el, height) => timeChart(el, {
         height,
@@ -3855,7 +3857,7 @@ function renderActivityTrends() {
         yFormat: (v) => Act.formatCompactSteps(v),
         xTooltipFormat: (k) => `Week of ${shortDate(k)}`,
         refs: [
-          ...(obj.stretchGoal ? [{ y: obj.stretchGoal * 7, label: `stretch ${Act.formatCompactSteps(obj.stretchGoal * 7)}`, color: 'var(--act-stretch)' }] : []),
+          ...(obj.stretchGoal ? [{ y: obj.stretchGoal * 7, label: `peak ${Act.formatCompactSteps(obj.stretchGoal * 7)}`, color: 'var(--act-stretch)' }] : []),
           { y: obj.weeklySteps, label: `weekly goal ${Act.formatCompactSteps(obj.weeklySteps)}`, color: 'var(--act-3)' },
         ],
         series: [
@@ -3891,7 +3893,7 @@ function renderActivityTrends() {
         yMin: 0,
         yFormat: (v) => Act.formatSteps(v),
         refs: [
-          ...(obj.stretchGoal ? [{ y: obj.stretchGoal, label: `stretch ${Act.formatCompactSteps(obj.stretchGoal)}`, color: 'var(--act-stretch)' }] : []),
+          ...(obj.stretchGoal ? [{ y: obj.stretchGoal, label: `peak ${Act.formatCompactSteps(obj.stretchGoal)}`, color: 'var(--act-stretch)' }] : []),
           { y: obj.dailyGoal, label: `goal ${Act.formatCompactSteps(obj.dailyGoal)}`, color: 'var(--act-3)' },
         ],
         series: [
@@ -3943,7 +3945,7 @@ function renderActivityTrends() {
       <div class="act-cal-stat">
         <span>Daily average</span>
         <b>${cal.avgSteps != null ? Act.formatSteps(cal.avgSteps) : '—'}</b>
-        <small>${cal.stretchDays > 0 ? `${cal.stretchDays} stretch ${cal.stretchDays === 1 ? 'day' : 'days'}` : 'logged days'}</small>
+        <small>${cal.stretchDays > 0 ? `${cal.stretchDays} peak ${cal.stretchDays === 1 ? 'day' : 'days'}` : 'logged days'}</small>
       </div>
       <div class="act-cal-stat">
         <span>Best day</span>
@@ -4150,9 +4152,9 @@ function renderActivityGoals() {
           <input type="number" name="dailyGoal" min="500" step="500" value="${esc(obj.dailyGoal)}" required>
           <small class="muted">Your everyday baseline for an active day.</small>
         </label>
-        <label>Stretch / bonus goal <span class="muted small">(optional)</span>
+        <label>Peak step goal <span class="muted small">(optional)</span>
           <input type="number" name="stretchGoal" min="0" step="500" value="${obj.stretchGoal ? esc(obj.stretchGoal) : ''}" placeholder="Leave blank to turn off">
-          <small class="muted">Celebrated with a stretch badge when exceeded.</small>
+          <small class="muted">Celebrated with a peak badge when exceeded.</small>
         </label>
       </div>
     </section>

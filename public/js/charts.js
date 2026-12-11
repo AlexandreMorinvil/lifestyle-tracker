@@ -108,7 +108,7 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
   const base = keys.map(() => 0);
   for (const s of series) {
     if (s.type === 'bar') {
-      const bw = Math.max(1, band * 0.7);
+      const bw = Math.max(1, Math.min(84, band * 0.7));
       s.values.forEach((v, i) => {
         if (v == null) return;
         const from = stacked ? base[i] : Math.max(lo, 0);

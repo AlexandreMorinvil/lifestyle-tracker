@@ -110,12 +110,12 @@ export function daySteps(entries, key) {
 }
 
 /**
- * Positive 0..4 intensity level (no punitive "critical" failure state):
- *   0 = quiet/rest day (< 25% of goal)
- *   1 = moving (25%..59% of goal)
- *   2 = active (60%..99% of goal)
+ * 0..4 activity intensity level:
+ *   0 = sedentary (< 25% of goal)
+ *   1 = light (25%..59% of goal)
+ *   2 = moderate (60%..99% of goal)
  *   3 = daily goal reached
- *   4 = stretch / bonus goal reached
+ *   4 = peak goal reached
  */
 export function stepIntensityLevel(steps, obj) {
   if (steps == null || Number.isNaN(Number(steps))) return null;
@@ -135,11 +135,11 @@ export function stepStatus(steps, obj) {
 }
 
 export const STEP_STATUS_LABELS = {
-  stretch: 'Stretch goal',
-  goal: 'Goal reached',
-  active: 'Getting close',
-  moving: 'Moving',
-  quiet: 'Rest / light day',
+  stretch: 'Peak',
+  goal: 'Goal',
+  active: 'Moderate',
+  moving: 'Light',
+  quiet: 'Sedentary',
 };
 
 /** Full Mon–Sun week breakdown with weekly total, active days, and pace vs weekly target. */
@@ -464,11 +464,11 @@ export function activityOverviewMessage(todaySteps, week, obj, hasAnyHistory) {
     return 'No steps logged yet today — tap to enter your step count.';
   }
   if (obj.stretchGoal && todaySteps >= obj.stretchGoal) {
-    return `Stretch goal crushed — ${formatSteps(todaySteps)} steps today!`;
+    return `Peak goal crushed — ${formatSteps(todaySteps)} steps today!`;
   }
   if (todaySteps >= obj.dailyGoal) {
     if (obj.stretchGoal) {
-      return `Daily goal reached! ${formatSteps(obj.stretchGoal - todaySteps)} more steps for your stretch goal.`;
+      return `Daily goal reached! ${formatSteps(obj.stretchGoal - todaySteps)} more steps for your peak goal.`;
     }
     return `Daily goal reached — ${formatSteps(todaySteps)} steps today!`;
   }
