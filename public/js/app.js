@@ -339,11 +339,6 @@ function setSidebarOpen(next) {
   syncModalScrollLock();
 }
 
-function openSidebar() {
-  if (state.expandedChart || activeStampModal || activeStampConfirm) return;
-  setSidebarOpen(true);
-}
-
 function closeSidebar() {
   if (!sidebarOpen) {
     const { sidebar, backdrop } = getSidebarEls();
@@ -748,18 +743,6 @@ function openSleepScreenModal({ time, startWithDefer = false, onComplete, onCanc
     if (ev.target === modal && !busy) closeStampModal({ cancelled: true });
   };
   render();
-}
-
-function statusChip(metric, value, hint) {
-  const t = S.tiers(state.settings.objectives, metric);
-  const st = S.tierStatus(value, t);
-  const def = METRICS[metric];
-  const h = hint !== undefined ? hint : def.hint;
-  return `<div class="chip ${st ? `st-${st}` : 'st-none'}" title="${esc(objectiveText(metric))}">
-    <span class="chip-icon">${def.icon}</span>
-    <span class="chip-main"><span class="chip-label">${def.label}${h ? ` <small>(${h})</small>` : ''}</span>
-    <b>${value == null ? '—' : def.fmt(value)}</b></span>
-    <span class="chip-status">${st ? STATUS_TEXT[st] : 'No data'}</span></div>`;
 }
 
 function objectiveText(metric) {

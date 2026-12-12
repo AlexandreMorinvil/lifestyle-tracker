@@ -2,7 +2,7 @@
 // Run: node server.js
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createApp, isValidLegacyDoc } from './src/server/index.js';
+import { createApp } from './src/server/index.js';
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { server, config, legacyDbMigration, migration, close } = createApp();
@@ -26,4 +26,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   process.on('SIGTERM', shutdown);
 }
 
-export { createApp, isValidLegacyDoc as isValidDoc };
+export { createApp };

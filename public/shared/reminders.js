@@ -225,13 +225,6 @@ export function currentNightKey(now = new Date()) {
 }
 
 /**
- * Collects recent night keys (from 2 days ago through tomorrow) that already have a logged bedtime.
- */
-export function recentLoggedBedtimeKeys(entries, now = new Date()) {
-  return Object.keys(recentLoggedNightBedtimes(entries, now));
-}
-
-/**
  * Returns `{ [nightKey]: bedtimeHHMM }` for recent nights (2 days ago through tomorrow).
  */
 export function recentLoggedNightBedtimes(entries, now = new Date()) {
