@@ -1,4 +1,5 @@
 // @ts-check
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +27,9 @@ import { fileURLToPath } from 'node:url';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(SERVER_DIR, '..', '..');
+
+/** The app version. `package.json` is the only place it is written by hand (see scripts/sync-version.mjs). */
+export const APP_VERSION = String(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version);
 
 const DEFAULT_PORT = 4321;
 const MIN_TOKEN_LENGTH = 32;
@@ -77,7 +81,7 @@ export function createConfig(overrides = {}) {
       : (env.LEGACY_DB_FILE ?? (dbFile === ':memory:' ? null : path.join(dataDir, 'habits.db')));
 
   return {
-    appVersion: '2.0.0',
+    appVersion: APP_VERSION,
     port: parsePort(overrides.port ?? env.PORT),
     host: overrides.host ?? env.HOST ?? '127.0.0.1',
     rootDir: ROOT,
