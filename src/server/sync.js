@@ -1,4 +1,4 @@
-import { DATE_KEY_RE } from './storage/repository.js';
+import { isValidDateKey } from './storage/repository.js';
 
 /**
  * Atomically applies a batch of client outbox mutations (idempotently via mutation.id)
@@ -32,12 +32,12 @@ export function processSync(repo, payload = {}) {
       try {
         let result;
         if (m.type === 'entry.patch') {
-          if (!DATE_KEY_RE.test(m.dateKey || '')) {
+          if (!isValidDateKey(m.dateKey)) {
             throw new Error(`Invalid dateKey: ${m.dateKey}`);
           }
           result = repo.patchEntryFields(m.dateKey, m.fields || {}, m.clientUpdatedAt);
         } else if (m.type === 'entry.delete') {
-          if (!DATE_KEY_RE.test(m.dateKey || '')) {
+          if (!isValidDateKey(m.dateKey)) {
             throw new Error(`Invalid dateKey: ${m.dateKey}`);
           }
           result = repo.deleteEntrySleepFields(m.dateKey, m.clientUpdatedAt);

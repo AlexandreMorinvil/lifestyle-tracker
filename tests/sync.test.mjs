@@ -244,3 +244,64 @@ test('Import merge vs replace and export round-trip', async () => {
     await srv.cleanup();
   }
 });
+
+test('Write endpoints reject non-JSON bodies so cross-site "simple" requests cannot modify data', async () => {
+  const srv = await startTestServer();
+  try {
+    await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-01`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { wake: '07:00' } }),
+    });
+
+    // A browser sends text/plain POSTs cross-origin without a CORS preflight.
+    const wipe = await fetch(`${srv.baseUrl}/api/v1/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', Origin: 'https://evil.example' },
+      body: JSON.stringify({ mode: 'replace', document: { entries: {} } }),
+    });
+    assert.equal(wipe.status, 415);
+
+    const entries = await (await fetch(`${srv.baseUrl}/api/v1/entries`)).json();
+    assert.equal(entries.entries.length, 1);
+    assert.equal(entries.entries[0].data.wake, '07:00');
+
+    const charsetOk = await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-01`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ fields: { wake: '07:15' } }),
+    });
+    assert.equal(charsetOk.status, 200);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('Impossible calendar dates are rejected by the REST and sync endpoints', async () => {
+  const srv = await startTestServer();
+  try {
+    const rest = await fetch(`${srv.baseUrl}/api/v1/entries/2026-13-45`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { bedtime: '23:00' } }),
+    });
+    assert.equal(rest.status, 400);
+
+    const sync = await (await fetch(`${srv.baseUrl}/api/v1/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clientId: 'c1',
+        lastSyncedRev: 0,
+        mutations: [
+          { id: 'bad', type: 'entry.patch', dateKey: '2026-02-30', fields: { bedtime: '23:00' } },
+          { id: 'good', type: 'entry.patch', dateKey: '2028-02-29', fields: { bedtime: '23:00' } },
+        ],
+      }),
+    })).json();
+    assert.deepEqual(sync.appliedMutationIds, ['good']);
+    assert.equal(sync.rejectedMutations[0].id, 'bad');
+  } finally {
+    await srv.cleanup();
+  }
+});

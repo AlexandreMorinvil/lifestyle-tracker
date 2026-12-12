@@ -1,12 +1,24 @@
-import { DATE_KEY_RE } from './storage/repository.js';
+import { isValidDateKey } from './storage/repository.js';
 import { backupOncePerDay } from './storage/backup.js';
 import { processSync } from './sync.js';
 import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 
+const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
+
 export function isValidLegacyDoc(doc) {
   return Boolean(doc) && typeof doc === 'object' && !Array.isArray(doc)
     && Boolean(doc.entries) && typeof doc.entries === 'object' && !Array.isArray(doc.entries)
-    && Object.keys(doc.entries).every((k) => DATE_KEY_RE.test(k));
+    && Object.keys(doc.entries).every(isValidDateKey);
+}
+
+/**
+ * Requiring `application/json` on writes means a browser can only send them cross-origin after a
+ * successful CORS preflight. Without it, any web page could fire a "simple" `text/plain` POST at the
+ * server (e.g. a replace-mode import that wipes all data) when no API_TOKEN is configured.
+ */
+function isJsonRequest(req) {
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  return type === 'application/json';
 }
 
 export function createApiRouter({ repo, events, config }) {
@@ -44,6 +56,10 @@ export function createApiRouter({ repo, events, config }) {
 
     if (!verifyBearerToken(req, config.apiToken)) {
       return sendJson(res, 401, { error: 'Unauthorized: valid Bearer token required' });
+    }
+
+    if (BODY_METHODS.has(method) && !isJsonRequest(req)) {
+      return sendJson(res, 415, { error: 'Content-Type must be application/json' });
     }
 
     // --- Live SSE Events ---
@@ -92,6 +108,9 @@ export function createApiRouter({ repo, events, config }) {
     const entryMatch = pathname.match(/^\/api\/v1\/entries\/(\d{4}-\d{2}-\d{2})$/);
     if (entryMatch) {
       const dateKey = entryMatch[1];
+      if (!isValidDateKey(dateKey)) {
+        return sendJson(res, 400, { error: `Invalid date: ${dateKey}` });
+      }
       if (method === 'GET') {
         const entry = repo.getEntry(dateKey);
         if (!entry || entry.deletedAt) return sendJson(res, 404, { error: 'Entry not found' });

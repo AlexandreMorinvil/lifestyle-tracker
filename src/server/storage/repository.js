@@ -3,6 +3,13 @@ import { SLEEP_FIELDS } from '../../../public/shared/stats.js';
 const ALL_MANAGED_SLEEP_FIELDS = [...SLEEP_FIELDS, 'napHours', 'screenInBedPending'];
 export const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** True for a well-formed `YYYY-MM-DD` key that is also a real calendar date (rejects e.g. `2026-13-45`). */
+export function isValidDateKey(key) {
+  if (typeof key !== 'string' || !DATE_KEY_RE.test(key)) return false;
+  const d = new Date(`${key}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === key;
+}
+
 export function normalizeTimestamp(ts, fallback = new Date().toISOString()) {
   if (typeof ts !== 'string' || !ts.trim()) return fallback;
   const parsed = Date.parse(ts);
@@ -184,7 +191,7 @@ export function createRepository(db) {
    * Setting a field to `null` removes that field (if timestamp wins).
    */
   function patchEntryFields(dateKey, fields, clientUpdatedAt, { force = false, rev = null } = {}) {
-    if (!DATE_KEY_RE.test(dateKey)) throw new Error(`Invalid date key: ${dateKey}`);
+    if (!isValidDateKey(dateKey)) throw new Error(`Invalid date key: ${dateKey}`);
     if (!isPlainObject(fields)) throw new Error('Entry patch fields must be a plain object');
 
     return transaction(() => {
@@ -347,7 +354,7 @@ export function createRepository(db) {
       throw new Error('Invalid document: entries object is required');
     }
     const keys = Object.keys(doc.entries);
-    if (!keys.every((k) => DATE_KEY_RE.test(k))) {
+    if (!keys.every(isValidDateKey)) {
       throw new Error('Invalid document: all entry keys must be YYYY-MM-DD');
     }
 
