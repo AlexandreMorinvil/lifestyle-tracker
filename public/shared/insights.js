@@ -1,3 +1,4 @@
+// @ts-check
 // Sleep insights layer: streaks, weekly focus and personalised insights (pure logic).
 import {
   addDays,
@@ -19,7 +20,33 @@ import {
   tiers,
 } from './stats.js';
 
-/** Precomputes everything the dashboard needs in a single pass, strictly as of `today`. */
+/** @import { EntriesByDate, Settings } from './types.js' */
+
+/** @typedef {{ current: number, best: number }} Streak */
+
+/**
+ * Everything the sleep dashboard needs, computed once, from `buildContext()`.
+ * @typedef {object} SleepContext
+ * @property {EntriesByDate} entries Entries up to `today` only.
+ * @property {Settings} settings
+ * @property {string} today
+ * @property {string[]} keys Every day from the first logged day to `today`.
+ * @property {Record<string, number | null>} scores Sleep score per day of `keys`.
+ * @property {{ logging: Streak, sleep: Streak, bedtime: Streak, noScreen: Streak }} streaks
+ * @property {{ key: string, hours: number | null, debt: number }[]} debt Running sleep debt per day.
+ * @property {number} loggedDays Days with sleep data.
+ * @property {string | null} lastLogged Most recent day with sleep data.
+ */
+
+/** @typedef {{ good: boolean, text: string }} Insight */
+
+/**
+ * Precomputes everything the dashboard needs in a single pass, strictly as of `today`.
+ * @param {EntriesByDate} entries
+ * @param {Settings} settings
+ * @param {string} today
+ * @returns {SleepContext}
+ */
 export function buildContext(entries, settings, today) {
   const scoped = entriesUpTo(entries, today);
   const allKeys = Object.keys(scoped)
@@ -63,6 +90,7 @@ export function buildContext(entries, settings, today) {
   };
 }
 
+/** @type {Record<string, string>} */
 const METRIC_LABELS = {
   sleepHours: 'sleep duration',
   bedtime: 'bedtime',
@@ -71,6 +99,7 @@ const METRIC_LABELS = {
   screenInBed: 'screens in bed',
 };
 
+/** @type {Record<string, string>} */
 const FOCUS_TIPS = {
   sleepHours: 'Protect a fixed 8-hour sleep window and set a wind-down alarm 45 minutes before bed.',
   bedtime: 'Move your bedtime 15 minutes earlier each week instead of jumping straight to the target.',
@@ -79,26 +108,40 @@ const FOCUS_TIPS = {
   screenInBed: 'Charge your phone/tablet outside the bedroom; keep a paper book by the bed.',
 };
 
-/** The metric with the lowest average score in the last 7 days – the thing to focus on this week. */
+/**
+ * The metric with the lowest average score in the last 7 days – the thing to focus on this week.
+ * @param {EntriesByDate} entries
+ * @param {Settings} settings
+ * @param {string} today
+ * @returns {{ metric: string, label: string, score: number, tip: string } | null} `null` without scored days.
+ */
 export function weeklyFocus(entries, settings, today) {
   const scoped = entriesUpTo(entries, today);
   const keys = dateRange(addDays(today, -6), today);
+  /** @type {Record<string, number[]>} */
   const totals = {};
   for (const k of keys) {
     const parts = dayScore(scoped, k, settings)?.parts || {};
     for (const [m, s] of Object.entries(parts)) (totals[m] ||= []).push(s);
   }
   const ranked = Object.entries(totals)
-    .map(([m, s]) => [m, avg(s)])
+    .map(([m, s]) => /** @type {[string, number]} */ ([m, avg(s)]))
     .sort((a, b) => a[1] - b[1]);
   if (!ranked.length) return null;
   const [metric, score] = ranked[0];
   return { metric, label: METRIC_LABELS[metric], score: Math.round(score), tip: FOCUS_TIPS[metric] };
 }
 
-/** Human readable insights comparing this week to last week and correlations in the data, as of `today`. */
+/**
+ * Human readable insights comparing this week to last week and correlations in the data, as of `today`.
+ * @param {EntriesByDate} entries
+ * @param {Settings} settings
+ * @param {string} today
+ * @returns {Insight[]}
+ */
 export function insights(entries, settings, today) {
   const scoped = entriesUpTo(entries, today);
+  /** @type {Insight[]} */
   const out = [];
   const thisWeek = dateRange(addDays(today, -6), today);
   const lastWeek = dateRange(addDays(today, -13), addDays(today, -7));
@@ -159,7 +202,11 @@ export function insights(entries, settings, today) {
   return out;
 }
 
-/** Short encouraging message based on today's situation. */
+/**
+ * Short encouraging message based on today's situation.
+ * @param {SleepContext} ctx
+ * @returns {string}
+ */
 export function motivationMessage(ctx) {
   const { streaks, entries, today } = ctx;
   if (!ctx.loggedDays) return 'Welcome! Log your first night to start tracking your sleep.';
@@ -176,7 +223,12 @@ export function motivationMessage(ctx) {
   return 'Nice, today is logged.';
 }
 
-/** Time-of-day greeting for the landing page hero (hour: 0..23). */
+/**
+ * Time-of-day greeting for the landing page hero (hour: 0..23).
+ * @param {number} hour
+ * @param {string | null} [name]
+ * @returns {string}
+ */
 export function homeGreeting(hour, name = '') {
   const trimmed = String(name || '').trim();
   const who = trimmed ? `, ${trimmed}` : '';
