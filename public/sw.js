@@ -21,6 +21,7 @@ const SHELL_ASSETS = [
   './shared/assisted.js',
   './shared/reminders.js',
   './shared/permissions.js',
+  './shared/types.js',
 ];
 
 self.addEventListener('install', (event) => {
