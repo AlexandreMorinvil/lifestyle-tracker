@@ -1,5 +1,6 @@
 import { isValidDateKey } from './storage/repository.js';
-import { backupOncePerDay } from './storage/backup.js';
+import { backupBeforeReplace, backupOncePerDay } from './storage/backup.js';
+import { HttpError, ValidationError } from './errors.js';
 import { processSync } from './sync.js';
 import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 
@@ -109,7 +110,7 @@ export function createApiRouter({ repo, events, config }) {
     if (entryMatch) {
       const dateKey = entryMatch[1];
       if (!isValidDateKey(dateKey)) {
-        return sendJson(res, 400, { error: `Invalid date: ${dateKey}` });
+        throw new ValidationError(`Invalid date: ${dateKey}`);
       }
       if (method === 'GET') {
         const entry = repo.getEntry(dateKey);
@@ -202,7 +203,16 @@ export function createApiRouter({ repo, events, config }) {
       const mode = body.mode === 'replace' ? 'replace' : 'merge';
       const importSettings = body.importSettings !== false;
       if (!isValidLegacyDoc(doc)) {
-        return sendJson(res, 400, { error: 'Invalid data document' });
+        throw new ValidationError('Invalid data document');
+      }
+      let backup = null;
+      if (mode === 'replace') {
+        try {
+          backup = backupBeforeReplace(repo, { backupDir: config.backupDir });
+        } catch (err) {
+          console.error('Pre-import backup failed:', err);
+          throw new HttpError(500, 'Could not back up the current data, so the import was cancelled');
+        }
       }
       const result = repo.importDocument(doc, { mode, importSettings });
       afterWrite(result.rev, req);
@@ -211,24 +221,8 @@ export function createApiRouter({ repo, events, config }) {
         serverRev: result.rev,
         updatedAt: result.updatedAt,
         importedEntries: result.importedEntries,
+        ...(backup ? { backup } : {}),
       });
-    }
-
-    // --- Legacy compatibility adapter (/api/data) ---
-    if (pathname === '/api/data') {
-      if (method === 'GET') {
-        return sendJson(res, 200, repo.getFullDocument());
-      }
-      if (method === 'PUT') {
-        const doc = await readJsonBody(req, config.maxBodyBytes);
-        if (!isValidLegacyDoc(doc)) {
-          return sendJson(res, 400, { error: 'Invalid data document' });
-        }
-        const result = repo.importDocument(doc, { mode: 'replace', importSettings: true });
-        afterWrite(result.rev, req);
-        return sendJson(res, 200, { ok: true, rev: result.rev, updatedAt: result.updatedAt });
-      }
-      return sendJson(res, 405, { error: 'Method not allowed' });
     }
 
     return sendJson(res, 404, { error: 'API endpoint not found' });

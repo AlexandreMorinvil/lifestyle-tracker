@@ -5,6 +5,8 @@ info:
   description: >
     Offline-first, multi-device synchronization API for the Lifestyle Assistant web client
     and Capacitor Android tablet application.
+    Errors are returned as `{ "error": "<message>" }`. Unexpected server errors return 500 with the generic
+    message `Internal server error`; details are only written to the server log.
 servers:
   - url: http://127.0.0.1:4321
     description: Local development
@@ -223,6 +225,30 @@ paths:
   /api/v1/import:
     post:
       summary: Import full JSON document (merge or replace mode)
+      description: >
+        In `replace` mode the server first writes the current data to
+        `data/backups/pre-import-<timestamp>.json` (the newest 10 are kept) and returns its file name in `backup`.
+        If that backup cannot be written, the import is cancelled with a 500.
       responses:
         '200':
           description: Import result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  serverRev:
+                    type: integer
+                  updatedAt:
+                    type: string
+                    format: date-time
+                  importedEntries:
+                    type: integer
+                  backup:
+                    type: string
+                    description: File name of the pre-import backup. Only present for `replace` imports.
+                    example: pre-import-2026-12-12T09-30-00.000Z.json
+        '400':
+          description: Invalid JSON or invalid data document

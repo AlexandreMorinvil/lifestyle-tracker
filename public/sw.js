@@ -1,11 +1,12 @@
 // Offline app-shell Service Worker for PWA use (API requests always bypass cache).
-const CACHE_NAME = 'lifestyle-assistant-shell-v32';
+const CACHE_NAME = 'lifestyle-assistant-shell-v33';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './app.css',
   './manifest.webmanifest',
   './icon.svg',
+  './js/theme-init.js',
   './js/app.js',
   './js/charts.js',
   './js/config.js',

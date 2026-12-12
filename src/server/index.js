@@ -7,6 +7,7 @@ import { createRepository } from './storage/repository.js';
 import { migrateFromJsonIfNeeded, migrateFromLegacyDbIfNeeded } from './storage/migrate.js';
 import { createEventHub } from './events.js';
 import { applyCorsHeaders, sendJson, sendText } from './middleware.js';
+import { HttpError } from './errors.js';
 import { createApiRouter, isValidLegacyDoc } from './router.js';
 
 const MIME = {
@@ -21,7 +22,32 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
+/**
+ * Sent with every page and file served by Node. `'unsafe-inline'` for styles is needed because templates use
+ * `style="…"` attributes; scripts must come from this origin. Capacitor serves the files itself on Android, so these
+ * headers never reach the app there.
+ */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const STATIC_SECURITY_HEADERS = {
+  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+};
+
 function serveStatic(req, res, url, publicDir) {
+  for (const [name, value] of Object.entries(STATIC_SECURITY_HEADERS)) res.setHeader(name, value);
+
   let pathname;
   try {
     pathname = decodeURIComponent(url.pathname);
@@ -46,6 +72,18 @@ function serveStatic(req, res, url, publicDir) {
     });
     res.end(buf);
   });
+}
+
+/** Expected failures keep their status and message; anything else is logged and masked as a generic 500. */
+function sendApiError(res, err) {
+  const expected = err instanceof HttpError;
+  if (!expected) console.error(err);
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  if (expected) sendJson(res, err.status, { error: err.message });
+  else sendJson(res, 500, { error: 'Internal server error' });
 }
 
 export function createApp(overrides = {}) {
@@ -77,10 +115,7 @@ export function createApp(overrides = {}) {
       try {
         await handleApi(req, res, url);
       } catch (err) {
-        if (!res.writableEnded) {
-          const status = err.statusCode || 500;
-          sendJson(res, status, { error: err.message || 'Internal server error' });
-        }
+        sendApiError(res, err);
       }
       return;
     }

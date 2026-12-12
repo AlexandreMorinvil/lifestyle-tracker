@@ -129,14 +129,20 @@ sudo tailscale serve off      # stop serving
 Tailscale already encrypts all traffic end-to-end with WireGuard even without HTTPS certificates. If you prefer to leave **HTTPS Certificates** disabled:
 
 1. Keep your Google Cloud VM firewall closed (**Allow HTTP/HTTPS** unchecked, and do not open port `4321` in VPC firewall rules).
-2. Update `/etc/systemd/system/habit-tracker.service` so `server.js` listens on the VM's Tailscale interface (replace `HOST=127.0.0.1` with your VM's Tailscale IP from `tailscale ip -4`, or `HOST=0.0.0.0`):
+2. Update `/etc/systemd/system/habit-tracker.service` so `server.js` listens on the VM's Tailscale interface (replace `HOST=127.0.0.1` with your VM's Tailscale IP from `tailscale ip -4`, or `HOST=0.0.0.0`), and set an `API_TOKEN`. **The token is required here:** on a non-loopback `HOST` the server refuses to start without one, because every device on your tailnet could otherwise read and change your data.
 
 ```bash
 TAILSCALE_IP=$(tailscale ip -4)
+API_TOKEN=$(openssl rand -hex 32)
 sudo sed -i "s/Environment=HOST=.*/Environment=HOST=$TAILSCALE_IP/" /etc/systemd/system/habit-tracker.service
+sudo sed -i "s/^# *Environment=API_TOKEN=.*/Environment=API_TOKEN=$API_TOKEN/" /etc/systemd/system/habit-tracker.service
+grep -q '^Environment=API_TOKEN=' /etc/systemd/system/habit-tracker.service || echo "API_TOKEN line missing: add it under [Service]"
 sudo systemctl daemon-reload
 sudo systemctl restart habit-tracker
+echo "Enter this token in each app under Settings → Backend connection: $API_TOKEN"
 ```
+
+   If the service does not start, `journalctl -u habit-tracker -n 20` shows the `Configuration error:` line explaining why.
 
 3. Open the app from your Tailscale-connected devices at:
 

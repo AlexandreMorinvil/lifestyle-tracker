@@ -3739,7 +3739,8 @@ function renderData() {
       const importSettings = Boolean(doc.settings && confirm('Also import objectives and profile from this file?'));
       const res = await store.importBackup(doc, { importSettings });
       refreshStateFromStore();
-      toast(res.mode === 'offline-queued' ? `Imported ${n} days offline (queued to sync)` : `Imported ${n} days`);
+      const msg = res.mode === 'offline-queued' ? `Imported ${n} days offline (queued to sync)` : `Imported ${n} days`;
+      toast(res.backup ? `${msg}. Previous data saved as ${esc(res.backup)}` : msg);
       renderData();
     } catch (err) {
       toast(`Import failed: ${esc(err.message)}`, 'error');

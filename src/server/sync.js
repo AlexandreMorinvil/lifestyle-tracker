@@ -1,4 +1,5 @@
 import { isValidDateKey } from './storage/repository.js';
+import { ValidationError } from './errors.js';
 
 /**
  * Atomically applies a batch of client outbox mutations (idempotently via mutation.id)
@@ -33,25 +34,30 @@ export function processSync(repo, payload = {}) {
         let result;
         if (m.type === 'entry.patch') {
           if (!isValidDateKey(m.dateKey)) {
-            throw new Error(`Invalid dateKey: ${m.dateKey}`);
+            throw new ValidationError(`Invalid dateKey: ${m.dateKey}`);
           }
           result = repo.patchEntryFields(m.dateKey, m.fields || {}, m.clientUpdatedAt);
         } else if (m.type === 'entry.delete') {
           if (!isValidDateKey(m.dateKey)) {
-            throw new Error(`Invalid dateKey: ${m.dateKey}`);
+            throw new ValidationError(`Invalid dateKey: ${m.dateKey}`);
           }
           result = repo.deleteEntrySleepFields(m.dateKey, m.clientUpdatedAt);
         } else if (m.type === 'settings.patch') {
           result = repo.patchSettings(m.sections || {}, m.clientUpdatedAt);
         } else {
-          throw new Error(`Unknown mutation type: ${m.type}`);
+          throw new ValidationError(`Unknown mutation type: ${m.type}`);
         }
 
         if (result?.changed) anyChange = true;
         repo.recordMutation(m.id, clientId);
         appliedMutationIds.push(m.id);
       } catch (err) {
-        rejectedMutations.push({ id: m.id, error: err.message });
+        if (err instanceof ValidationError) {
+          rejectedMutations.push({ id: m.id, error: err.message });
+        } else {
+          console.error(`Sync mutation ${m.id} failed:`, err);
+          rejectedMutations.push({ id: m.id, error: 'Internal server error' });
+        }
       }
     }
 

@@ -94,16 +94,23 @@ All settings are optional environment variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PORT` | `4321` | HTTP port |
+| `PORT` | `4321` | HTTP port, an integer from 1 to 65535. Any other value stops the server at startup |
 | `HOST` | `127.0.0.1` | Bind address. The default only accepts connections from this machine |
-| `API_TOKEN` | *(unset)* | When set, `/api/v1/*` requires `Authorization: Bearer <token>`. Enter the same token in the app under **Settings → Backend connection** |
+| `API_TOKEN` | *(unset)* | When set, `/api/v1/*` requires `Authorization: Bearer <token>`. Enter the same token in the app under **Settings → Backend connection**. **Required** when `HOST` is not a loopback address. Use at least 32 random characters (`openssl rand -hex 32`) |
+| `ALLOW_NO_TOKEN` | *(unset)* | Set to `1` to start on a non-loopback `HOST` without `API_TOKEN`. Anyone who can reach the address can then read and change your data |
 | `DATA_DIR` | `./data` | Folder for the database and backups |
 | `DB_FILE` | `$DATA_DIR/lifestyle.db` | SQLite database path |
 | `KEEP_BACKUPS` | `30` | Number of daily JSON backups to keep |
 | `MAX_BODY` | `20971520` | Maximum request body size, in bytes |
-| `CORS_ORIGINS` | *(unset)* | Extra comma-separated origins allowed to call the API |
+| `CORS_ORIGINS` | *(unset)* | Comma-separated extra origins allowed to call the API from another site, matched exactly (for example `https://dev.example:5173`). This is the only way to add origins: by default only the Android app (`https://localhost`, `capacitor://localhost`) and `http://localhost`, `ionic://localhost` are allowed. The web app served by the server itself is same-origin and needs nothing here |
+| `CORS_ALLOW_ANY` | *(unset)* | Set to `1` to allow **every** origin. Dangerous: any web page open in your browser could then call the API. For debugging only. `*` in `CORS_ORIGINS` is ignored |
 
-Setting `API_TOKEN` is recommended whenever the server is reachable from other devices.
+The server checks these settings at startup and refuses to start, with a message, when they are unsafe or invalid.
+The recommended setups are `HOST=127.0.0.1` behind `tailscale serve`, or a non-loopback `HOST` with `API_TOKEN`.
+Before a **replace** import, the server saves the current data to `data/backups/pre-import-<timestamp>.json` (the
+newest 10 are kept).
+
+See [SECURITY.md](SECURITY.md) for the threat model and how to report a problem.
 
 ### Upgrading from older versions
 
@@ -156,7 +163,8 @@ npm test
 ```
 
 Runs the `node:test` suites in `tests/`: scoring and statistics, insights, assisted fill, reminders, activity,
-chart helpers, client sync helpers, SQLite storage and migrations, and HTTP API tests (sync, auth, SSE, import).
+chart helpers, client sync helpers, SQLite storage and migrations, HTTP API tests (sync, auth, SSE, import) and
+security tests (CORS, startup checks, pre-import backups, error masking, security headers).
 The UI views in `public/js/app.js` and the Android Java code have no automated tests.
 
 ## Project structure
