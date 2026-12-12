@@ -349,3 +349,20 @@ test('entriesUpTo and insights functions isolate statistics strictly as of a pas
   assert.deepEqual(I.insights(entries, settings, '2026-01-03'), I.insights(scoped, settings, '2026-01-03'));
   assert.deepEqual(I.weeklyFocus(entries, settings, '2026-01-03'), I.weeklyFocus(scoped, settings, '2026-01-03'));
 });
+
+test('a malformed stored threshold: current behaviour of tiers, tierScore and dayScore', () => {
+  const broken = S.mergeSettings({ objectives: { bedtime: { goal: 'abc' }, sleepHours: { goal: 'seven' } } });
+  assert.equal(broken.objectives.bedtime.goal, 'abc');
+
+  const bed = S.tiers(broken.objectives, 'bedtime');
+  assert.equal(bed.goal, null);
+  // The null goal acts as midnight (0), so a 23:00 bedtime, normally right on goal (75), scores 6.
+  assert.equal(S.tierScore(S.bedtimeMinutes('23:00'), bed), 6);
+
+  // A non-numeric goal becomes NaN: any duration between critical and ideal scores NaN, which poisons the day score.
+  const sleep = S.tiers(broken.objectives, 'sleepHours');
+  assert.ok(Number.isNaN(sleep.goal));
+  assert.ok(Number.isNaN(S.tierScore(7.5, sleep)));
+  const entries = { '2026-06-29': { bedtime: '23:30' }, '2026-06-30': { wake: '07:00' } };
+  assert.ok(Number.isNaN(S.dayScore(entries, '2026-06-30', broken).score));
+});
