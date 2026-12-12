@@ -1,3 +1,4 @@
+// @ts-check
 // Lifestyle Assistant server – zero npm dependencies (Node 22+ built-in node:sqlite).
 // Run: node server.js
 import path from 'node:path';

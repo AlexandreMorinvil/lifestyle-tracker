@@ -1,6 +1,15 @@
+// @ts-check
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** @import { Repository } from './repository.js' */
+
+/**
+ * Writes `data-YYYY-MM-DD.json` once per (UTC) day and deletes the oldest daily backups beyond `keepBackups`.
+ * @param {Pick<Repository, 'getFullDocument'>} repo
+ * @param {{ backupDir?: string, keepBackups?: number, now?: Date }} [options] Does nothing without `backupDir`.
+ * @returns {string | null} Path of the new backup, or null when today's backup already existed.
+ */
 export function backupOncePerDay(repo, { backupDir, keepBackups = 30, now = new Date() } = {}) {
   if (!backupDir) return null;
   fs.mkdirSync(backupDir, { recursive: true });
@@ -33,6 +42,9 @@ const PRE_IMPORT_RE = /^pre-import-.+\.json$/;
  * Writes a full copy of the current data before a destructive (replace-mode) import, and keeps only the newest
  * `keep` such copies. File names sort chronologically: `pre-import-2026-12-12T09-30-00.000Z.json`.
  * Returns the file name (not the full path) so it can be shown to the user.
+ * @param {Pick<Repository, 'getFullDocument'>} repo
+ * @param {{ backupDir?: string, keep?: number, now?: Date }} [options] Throws without `backupDir`.
+ * @returns {string}
  */
 export function backupBeforeReplace(repo, { backupDir, keep = 10, now = new Date() } = {}) {
   if (!backupDir) throw new Error('backupDir is required');

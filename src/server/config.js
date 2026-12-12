@@ -1,5 +1,28 @@
+// @ts-check
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/**
+ * Values that replace environment variables, mostly for tests. Each one wins over its variable.
+ * @typedef {object} ConfigOverrides
+ * @property {Record<string, string | undefined>} [env] Environment to read instead of `process.env`.
+ * @property {number | string} [port]
+ * @property {string} [host]
+ * @property {string} [publicDir]
+ * @property {string} [dataDir]
+ * @property {string} [dbFile] `':memory:'` for an in-memory database.
+ * @property {string | null} [legacyDbFile] Old `habits.db` to migrate from; `null` to skip.
+ * @property {string} [legacyDataFile] Old `data.json` to migrate from.
+ * @property {string} [backupDir]
+ * @property {number | string} [keepBackups]
+ * @property {number | string} [maxBodyBytes]
+ * @property {string} [apiToken]
+ * @property {boolean | string} [allowNoToken]
+ * @property {string | string[]} [corsOrigins]
+ * @property {boolean | string} [corsAllowAny]
+ */
+
+/** @typedef {ReturnType<typeof createConfig>} Config Resolved server configuration. */
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(SERVER_DIR, '..', '..');
@@ -11,16 +34,29 @@ const MIN_TOKEN_LENGTH = 32;
 // caller must be listed in CORS_ORIGINS. The web client served by Node is same-origin and needs no CORS at all.
 const DEFAULT_CORS_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://localhost', 'ionic://localhost'];
 
+/**
+ * @param {unknown} value
+ * @returns {boolean}
+ */
 function isFlagSet(value) {
   return value === true || value === '1' || value === 'true';
 }
 
+/**
+ * @param {unknown} raw
+ * @returns {number} NaN when `raw` is not a whole number, so validation can reject it.
+ */
 function parsePort(raw) {
   if (raw === undefined || raw === null || raw === '') return DEFAULT_PORT;
   const text = String(raw).trim();
   return /^\d+$/.test(text) ? Number(text) : NaN;
 }
 
+/**
+ * Builds the configuration from environment variables and overrides. Never throws: check the result with
+ * `validateConfig()`.
+ * @param {ConfigOverrides} [overrides]
+ */
 export function createConfig(overrides = {}) {
   const env = overrides.env || process.env;
   const dataDir = overrides.dataDir ?? env.DATA_DIR ?? path.join(ROOT, 'data');
@@ -62,7 +98,11 @@ export function createConfig(overrides = {}) {
   };
 }
 
-/** True for addresses that only accept connections from this machine. */
+/**
+ * True for addresses that only accept connections from this machine.
+ * @param {unknown} host
+ * @returns {boolean}
+ */
 export function isLoopbackHost(host) {
   const h = String(host ?? '')
     .trim()
@@ -74,9 +114,13 @@ export function isLoopbackHost(host) {
 /**
  * Checks a config for settings that would make the server unsafe or silently misbehave.
  * `errors` must stop the server from starting; `warnings` are printed but allowed.
+ * @param {Pick<Config, 'port' | 'host' | 'apiToken' | 'allowNoToken' | 'corsAllowAny' | 'corsWildcardIgnored'>} config
+ * @returns {{ errors: string[], warnings: string[] }}
  */
 export function validateConfig(config) {
+  /** @type {string[]} */
   const errors = [];
+  /** @type {string[]} */
   const warnings = [];
 
   if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {

@@ -1,9 +1,16 @@
+// @ts-check
 import { isValidDateKey } from './storage/repository.js';
 import { ValidationError } from './errors.js';
+
+/** @import { Repository } from './storage/repository.js' */
+/** @import { SyncResponse } from '../../public/shared/types.js' */
 
 /**
  * Atomically applies a batch of client outbox mutations (idempotently via mutation.id)
  * and returns all entry & settings changes strictly newer than `lastSyncedRev`.
+ * @param {Repository} repo
+ * @param {Record<string, any>} [payload] Parsed request body (see SyncRequest); validated here.
+ * @returns {SyncResponse & { anyChange: boolean }} `anyChange` tells whether any mutation changed data.
  */
 export function processSync(repo, payload = {}) {
   const clientId =
@@ -17,7 +24,9 @@ export function processSync(repo, payload = {}) {
   const mutations = Array.isArray(payload.mutations) ? payload.mutations : [];
 
   return repo.transaction(() => {
+    /** @type {SyncResponse['appliedMutationIds']} */
     const appliedMutationIds = [];
+    /** @type {SyncResponse['rejectedMutations']} */
     const rejectedMutations = [];
     let anyChange = false;
 

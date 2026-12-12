@@ -1,3 +1,4 @@
+// @ts-check
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,10 @@ import { applyCorsHeaders, sendJson, sendText } from './middleware.js';
 import { HttpError } from './errors.js';
 import { createApiRouter, isValidLegacyDoc } from './router.js';
 
+/** @import { IncomingMessage, ServerResponse } from 'node:http' */
+/** @import { ConfigOverrides } from './config.js' */
+
+/** @type {Record<string, string>} */
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -45,6 +50,13 @@ const STATIC_SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
 };
 
+/**
+ * Serves a file from `publicDir` with the security headers. Refuses paths that escape the folder.
+ * @param {IncomingMessage} req
+ * @param {ServerResponse} res
+ * @param {URL} url
+ * @param {string} publicDir
+ */
 function serveStatic(req, res, url, publicDir) {
   for (const [name, value] of Object.entries(STATIC_SECURITY_HEADERS)) res.setHeader(name, value);
 
@@ -74,7 +86,11 @@ function serveStatic(req, res, url, publicDir) {
   });
 }
 
-/** Expected failures keep their status and message; anything else is logged and masked as a generic 500. */
+/**
+ * Expected failures keep their status and message; anything else is logged and masked as a generic 500.
+ * @param {ServerResponse} res
+ * @param {unknown} err
+ */
 function sendApiError(res, err) {
   const expected = err instanceof HttpError;
   if (!expected) console.error(err);
@@ -86,6 +102,10 @@ function sendApiError(res, err) {
   else sendJson(res, 500, { error: 'Internal server error' });
 }
 
+/**
+ * Opens the database, runs the start-up migrations and creates the HTTP server, without listening yet.
+ * @param {ConfigOverrides & { heartbeatMs?: number }} [overrides] `heartbeatMs`: SSE keep-alive interval.
+ */
 export function createApp(overrides = {}) {
   const config = createConfig(overrides);
   const db = openDatabase(config.dbFile);
@@ -133,6 +153,10 @@ export function createApp(overrides = {}) {
     serveStatic(req, res, url, config.publicDir);
   });
 
+  /**
+   * Closes client event streams, the server and the database.
+   * @returns {Promise<void>}
+   */
   function close() {
     events.closeAll();
     return new Promise((resolve) => {

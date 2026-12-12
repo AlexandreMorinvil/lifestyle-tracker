@@ -1,9 +1,24 @@
+// @ts-check
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+/** @import { Repository } from './repository.js' */
+
+/**
+ * Outcome of a start-up migration. `reason` says why nothing was migrated.
+ * @typedef {{ migrated: false, reason: string }
+ *   | { migrated: true, mode: 'copy' | 'merge', rev: number, importedEntries: number, importedSettings: number }
+ * } LegacyDbMigration
+ */
+
 const LEGACY_DB_MIGRATED_META_KEY = 'migrated_from_habits_db';
 
+/**
+ * @param {any} raw JSON text from a database row.
+ * @param {any} fallback Returned when `raw` is not valid JSON.
+ * @returns {any}
+ */
 function parseJson(raw, fallback) {
   try {
     return JSON.parse(raw);
@@ -12,11 +27,23 @@ function parseJson(raw, fallback) {
   }
 }
 
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, any>}
+ */
 function isPlainObject(v) {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
+/**
+ * Groups an object's fields by the timestamp of their last change, so each group can be merged with its own time.
+ * @param {Record<string, unknown>} obj
+ * @param {unknown} fieldTs Timestamp per field name.
+ * @param {string} fallbackTs For fields without a timestamp.
+ * @returns {Map<string, Record<string, unknown>>}
+ */
 function groupFieldsByTimestamp(obj, fieldTs, fallbackTs) {
+  /** @type {Map<string, Record<string, unknown>>} */
   const groups = new Map();
   for (const [k, v] of Object.entries(obj)) {
     const ts = (isPlainObject(fieldTs) && typeof fieldTs[k] === 'string' && fieldTs[k]) || fallbackTs;
@@ -37,6 +64,11 @@ function groupFieldsByTimestamp(obj, fieldTs, fallbackTs) {
  *   the rename), merges legacy entries and settings non-destructively via LWW so
  *   no newer edits in `lifestyle.db` are overwritten and syncing clients receive
  *   all recovered rows.
+ */
+/**
+ * @param {Repository} repo
+ * @param {{ legacyDbFile?: string | null, dbFile?: string }} [files]
+ * @returns {LegacyDbMigration}
  */
 export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {}) {
   if (!legacyDbFile || !fs.existsSync(legacyDbFile)) {
@@ -144,6 +176,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
     }
 
     // Target already initialized: merge legacy rows non-destructively using field-level LWW.
+    /** @type {LegacyDbMigration} */
     const result = repo.transaction(() => {
       const nextRev = repo.getCurrentRev() + 1;
       let changedEntries = 0;
@@ -211,6 +244,11 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
 /**
  * Safely migrates a legacy `data/data.json` into SQLite on first boot
  * when the SQLite database is completely empty (`rev === 0` and 0 entries).
+ */
+/**
+ * @param {Repository} repo
+ * @param {{ legacyDataFile?: string, backupDir?: string }} [files]
+ * @returns {{ migrated: false, reason: string } | { migrated: true, rev: number, importedEntries: number }}
  */
 export function migrateFromJsonIfNeeded(repo, { legacyDataFile, backupDir } = {}) {
   if (!legacyDataFile || !fs.existsSync(legacyDataFile)) {

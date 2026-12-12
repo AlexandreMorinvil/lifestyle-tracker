@@ -1,11 +1,22 @@
+// @ts-check
 import { isValidDateKey } from './storage/repository.js';
 import { backupBeforeReplace, backupOncePerDay } from './storage/backup.js';
 import { HttpError, ValidationError } from './errors.js';
 import { processSync } from './sync.js';
 import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 
+/** @import { IncomingMessage, ServerResponse } from 'node:http' */
+/** @import { Config } from './config.js' */
+/** @import { EventHub } from './events.js' */
+/** @import { Repository } from './storage/repository.js' */
+
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 
+/**
+ * True for an object whose `entries` is an object keyed by valid date keys (an export or legacy data.json document).
+ * @param {any} doc
+ * @returns {boolean}
+ */
 export function isValidLegacyDoc(doc) {
   return (
     Boolean(doc) &&
@@ -22,6 +33,8 @@ export function isValidLegacyDoc(doc) {
  * Requiring `application/json` on writes means a browser can only send them cross-origin after a
  * successful CORS preflight. Without it, any web page could fire a "simple" `text/plain` POST at the
  * server (e.g. a replace-mode import that wipes all data) when no API_TOKEN is configured.
+ * @param {IncomingMessage} req
+ * @returns {boolean}
  */
 function isJsonRequest(req) {
   const type = String(req.headers['content-type'] || '')
@@ -31,7 +44,18 @@ function isJsonRequest(req) {
   return type === 'application/json';
 }
 
+/**
+ * Builds the handler for every `/api/` request. It throws HttpError for expected failures; the caller turns
+ * errors into responses.
+ * @param {{ repo: Repository, events: EventHub, config: Config }} deps
+ * @returns {(req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void>}
+ */
 export function createApiRouter({ repo, events, config }) {
+  /**
+   * Runs after a committed write: takes the daily backup and notifies connected clients.
+   * @param {number} rev
+   * @param {IncomingMessage} req
+   */
   function afterWrite(rev, req) {
     try {
       backupOncePerDay(repo, { backupDir: config.backupDir, keepBackups: config.keepBackups });
