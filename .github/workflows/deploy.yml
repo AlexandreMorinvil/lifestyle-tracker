@@ -27,7 +27,7 @@ jobs:
       sha: ${{ steps.resolve.outputs.sha }}
     steps:
       - name: Checkout the requested commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
@@ -56,7 +56,7 @@ jobs:
     steps:
       # The deploy script comes from this workflow's commit, so rolling back to an old tag still uses today's script.
       - name: Checkout the deploy script
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           sparse-checkout: scripts/deploy-remote.sh
           sparse-checkout-cone-mode: false
