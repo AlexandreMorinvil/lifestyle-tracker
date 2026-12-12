@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as S from '../public/shared/stats.js';
-import * as Act from '../public/shared/activity.js';
+import * as S from '../../public/shared/stats.js';
+import * as Act from '../../public/shared/activity.js';
 
 const settings = S.mergeSettings({});
 

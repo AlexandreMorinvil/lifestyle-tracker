@@ -1,17 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { openDatabase } from '../src/server/storage/db.js';
-import { createRepository } from '../src/server/storage/repository.js';
-import { migrateFromJsonIfNeeded, migrateFromLegacyDbIfNeeded } from '../src/server/storage/migrate.js';
-import { createApp } from '../src/server/index.js';
-import { backupOncePerDay } from '../src/server/storage/backup.js';
+import { openDatabase } from '../../src/server/storage/db.js';
+import { createRepository } from '../../src/server/storage/repository.js';
+import { migrateFromJsonIfNeeded, migrateFromLegacyDbIfNeeded } from '../../src/server/storage/migrate.js';
+import { createApp } from '../../src/server/index.js';
+import { backupOncePerDay } from '../../src/server/storage/backup.js';
+import { makeTempDir } from '../helpers/server.mjs';
 
-function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-storage-test-'));
-}
+const tempDir = () => makeTempDir('lifestyle-storage-test-');
 
 test('SQLite field-level LWW merges concurrent edits to different fields cleanly', () => {
   const db = openDatabase(':memory:');

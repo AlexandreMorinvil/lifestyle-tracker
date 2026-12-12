@@ -7,6 +7,11 @@ __pycache__/
 *.tmp
 *.log
 
+# Test outputs (coverage, Playwright reports and traces)
+coverage/
+playwright-report/
+test-results/
+
 # Local environment / secrets (e.g. API_TOKEN)
 .env
 .env.*

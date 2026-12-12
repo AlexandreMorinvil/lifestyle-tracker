@@ -4,42 +4,13 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createApp, CONTENT_SECURITY_POLICY } from '../src/server/index.js';
-import { createConfig, isLoopbackHost, validateConfig } from '../src/server/config.js';
-import { isAllowedOrigin } from '../src/server/middleware.js';
-import { backupBeforeReplace } from '../src/server/storage/backup.js';
+import { CONTENT_SECURITY_POLICY } from '../../src/server/index.js';
+import { createConfig, isLoopbackHost, validateConfig } from '../../src/server/config.js';
+import { isAllowedOrigin } from '../../src/server/middleware.js';
+import { backupBeforeReplace } from '../../src/server/storage/backup.js';
+import { jsonRequest, startTestServer } from '../helpers/server.mjs';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
-
-async function startTestServer(overrides = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-security-test-'));
-  const app = createApp({
-    dataDir: dir,
-    dbFile: path.join(dir, 'lifestyle.db'),
-    legacyDataFile: path.join(dir, 'data.json'),
-    backupDir: path.join(dir, 'backups'),
-    heartbeatMs: 60_000,
-    env: {},
-    ...overrides,
-  });
-
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  const { port } = app.server.address();
-
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    app,
-    backupDir: app.config.backupDir,
-    async cleanup() {
-      await app.close();
-      fs.rmSync(dir, { recursive: true, force: true });
-    },
-  };
-}
-
-function jsonRequest(method, body) {
-  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-}
+const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 // ---------------- CORS ----------------
 

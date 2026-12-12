@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as P from '../public/shared/permissions.js';
-import * as AndroidPermissions from '../public/js/permissions.js';
+import * as P from '../../public/shared/permissions.js';
+import * as AndroidPermissions from '../../public/js/permissions.js';
 
 test('sleep permission group registers all four Android sleep permissions', () => {
   const sleep = P.getPermissionGroup('sleep');

@@ -100,9 +100,11 @@ export function readJsonBody(req, maxBytes = 20 * 1024 * 1024) {
       if (aborted) return;
       size += chunk.length;
       if (size > maxBytes) {
+        // Stop buffering but keep the socket: destroying the request here would also drop the 413 response, and
+        // the client would only see a network error. The rest of the body is read and discarded.
         aborted = true;
+        chunks.length = 0;
         reject(new HttpError(413, 'Payload too large'));
-        req.destroy();
         return;
       }
       chunks.push(chunk);

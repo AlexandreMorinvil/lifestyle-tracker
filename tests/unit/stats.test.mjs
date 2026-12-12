@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as S from '../public/shared/stats.js';
-import * as I from '../public/shared/insights.js';
+import * as S from '../../public/shared/stats.js';
+import * as I from '../../public/shared/insights.js';
 
 const settings = S.mergeSettings({});
 
@@ -348,4 +348,42 @@ test('entriesUpTo and insights functions isolate statistics strictly as of a pas
   // Insights as of Jan 3 must match insights computed on only Jan 1..3 (no correlation leak from Jan 4..7).
   assert.deepEqual(I.insights(entries, settings, '2026-01-03'), I.insights(scoped, settings, '2026-01-03'));
   assert.deepEqual(I.weeklyFocus(entries, settings, '2026-01-03'), I.weeklyFocus(scoped, settings, '2026-01-03'));
+});
+
+test('mergeSettings replaces malformed stored thresholds with the defaults, so scores stay correct', () => {
+  const stored = {
+    objectives: {
+      bedtime: { goal: 'abc', critical: '01:30' },
+      wake: { ideal: 5 },
+      sleepHours: { goal: 'seven', critical: '5' },
+      screenInBed: { goal: true, critical: 60 },
+      steps: { goal: 'lots', distanceUnit: 'mi' },
+    },
+  };
+  const merged = S.mergeSettings(stored);
+  assert.deepEqual(merged.objectives.bedtime, { ideal: '22:30', goal: '23:00', critical: '01:30' });
+  assert.deepEqual(merged.objectives.wake, S.DEFAULT_OBJECTIVES.wake);
+  // Numeric strings are kept: tierValue converts them.
+  assert.deepEqual(merged.objectives.sleepHours, { ideal: 8, goal: 7, critical: '5' });
+  assert.deepEqual(merged.objectives.screenInBed, { ideal: 0, goal: 15, critical: 60 });
+  // Non-threshold fields are not checked.
+  assert.equal(merged.objectives.steps.goal, 7000);
+  assert.equal(merged.objectives.steps.distanceUnit, 'mi');
+
+  const bed = S.tiers(merged.objectives, 'bedtime');
+  assert.equal(S.tierScore(S.bedtimeMinutes('23:00'), bed), 75);
+  const sleep = S.tiers(merged.objectives, 'sleepHours');
+  assert.equal(S.tierScore(7.5, sleep), 87.5);
+
+  const entries = { '2026-06-29': { bedtime: '23:30' }, '2026-06-30': { wake: '07:00' } };
+  assert.equal(
+    S.dayScore(entries, '2026-06-30', merged).score,
+    S.dayScore(entries, '2026-06-30', S.mergeSettings({ objectives: { bedtime: { critical: '01:30' } } })).score,
+  );
+  assert.ok(Number.isFinite(S.dayScore(entries, '2026-06-30', merged).score));
+});
+
+test('tiers still gives null or NaN for a malformed threshold that did not go through mergeSettings', () => {
+  const raw = { ...S.DEFAULT_OBJECTIVES, bedtime: { ideal: '22:30', goal: 'abc', critical: '01:00' } };
+  assert.equal(S.tiers(raw, 'bedtime').goal, null);
 });

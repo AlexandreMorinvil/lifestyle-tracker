@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diffEntryPatch } from '../public/js/sync.js';
-import { getConnectionConfig, saveConnectionConfig } from '../public/js/config.js';
+import { diffEntryPatch } from '../../public/js/sync.js';
+import { getConnectionConfig, saveConnectionConfig } from '../../public/js/config.js';
 
 test('diffEntryPatch computes minimal field additions, updates, and null deletions', () => {
   const prev = { bedtime: '23:00', screenInBedMin: 15, steps: 8000, sleepNote: 'ok' };

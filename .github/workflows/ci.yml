@@ -1,17 +1,19 @@
 name: Tests
 
-# Runs the checks (lint, format, types, tests) on pull requests and on pushes to branches other than main.
-# Pushes to main are tested (then deployed) by deploy.yml.
+# Runs every check on pull requests and on pushes to branches other than main.
+# Pushes to main run this same workflow from deploy.yml (workflow_call) before deploying.
 on:
   pull_request:
   push:
     branches-ignore: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  check:
+    name: Lint, types and tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -26,8 +28,55 @@ jobs:
       - name: Install development tools
         run: npm ci
 
-      - name: Lint, check formatting, type-check and test
+      - name: Lint, check formatting, type-check, and test with coverage
         run: npm run check
 
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install development tools
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the browser tests
+        run: npm run test:e2e
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  python:
+    name: Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Check Python syntax
-        run: python3 -m py_compile tools/*.py
+        run: python -m py_compile tools/*.py
+
+      - name: Run the spreadsheet importer tests
+        run: python -m unittest discover -s tools/tests -v

@@ -4299,7 +4299,7 @@ function openStepsModal({ key, onSaved }) {
       }
     };
 
-    document.getElementById('steps-modal-close').onclick = () => closeStampModal({ cancelled: true });
+    document.getElementById('stamp-modal-close').onclick = () => closeStampModal({ cancelled: true });
     document.getElementById('steps-modal-cancel').onclick = () => closeStampModal({ cancelled: true });
     document.getElementById('steps-modal-prev').onclick = () => {
       activeKey = prevKey;
@@ -4536,7 +4536,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
     bodyHtml: `
       <div class="act-pace-box">
         <div class="act-pace-top">
-          <div class="act-pace-total">
+          <div class="act-pace-total" data-testid="move-week-total">
             <strong>${Act.formatSteps(viewedWeek.totalSteps)}</strong>
             <span class="muted">/ ${Act.formatSteps(obj.weeklySteps)} steps</span>
             ${obj.showDistance && viewedWeek.totalSteps > 0 ? `<span class="small muted">· ~${Act.formatDistance(viewedWeek.totalSteps, obj)}</span>` : ''}

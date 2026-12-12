@@ -7,13 +7,18 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test",
+    "demo": "node scripts/demo.mjs",
+    "test": "node --test \"tests/unit/**/*.test.mjs\" \"tests/integration/**/*.test.mjs\" \"tests/client/**/*.test.mjs\"",
+    "test:e2e": "playwright test",
+    "test:all": "npm test && npm run test:e2e",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/shared/**\" --test-coverage-include=\"public/js/sync.js\" --test-coverage-include=\"public/js/db.js\" --test-coverage-lines=93 --test-coverage-branches=78 --test-coverage-functions=90 \"tests/unit/**/*.test.mjs\" \"tests/integration/**/*.test.mjs\" \"tests/client/**/*.test.mjs\"",
+    "test:py": "python -m unittest discover -s tools/tests",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test:coverage",
     "import-excel": "python tools/import_excel.py"
   },
   "engines": {
@@ -21,8 +26,10 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.8",
     "eslint": "^10.17.0",
+    "fake-indexeddb": "^6.2.9",
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2"

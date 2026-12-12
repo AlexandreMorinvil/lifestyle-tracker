@@ -11,6 +11,7 @@ export default [
       'data/**',
       'coverage/**',
       'playwright-report/**',
+      'test-results/**',
     ],
   },
   js.configs.recommended,
@@ -42,7 +43,14 @@ export default [
   },
   // Server, tests and tooling: Node.js ES modules.
   {
-    files: ['src/**/*.js', 'server.js', 'eslint.config.js', 'tests/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}'],
+    files: [
+      'src/**/*.js',
+      'server.js',
+      'eslint.config.js',
+      'playwright.config.mjs',
+      'tests/**/*.{js,mjs}',
+      'scripts/**/*.{js,mjs}',
+    ],
     languageOptions: { sourceType: 'module', globals: globals.node },
   },
 ];

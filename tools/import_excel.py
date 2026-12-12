@@ -36,7 +36,11 @@ EXCEL_EPOCH = dt.date(1899, 12, 30)
 
 
 def read_sheets(path):
-    z = zipfile.ZipFile(path)
+    with zipfile.ZipFile(path) as z:
+        return _read_sheets(z)
+
+
+def _read_sheets(z):
     shared = []
     if "xl/sharedStrings.xml" in z.namelist():
         for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", NS):
@@ -147,7 +151,19 @@ def convert_objectives(obj):
     }
 
 
-def main(argv):
+def push_to_server(doc, server_url, api_token=None, urlopen=urllib.request.urlopen):
+    """Merge `doc` into a running server through POST /api/v1/import and return the parsed response."""
+    payload = json.dumps({"mode": "merge", "importSettings": True, "document": doc}).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if api_token:
+        headers["Authorization"] = "Bearer " + api_token
+    req = urllib.request.Request(server_url + "/api/v1/import", data=payload, headers=headers, method="POST")
+    with urlopen(req) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def main(argv, push=push_to_server):
+    """Run the import. `push` sends the result to a server when --server is given; tests replace it."""
     force = "--force" in argv
     server_url = None
     api_token = None
@@ -207,13 +223,7 @@ def main(argv):
     print("Imported %d day(s), skipped %d existing day(s) -> %s" % (imported, skipped, out))
 
     if server_url:
-        payload = json.dumps({"mode": "merge", "importSettings": True, "document": doc}).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
-        if api_token:
-            headers["Authorization"] = "Bearer " + api_token
-        req = urllib.request.Request(server_url + "/api/v1/import", data=payload, headers=headers, method="POST")
-        with urllib.request.urlopen(req) as resp:
-            res = json.loads(resp.read().decode("utf-8"))
+        res = push(doc, server_url, api_token)
         print("Synced to server %s (rev %s, %d entries)" % (server_url, res.get("serverRev"), res.get("importedEntries", 0)))
 
 

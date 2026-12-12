@@ -92,8 +92,8 @@ export const SCORE_WEIGHTS = {
 };
 
 /**
- * Fills in the default for every missing objective and profile field. Null or empty threshold values fall back to
- * their default too.
+ * Fills in the default for every missing objective and profile field. Null, empty or unreadable threshold values
+ * (such as a bedtime of 'abc') fall back to their default too, so one bad stored value cannot break the scores.
  * @param {StoredSettings} [settings]
  * @returns {Settings}
  */
@@ -102,7 +102,7 @@ export function mergeSettings(settings = {}) {
   for (const k of Object.keys(DEFAULT_OBJECTIVES)) {
     const v = settings.objectives?.[k];
     if (v == null) continue;
-    objectives[k] = typeof v === 'object' ? { ...DEFAULT_OBJECTIVES[k], ...stripNulls(v) } : v;
+    objectives[k] = typeof v === 'object' ? { ...DEFAULT_OBJECTIVES[k], ...validThresholds(k, v) } : v;
   }
   return {
     profile: { ...DEFAULT_SETTINGS.profile, ...(settings.profile || {}) },
@@ -110,12 +110,25 @@ export function mergeSettings(settings = {}) {
   };
 }
 
+const THRESHOLD_KEYS = new Set(['ideal', 'goal', 'critical']);
+
 /**
+ * The stored fields of one objective without null or empty values, and without `ideal` / `goal` / `critical`
+ * thresholds that are not a clock time (bedtime, wake) or a finite number (every other metric).
+ * @param {string} metric
  * @param {object} o
  * @returns {Record<string, unknown>}
  */
-function stripNulls(o) {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== ''));
+function validThresholds(metric, o) {
+  const isClock = metric === 'bedtime' || metric === 'wake';
+  return Object.fromEntries(
+    Object.entries(o).filter(([key, v]) => {
+      if (v == null || v === '') return false;
+      if (!THRESHOLD_KEYS.has(key)) return true;
+      if (isClock) return toMinutes(v) != null;
+      return (typeof v === 'number' || typeof v === 'string') && Number.isFinite(Number(v));
+    }),
+  );
 }
 
 // ---------- dates & times ----------
@@ -429,8 +442,8 @@ function tierValue(metric, v) {
 export function tiers(objectives, metric) {
   const t = objectives[metric];
   if (!t) return null;
-  // tierValue is only null for a malformed stored threshold (such as a bedtime of 'abc'); the arithmetic in
-  // tierScore and tierStatus then treats it as 0.
+  // mergeSettings() replaces malformed stored thresholds with the defaults. Objectives that did not go through it
+  // can still hold one: tierValue then gives null or NaN, and the arithmetic in tierScore and tierStatus breaks.
   return /** @type {Tier} */ ({
     ideal: tierValue(metric, t.ideal),
     goal: tierValue(metric, t.goal),
