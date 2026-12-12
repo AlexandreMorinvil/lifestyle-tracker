@@ -1,0 +1,973 @@
+{
+  "version": 1,
+  "settings": {
+    "profile": {
+      "name": "Alex"
+    }
+  },
+  "entries": {
+    "2026-03-01": {
+      "bedtime": "22:51",
+      "screenInBedMin": 0,
+      "steps": 5650
+    },
+    "2026-03-02": {
+      "disrupted": false,
+      "wake": "06:15",
+      "outOfBed": "06:25",
+      "bedtime": "22:35",
+      "screenInBedMin": 0,
+      "steps": 8670
+    },
+    "2026-03-03": {
+      "disrupted": false,
+      "wake": "06:06",
+      "outOfBed": "06:17",
+      "steps": 10090
+    },
+    "2026-03-04": {
+      "bedtime": "00:58",
+      "screenInBedMin": 0,
+      "steps": 8980
+    },
+    "2026-03-05": {
+      "disrupted": true,
+      "disruptedMin": 20,
+      "wake": "07:34",
+      "outOfBed": "07:36",
+      "bedtime": "22:54",
+      "screenInBedMin": 0,
+      "steps": 8080
+    },
+    "2026-03-06": {
+      "disrupted": true,
+      "disruptedMin": 15,
+      "sleepNote": "Thunderstorm",
+      "wake": "05:54",
+      "outOfBed": "06:04",
+      "bedtime": "00:04",
+      "screenInBedMin": 0,
+      "steps": 7210
+    },
+    "2026-03-07": {
+      "disrupted": false,
+      "wake": "08:08",
+      "outOfBed": "08:11",
+      "bedtime": "00:00",
+      "screenInBedMin": 35,
+      "steps": 12850
+    },
+    "2026-03-08": {
+      "disrupted": false,
+      "wake": "07:26",
+      "outOfBed": "07:29",
+      "bedtime": "23:04",
+      "screenInBedMin": 40,
+      "steps": 4950
+    },
+    "2026-03-09": {
+      "disrupted": false,
+      "wake": "05:35",
+      "outOfBed": "05:44",
+      "bedtime": "23:35",
+      "screenInBedMin": 0,
+      "steps": 7360
+    },
+    "2026-03-10": {
+      "disrupted": false,
+      "wake": "07:21",
+      "outOfBed": "07:31",
+      "bedtime": "22:39",
+      "screenInBedMin": 45,
+      "steps": 6180
+    },
+    "2026-03-11": {
+      "disrupted": false,
+      "wake": "06:18",
+      "outOfBed": "06:24",
+      "bedtime": "22:40",
+      "screenInBedMin": 0,
+      "steps": 7190
+    },
+    "2026-03-12": {
+      "disrupted": false,
+      "wake": "06:25",
+      "outOfBed": "06:29",
+      "bedtime": "23:12",
+      "screenInBedMin": 0,
+      "steps": 7320
+    },
+    "2026-03-13": {
+      "disrupted": false,
+      "wake": "05:56",
+      "outOfBed": "06:02",
+      "bedtime": "00:16",
+      "screenInBedMin": 0,
+      "steps": 6710
+    },
+    "2026-03-14": {
+      "disrupted": false,
+      "wake": "08:45",
+      "outOfBed": "08:52",
+      "napMin": 35,
+      "bedtime": "00:15",
+      "screenInBedMin": 40,
+      "screenNote": "Reading on the tablet",
+      "steps": 10220
+    },
+    "2026-03-15": {
+      "disrupted": false,
+      "wake": "07:52",
+      "outOfBed": "07:58",
+      "bedtime": "22:17",
+      "screenInBedMin": 45,
+      "screenNote": "Reading on the tablet",
+      "steps": 6620
+    },
+    "2026-03-16": {
+      "disrupted": false,
+      "wake": "06:11",
+      "outOfBed": "06:18",
+      "bedtime": "23:10",
+      "screenInBedMin": 20,
+      "steps": 7790
+    },
+    "2026-03-17": {
+      "disrupted": false,
+      "wake": "06:04",
+      "outOfBed": "06:14",
+      "bedtime": "22:39",
+      "screenInBedMin": 0,
+      "steps": 8310
+    },
+    "2026-03-18": {
+      "disrupted": false,
+      "wake": "06:03",
+      "outOfBed": "06:09",
+      "bedtime": "22:18",
+      "screenInBedMin": 0,
+      "steps": 6430
+    },
+    "2026-03-19": {
+      "disrupted": false,
+      "wake": "05:01",
+      "outOfBed": "05:15",
+      "bedtime": "22:27",
+      "screenInBedMin": 40,
+      "steps": 6620
+    },
+    "2026-03-20": {
+      "disrupted": false,
+      "wake": "05:39",
+      "outOfBed": "05:51",
+      "bedtime": "23:49",
+      "screenInBedMin": 65,
+      "steps": 7530
+    },
+    "2026-03-21": {
+      "disrupted": true,
+      "disruptedMin": 15,
+      "sleepNote": "Thunderstorm",
+      "wake": "07:58",
+      "outOfBed": "08:10",
+      "bedtime": "23:56",
+      "screenInBedMin": 30,
+      "steps": 12860
+    },
+    "2026-03-22": {
+      "disrupted": false,
+      "wake": "08:30",
+      "outOfBed": "08:37",
+      "bedtime": "22:41",
+      "screenInBedMin": 0,
+      "steps": 6620
+    },
+    "2026-03-23": {
+      "disrupted": true,
+      "disruptedMin": 15,
+      "wake": "05:26",
+      "outOfBed": "05:40",
+      "bedtime": "23:12",
+      "screenInBedMin": 0,
+      "steps": 7450
+    },
+    "2026-03-24": {
+      "disrupted": true,
+      "disruptedMin": 25,
+      "sleepNote": "Thunderstorm",
+      "wake": "06:13",
+      "outOfBed": "06:25",
+      "bedtime": "23:08",
+      "screenInBedMin": 0,
+      "steps": 8940
+    },
+    "2026-03-25": {
+      "disrupted": false,
+      "wake": "06:12",
+      "outOfBed": "06:18",
+      "bedtime": "22:55",
+      "screenInBedMin": 0,
+      "steps": 10170
+    },
+    "2026-03-26": {
+      "disrupted": false,
+      "wake": "06:07",
+      "outOfBed": "06:11",
+      "napMin": 20,
+      "bedtime": "22:21",
+      "screenInBedMin": 0,
+      "steps": 9510
+    },
+    "2026-03-27": {
+      "disrupted": true,
+      "disruptedMin": 50,
+      "sleepNote": "Neighbour’s dog barking",
+      "wake": "05:48",
+      "outOfBed": "05:59",
+      "bedtime": "00:22",
+      "screenInBedMin": 45,
+      "steps": 6440
+    },
+    "2026-03-28": {
+      "disrupted": false,
+      "wake": "08:40",
+      "outOfBed": "08:43",
+      "bedtime": "23:26",
+      "screenInBedMin": 75,
+      "screenNote": "Checked messages",
+      "steps": 10610
+    },
+    "2026-03-29": {
+      "disrupted": false,
+      "wake": "07:44",
+      "outOfBed": "07:57",
+      "bedtime": "23:31",
+      "screenInBedMin": 0,
+      "steps": 6070
+    },
+    "2026-03-30": {
+      "disrupted": false,
+      "wake": "06:19",
+      "outOfBed": "06:30",
+      "bedtime": "22:40",
+      "screenInBedMin": 0,
+      "steps": 8240
+    },
+    "2026-03-31": {
+      "disrupted": false,
+      "wake": "06:11",
+      "outOfBed": "06:20",
+      "bedtime": "23:16",
+      "screenInBedMin": 40,
+      "steps": 8530
+    },
+    "2026-04-01": {
+      "disrupted": false,
+      "wake": "06:37",
+      "outOfBed": "06:50",
+      "bedtime": "22:58",
+      "screenInBedMin": 35,
+      "screenNote": "Reading on the tablet",
+      "steps": 7070
+    },
+    "2026-04-02": {
+      "disrupted": false,
+      "wake": "06:17",
+      "outOfBed": "06:23",
+      "bedtime": "23:14",
+      "screenInBedMin": 40,
+      "steps": 10470
+    },
+    "2026-04-03": {
+      "disrupted": false,
+      "wake": "05:55",
+      "outOfBed": "06:16",
+      "bedtime": "23:39",
+      "screenInBedMin": 40,
+      "screenNote": "Reading on the tablet",
+      "steps": 9170
+    },
+    "2026-04-04": {
+      "disrupted": true,
+      "disruptedMin": 15,
+      "sleepNote": "Late coffee",
+      "wake": "08:00",
+      "outOfBed": "08:11"
+    },
+    "2026-04-05": {
+      "bedtime": "23:11",
+      "screenInBedMin": 40,
+      "steps": 7090
+    },
+    "2026-04-06": {
+      "disrupted": false,
+      "wake": "06:52",
+      "outOfBed": "07:18",
+      "bedtime": "22:37",
+      "screenInBedMin": 0,
+      "steps": 6030
+    },
+    "2026-04-07": {
+      "disrupted": false,
+      "wake": "06:06",
+      "outOfBed": "06:09",
+      "bedtime": "23:28",
+      "screenInBedMin": 0,
+      "steps": 7630
+    },
+    "2026-04-08": {
+      "disrupted": false,
+      "wake": "05:58",
+      "outOfBed": "06:03",
+      "bedtime": "23:22",
+      "screenInBedMin": 0,
+      "steps": 9680
+    },
+    "2026-04-09": {
+      "disrupted": false,
+      "wake": "06:45",
+      "outOfBed": "06:52",
+      "bedtime": "22:55",
+      "screenInBedMin": 20,
+      "steps": 8520
+    },
+    "2026-04-10": {
+      "disrupted": false,
+      "wake": "05:27",
+      "outOfBed": "05:41",
+      "bedtime": "23:49",
+      "screenInBedMin": 20,
+      "screenNote": "Checked messages",
+      "steps": 10170
+    },
+    "2026-04-11": {
+      "disrupted": false,
+      "wake": "07:26",
+      "outOfBed": "07:31",
+      "bedtime": "02:02",
+      "screenInBedMin": 0,
+      "steps": 13050
+    },
+    "2026-04-12": {
+      "disrupted": true,
+      "disruptedMin": 25,
+      "wake": "10:25",
+      "outOfBed": "10:30",
+      "bedtime": "22:30",
+      "screenInBedMin": 0,
+      "steps": 4910
+    },
+    "2026-04-13": {
+      "disrupted": false,
+      "wake": "05:39",
+      "outOfBed": "05:46",
+      "bedtime": "22:53",
+      "screenInBedMin": 0,
+      "steps": 9160
+    },
+    "2026-04-14": {
+      "disrupted": false,
+      "wake": "06:12",
+      "outOfBed": "06:27",
+      "bedtime": "22:31",
+      "screenInBedMin": 0,
+      "steps": 7080
+    },
+    "2026-04-15": {
+      "disrupted": false,
+      "wake": "06:04",
+      "outOfBed": "06:12",
+      "napMin": 40,
+      "bedtime": "22:49",
+      "screenInBedMin": 0,
+      "steps": 6010
+    },
+    "2026-04-16": {
+      "disrupted": false,
+      "wake": "05:58",
+      "outOfBed": "06:34",
+      "bedtime": "00:55",
+      "screenInBedMin": 0,
+      "steps": 6570
+    },
+    "2026-04-17": {
+      "disrupted": false,
+      "wake": "08:08",
+      "outOfBed": "08:16",
+      "steps": 8270
+    },
+    "2026-04-18": {
+      "bedtime": "23:05",
+      "screenInBedMin": 0,
+      "steps": 14640
+    },
+    "2026-04-19": {
+      "disrupted": false,
+      "wake": "06:40",
+      "outOfBed": "06:46",
+      "bedtime": "00:26",
+      "screenInBedMin": 0,
+      "steps": 6200
+    },
+    "2026-04-20": {
+      "disrupted": false,
+      "wake": "07:35",
+      "outOfBed": "07:39",
+      "bedtime": "23:31",
+      "screenInBedMin": 0,
+      "steps": 6290
+    },
+    "2026-04-21": {
+      "disrupted": false,
+      "wake": "06:38",
+      "outOfBed": "07:00",
+      "bedtime": "22:59",
+      "screenInBedMin": 45,
+      "steps": 5600
+    },
+    "2026-04-22": {
+      "disrupted": false,
+      "wake": "06:40",
+      "outOfBed": "06:54",
+      "bedtime": "22:22",
+      "screenInBedMin": 0,
+      "steps": 5820
+    },
+    "2026-04-23": {
+      "disrupted": false,
+      "wake": "04:49",
+      "outOfBed": "05:01",
+      "bedtime": "22:51",
+      "screenInBedMin": 0
+    },
+    "2026-04-24": {
+      "disrupted": false,
+      "wake": "06:14",
+      "outOfBed": "06:25",
+      "napMin": 20,
+      "bedtime": "23:55",
+      "screenInBedMin": 35,
+      "steps": 6940
+    },
+    "2026-04-25": {
+      "disrupted": false,
+      "wake": "08:10",
+      "outOfBed": "08:38",
+      "bedtime": "23:52",
+      "screenInBedMin": 0,
+      "steps": 12260
+    },
+    "2026-04-26": {
+      "disrupted": false,
+      "wake": "07:52",
+      "outOfBed": "07:58",
+      "bedtime": "23:35",
+      "screenInBedMin": 0,
+      "steps": 6200
+    },
+    "2026-04-27": {
+      "disrupted": false,
+      "wake": "06:52",
+      "outOfBed": "07:00",
+      "bedtime": "22:46",
+      "screenInBedMin": 10,
+      "steps": 7900
+    },
+    "2026-04-28": {
+      "disrupted": false,
+      "wake": "05:26",
+      "outOfBed": "05:35",
+      "bedtime": "00:20",
+      "screenInBedMin": 5,
+      "screenNote": "Checked messages",
+      "steps": 7380
+    },
+    "2026-04-29": {
+      "disrupted": true,
+      "disruptedMin": 45,
+      "wake": "07:15",
+      "outOfBed": "07:32",
+      "bedtime": "22:31",
+      "screenInBedMin": 0,
+      "steps": 10440
+    },
+    "2026-04-30": {
+      "disrupted": false,
+      "wake": "05:54",
+      "outOfBed": "06:07",
+      "bedtime": "23:02",
+      "screenInBedMin": 0,
+      "steps": 5920
+    },
+    "2026-05-01": {
+      "disrupted": false,
+      "wake": "06:19",
+      "outOfBed": "06:31",
+      "bedtime": "00:20",
+      "screenInBedMin": 0,
+      "steps": 5900
+    },
+    "2026-05-02": {
+      "disrupted": false,
+      "wake": "08:32",
+      "outOfBed": "08:46",
+      "bedtime": "00:18",
+      "screenInBedMin": 0
+    },
+    "2026-05-03": {
+      "disrupted": false,
+      "wake": "08:58",
+      "outOfBed": "09:13",
+      "bedtime": "22:17",
+      "screenInBedMin": 15,
+      "steps": 6140
+    },
+    "2026-05-04": {
+      "disrupted": false,
+      "wake": "05:35",
+      "outOfBed": "05:41",
+      "bedtime": "22:32",
+      "screenInBedMin": 20,
+      "steps": 7420
+    },
+    "2026-05-05": {
+      "disrupted": false,
+      "wake": "06:21",
+      "outOfBed": "06:25",
+      "bedtime": "23:08",
+      "screenInBedMin": 40,
+      "steps": 7530
+    },
+    "2026-05-06": {
+      "disrupted": false,
+      "wake": "06:52",
+      "outOfBed": "07:02",
+      "bedtime": "22:48",
+      "screenInBedMin": 20,
+      "steps": 6080
+    },
+    "2026-05-07": {
+      "disrupted": true,
+      "disruptedMin": 15,
+      "wake": "05:20",
+      "outOfBed": "05:23",
+      "bedtime": "22:26",
+      "screenInBedMin": 0,
+      "steps": 7720
+    },
+    "2026-05-08": {
+      "disrupted": false,
+      "wake": "05:09",
+      "outOfBed": "05:16",
+      "bedtime": "00:10",
+      "screenInBedMin": 0,
+      "steps": 7520
+    },
+    "2026-05-09": {
+      "disrupted": false,
+      "wake": "07:46",
+      "outOfBed": "08:00",
+      "bedtime": "23:58",
+      "screenInBedMin": 35,
+      "steps": 10510
+    },
+    "2026-05-10": {
+      "disrupted": false,
+      "wake": "08:24",
+      "outOfBed": "08:33",
+      "steps": 5410
+    },
+    "2026-05-11": {
+      "bedtime": "22:23",
+      "screenInBedMin": 45,
+      "steps": 7810
+    },
+    "2026-05-12": {
+      "disrupted": false,
+      "wake": "05:34",
+      "outOfBed": "05:48",
+      "bedtime": "22:33",
+      "screenInBedMin": 25,
+      "steps": 7570
+    },
+    "2026-05-13": {
+      "disrupted": false,
+      "wake": "05:32",
+      "outOfBed": "05:38",
+      "bedtime": "23:26",
+      "screenInBedMin": 0,
+      "steps": 9480
+    },
+    "2026-05-14": {
+      "disrupted": false,
+      "wake": "06:43",
+      "outOfBed": "06:52",
+      "bedtime": "22:33",
+      "screenInBedMin": 0,
+      "steps": 6400
+    },
+    "2026-05-15": {
+      "disrupted": true,
+      "disruptedMin": 15,
+      "sleepNote": "Too warm",
+      "wake": "05:08",
+      "outOfBed": "05:16",
+      "bedtime": "00:03",
+      "screenInBedMin": 25,
+      "steps": 10190
+    },
+    "2026-05-16": {
+      "disrupted": false,
+      "wake": "07:52",
+      "outOfBed": "08:26",
+      "bedtime": "02:06",
+      "screenInBedMin": 0,
+      "steps": 12150
+    },
+    "2026-05-17": {
+      "disrupted": false,
+      "wake": "10:16",
+      "outOfBed": "10:20",
+      "bedtime": "23:33",
+      "screenInBedMin": 0,
+      "steps": 6000
+    },
+    "2026-05-18": {
+      "disrupted": false,
+      "wake": "06:34",
+      "outOfBed": "06:51",
+      "bedtime": "22:16",
+      "screenInBedMin": 0,
+      "steps": 6430
+    },
+    "2026-05-19": {
+      "disrupted": false,
+      "wake": "05:49",
+      "outOfBed": "06:00",
+      "bedtime": "23:23",
+      "screenInBedMin": 25,
+      "steps": 10130
+    },
+    "2026-05-20": {
+      "disrupted": false,
+      "wake": "06:09",
+      "outOfBed": "06:43",
+      "bedtime": "22:33",
+      "screenInBedMin": 30,
+      "steps": 10200
+    },
+    "2026-05-21": {
+      "disrupted": true,
+      "disruptedMin": 40,
+      "wake": "05:18",
+      "outOfBed": "05:20",
+      "bedtime": "22:57",
+      "screenInBedMin": 0,
+      "steps": 10030
+    },
+    "2026-05-22": {
+      "disrupted": false,
+      "wake": "05:28",
+      "outOfBed": "05:37",
+      "steps": 7490
+    },
+    "2026-05-23": {
+      "bedtime": "23:08",
+      "screenInBedMin": 70,
+      "steps": 11810
+    },
+    "2026-05-24": {
+      "disrupted": false,
+      "wake": "06:57",
+      "outOfBed": "07:03",
+      "napMin": 35,
+      "bedtime": "23:03",
+      "screenInBedMin": 0,
+      "steps": 7370
+    },
+    "2026-05-25": {
+      "disrupted": false,
+      "wake": "06:20",
+      "outOfBed": "06:30",
+      "bedtime": "22:33",
+      "screenInBedMin": 15,
+      "screenNote": "Checked messages",
+      "steps": 7760
+    },
+    "2026-05-26": {
+      "disrupted": false,
+      "wake": "05:06",
+      "outOfBed": "05:14",
+      "bedtime": "22:49",
+      "screenInBedMin": 30
+    },
+    "2026-05-27": {
+      "disrupted": false,
+      "wake": "05:21",
+      "outOfBed": "05:29",
+      "bedtime": "22:52",
+      "screenInBedMin": 0,
+      "steps": 5970
+    },
+    "2026-05-28": {
+      "disrupted": false,
+      "wake": "05:52",
+      "outOfBed": "06:00",
+      "bedtime": "22:23",
+      "screenInBedMin": 0,
+      "steps": 8070
+    },
+    "2026-05-29": {
+      "disrupted": false,
+      "wake": "06:05",
+      "outOfBed": "06:11",
+      "bedtime": "00:22",
+      "screenInBedMin": 35
+    },
+    "2026-05-30": {
+      "disrupted": false,
+      "wake": "09:05",
+      "outOfBed": "09:11",
+      "steps": 13730
+    },
+    "2026-05-31": {
+      "bedtime": "22:27",
+      "screenInBedMin": 10,
+      "steps": 4850
+    },
+    "2026-06-01": {
+      "disrupted": false,
+      "wake": "04:55",
+      "outOfBed": "05:01",
+      "bedtime": "22:39",
+      "screenInBedMin": 30,
+      "steps": 9150
+    },
+    "2026-06-02": {
+      "disrupted": false,
+      "wake": "06:22",
+      "outOfBed": "06:37",
+      "bedtime": "22:48",
+      "screenInBedMin": 0,
+      "steps": 6360
+    },
+    "2026-06-03": {
+      "disrupted": false,
+      "wake": "06:13",
+      "outOfBed": "06:25",
+      "bedtime": "23:25",
+      "screenInBedMin": 0,
+      "steps": 7650
+    },
+    "2026-06-04": {
+      "disrupted": false,
+      "wake": "06:42",
+      "outOfBed": "06:47",
+      "napMin": 35,
+      "steps": 10340
+    },
+    "2026-06-05": {
+      "bedtime": "00:03",
+      "screenInBedMin": 0,
+      "steps": 8310
+    },
+    "2026-06-06": {
+      "disrupted": false,
+      "wake": "07:43",
+      "outOfBed": "07:51",
+      "bedtime": "00:10",
+      "screenInBedMin": 0,
+      "steps": 12260
+    },
+    "2026-06-07": {
+      "disrupted": false,
+      "wake": "08:42",
+      "outOfBed": "09:11",
+      "bedtime": "22:54",
+      "screenInBedMin": 15,
+      "steps": 6920
+    },
+    "2026-06-08": {
+      "disrupted": false,
+      "wake": "06:14",
+      "outOfBed": "06:24",
+      "bedtime": "22:48",
+      "screenInBedMin": 0,
+      "steps": 8340
+    },
+    "2026-06-09": {
+      "disrupted": false,
+      "wake": "06:25",
+      "outOfBed": "06:38",
+      "bedtime": "23:22",
+      "screenInBedMin": 20,
+      "steps": 6860
+    },
+    "2026-06-10": {
+      "disrupted": false,
+      "wake": "06:37",
+      "outOfBed": "06:50",
+      "bedtime": "23:00",
+      "screenInBedMin": 0,
+      "steps": 9110
+    },
+    "2026-06-11": {
+      "disrupted": false,
+      "wake": "05:42",
+      "outOfBed": "05:48",
+      "bedtime": "22:35",
+      "screenInBedMin": 0,
+      "steps": 6000
+    },
+    "2026-06-12": {
+      "disrupted": false,
+      "wake": "05:17",
+      "outOfBed": "05:27",
+      "bedtime": "23:19",
+      "screenInBedMin": 30,
+      "steps": 8190
+    },
+    "2026-06-13": {
+      "disrupted": false,
+      "wake": "07:18",
+      "outOfBed": "07:29",
+      "bedtime": "00:10",
+      "screenInBedMin": 0,
+      "steps": 14980
+    },
+    "2026-06-14": {
+      "disrupted": false,
+      "wake": "07:40",
+      "outOfBed": "07:43",
+      "bedtime": "00:07",
+      "screenInBedMin": 25,
+      "screenNote": "Checked messages",
+      "steps": 5170
+    },
+    "2026-06-15": {
+      "disrupted": false,
+      "wake": "06:38",
+      "outOfBed": "06:51",
+      "bedtime": "22:15",
+      "screenInBedMin": 0,
+      "steps": 7830
+    },
+    "2026-06-16": {
+      "disrupted": true,
+      "disruptedMin": 25,
+      "sleepNote": "Late coffee",
+      "wake": "06:03",
+      "outOfBed": "06:07",
+      "bedtime": "23:13",
+      "screenInBedMin": 0,
+      "steps": 6750
+    },
+    "2026-06-17": {
+      "disrupted": false,
+      "wake": "07:04",
+      "outOfBed": "07:15",
+      "bedtime": "00:01",
+      "screenInBedMin": 0,
+      "steps": 6980
+    },
+    "2026-06-18": {
+      "disrupted": false,
+      "wake": "07:21",
+      "outOfBed": "07:32",
+      "bedtime": "23:19",
+      "screenInBedMin": 0,
+      "steps": 10440
+    },
+    "2026-06-19": {
+      "disrupted": false,
+      "wake": "06:10",
+      "outOfBed": "06:22",
+      "bedtime": "00:25",
+      "screenInBedMin": 70,
+      "steps": 7850
+    },
+    "2026-06-20": {
+      "disrupted": false,
+      "wake": "09:00",
+      "outOfBed": "09:16",
+      "bedtime": "23:22",
+      "screenInBedMin": 25,
+      "screenNote": "Reading on the tablet",
+      "steps": 10840
+    },
+    "2026-06-21": {
+      "disrupted": false,
+      "wake": "07:00",
+      "outOfBed": "07:15",
+      "bedtime": "23:27",
+      "screenInBedMin": 0,
+      "steps": 4640
+    },
+    "2026-06-22": {
+      "disrupted": false,
+      "wake": "06:11",
+      "outOfBed": "06:25",
+      "bedtime": "23:22",
+      "screenInBedMin": 0,
+      "steps": 8810
+    },
+    "2026-06-23": {
+      "disrupted": false,
+      "wake": "06:51",
+      "outOfBed": "06:56",
+      "bedtime": "23:00",
+      "screenInBedMin": 45,
+      "steps": 7530
+    },
+    "2026-06-24": {
+      "disrupted": false,
+      "wake": "05:54",
+      "outOfBed": "06:03",
+      "bedtime": "23:22",
+      "screenInBedMin": 20,
+      "screenNote": "Checked messages",
+      "steps": 8240
+    },
+    "2026-06-25": {
+      "disrupted": false,
+      "wake": "05:49",
+      "outOfBed": "05:52",
+      "napMin": 20,
+      "bedtime": "23:30",
+      "screenInBedMin": 0,
+      "steps": 5750
+    },
+    "2026-06-26": {
+      "disrupted": false,
+      "wake": "06:30",
+      "outOfBed": "06:35",
+      "bedtime": "23:43",
+      "screenInBedMin": 0,
+      "steps": 6090
+    },
+    "2026-06-27": {
+      "disrupted": true,
+      "disruptedMin": 55,
+      "sleepNote": "Too warm",
+      "wake": "08:56",
+      "outOfBed": "09:04",
+      "bedtime": "23:31",
+      "screenInBedMin": 0,
+      "steps": 13890
+    },
+    "2026-06-28": {
+      "disrupted": false,
+      "wake": "07:09",
+      "outOfBed": "07:18",
+      "bedtime": "22:55",
+      "screenInBedMin": 0,
+      "steps": 5040
+    },
+    "2026-06-29": {
+      "disrupted": false,
+      "wake": "05:31",
+      "outOfBed": "05:39",
+      "steps": 7030
+    }
+  }
+}
