@@ -16,7 +16,7 @@ function readMigratedKey(name) {
   if (current != null && current !== '') return current;
   const legacy = localStorage.getItem(LEGACY_KEYS[name]);
   if (legacy != null && legacy !== '') {
-    try { localStorage.setItem(KEYS[name], legacy); } catch {}
+    try { localStorage.setItem(KEYS[name], legacy); } catch { /* storage full or unavailable: migrate again next time */ }
     return legacy;
   }
   return '';

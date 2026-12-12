@@ -20,7 +20,7 @@ function getSavedHomeView() {
 }
 function saveHomeView(mode) {
   state.homeView = mode === 'summary' ? 'summary' : 'categories';
-  try { localStorage.setItem(HOME_VIEW_KEY, state.homeView); } catch {}
+  try { localStorage.setItem(HOME_VIEW_KEY, state.homeView); } catch { /* storage full or unavailable: the preference just is not persisted */ }
 }
 
 const CARD_STATES_KEY = 'collapsibleCards';
@@ -44,7 +44,7 @@ function isCardOpen(id) {
 }
 function setCardOpen(id, open) {
   state.cardOpen[id] = Boolean(open);
-  try { localStorage.setItem(CARD_STATES_KEY, JSON.stringify(state.cardOpen)); } catch {}
+  try { localStorage.setItem(CARD_STATES_KEY, JSON.stringify(state.cardOpen)); } catch { /* storage full or unavailable: the preference just is not persisted */ }
 }
 
 const store = createSyncStore();
