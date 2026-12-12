@@ -7,9 +7,15 @@ import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 
 export function isValidLegacyDoc(doc) {
-  return Boolean(doc) && typeof doc === 'object' && !Array.isArray(doc)
-    && Boolean(doc.entries) && typeof doc.entries === 'object' && !Array.isArray(doc.entries)
-    && Object.keys(doc.entries).every(isValidDateKey);
+  return (
+    Boolean(doc) &&
+    typeof doc === 'object' &&
+    !Array.isArray(doc) &&
+    Boolean(doc.entries) &&
+    typeof doc.entries === 'object' &&
+    !Array.isArray(doc.entries) &&
+    Object.keys(doc.entries).every(isValidDateKey)
+  );
 }
 
 /**
@@ -18,7 +24,10 @@ export function isValidLegacyDoc(doc) {
  * server (e.g. a replace-mode import that wipes all data) when no API_TOKEN is configured.
  */
 function isJsonRequest(req) {
-  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const type = String(req.headers['content-type'] || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
   return type === 'application/json';
 }
 
@@ -125,9 +134,8 @@ export function createApiRouter({ repo, events, config }) {
       }
       if (method === 'PATCH') {
         const body = await readJsonBody(req, config.maxBodyBytes);
-        const fields = body.fields && typeof body.fields === 'object' && !Array.isArray(body.fields)
-          ? body.fields
-          : body;
+        const fields =
+          body.fields && typeof body.fields === 'object' && !Array.isArray(body.fields) ? body.fields : body;
         const result = repo.patchEntryFields(dateKey, fields, body.clientUpdatedAt);
         if (result.changed) afterWrite(result.entry.rev, req);
         return sendJson(res, 200, {
@@ -177,9 +185,8 @@ export function createApiRouter({ repo, events, config }) {
       }
       if (method === 'PATCH') {
         const body = await readJsonBody(req, config.maxBodyBytes);
-        const sections = body.sections && typeof body.sections === 'object' && !Array.isArray(body.sections)
-          ? body.sections
-          : body;
+        const sections =
+          body.sections && typeof body.sections === 'object' && !Array.isArray(body.sections) ? body.sections : body;
         const result = repo.patchSettings(sections, body.clientUpdatedAt);
         if (result.changed) afterWrite(result.rev, req);
         return sendJson(res, 200, {

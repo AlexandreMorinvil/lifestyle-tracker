@@ -6,7 +6,8 @@ export const ANDROID_PERMISSION_GROUPS = Object.freeze([
     id: 'sleep',
     title: 'Sleep',
     icon: 'moon',
-    description: 'Used by Android screen wind-down notifications, full-screen bedtime alerts, and overnight Sleep Guard.',
+    description:
+      'Used by Android screen wind-down notifications, full-screen bedtime alerts, and overnight Sleep Guard.',
     settingsHref: '#/settings/sleep/reminders',
     settingsLabel: 'Sleep reminders',
     permissions: Object.freeze([

@@ -16,7 +16,8 @@ export function backupOncePerDay(repo, { backupDir, keepBackups = 30, now = new 
     created = true;
   }
 
-  const files = fs.readdirSync(backupDir)
+  const files = fs
+    .readdirSync(backupDir)
     .filter((f) => /^data-\d{4}-\d{2}-\d{2}\.json$/.test(f))
     .sort();
   for (const f of files.slice(0, Math.max(0, files.length - keepBackups))) {
@@ -48,7 +49,10 @@ export function backupBeforeReplace(repo, { backupDir, keep = 10, now = new Date
   fs.writeFileSync(tmp, JSON.stringify(repo.getFullDocument(), null, 2));
   fs.renameSync(tmp, target);
 
-  const files = fs.readdirSync(backupDir).filter((f) => PRE_IMPORT_RE.test(f)).sort();
+  const files = fs
+    .readdirSync(backupDir)
+    .filter((f) => PRE_IMPORT_RE.test(f))
+    .sort();
   for (const f of files.slice(0, Math.max(0, files.length - keep))) {
     fs.unlinkSync(path.join(backupDir, f));
   }

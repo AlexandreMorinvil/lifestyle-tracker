@@ -27,7 +27,9 @@ function createMemoryFallback() {
   return {
     async loadSnapshot() {
       return {
-        entries: Object.fromEntries([...entries.entries()].filter(([, v]) => !v.deletedAt).map(([k, v]) => [k, v.data])),
+        entries: Object.fromEntries(
+          [...entries.entries()].filter(([, v]) => !v.deletedAt).map(([k, v]) => [k, v.data]),
+        ),
         settings: Object.fromEntries([...settings.entries()].map(([k, v]) => [k, v.value])),
         outbox: [...outbox.values()].sort((a, b) => a.createdAt - b.createdAt),
         lastSyncedRev: Number(meta.get('lastSyncedRev') || 0),

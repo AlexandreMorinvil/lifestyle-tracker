@@ -22,8 +22,10 @@ export function blockStatus(entries, key, part) {
     };
     const filled = [];
     const missing = [];
-    if (values.bedtime) filled.push('bedtime'); else missing.push('bedtime');
-    if (values.screenInBedMin != null) filled.push('screenInBedMin'); else missing.push('screenInBedMin');
+    if (values.bedtime) filled.push('bedtime');
+    else missing.push('bedtime');
+    if (values.screenInBedMin != null) filled.push('screenInBedMin');
+    else missing.push('screenInBedMin');
     const hasAny = filled.length > 0 || Boolean(values.screenNote) || values.screenInBedPending;
     const status = missing.length === 0 ? 'complete' : hasAny ? 'partial' : 'empty';
     return { status, filled, missing, values };
@@ -40,10 +42,14 @@ export function blockStatus(entries, key, part) {
   };
   const filled = [];
   const missing = [];
-  if (values.wake) filled.push('wake'); else missing.push('wake');
-  if (values.outOfBed) filled.push('outOfBed'); else missing.push('outOfBed');
-  if (values.disrupted !== null) filled.push('disrupted'); else missing.push('disrupted');
-  if (values.napMin != null) filled.push('napMin'); else missing.push('napMin');
+  if (values.wake) filled.push('wake');
+  else missing.push('wake');
+  if (values.outOfBed) filled.push('outOfBed');
+  else missing.push('outOfBed');
+  if (values.disrupted !== null) filled.push('disrupted');
+  else missing.push('disrupted');
+  if (values.napMin != null) filled.push('napMin');
+  else missing.push('napMin');
   const hasAny = filled.length > 0 || Boolean(values.sleepNote);
   const status = missing.length === 0 ? 'complete' : hasAny ? 'partial' : 'empty';
   return { status, filled, missing, values };
@@ -175,7 +181,15 @@ export function buildSteps(entries, blocks, { draft = {}, expandedBlocks = new S
         steps.push({ id: `${blockId}:screenInBedMin`, type: 'question', field: 'screenInBedMin', blockId, key, part });
       }
       if (askAll || !info.values.screenNote) {
-        steps.push({ id: `${blockId}:screenNote`, type: 'question', field: 'screenNote', blockId, key, part, optional: true });
+        steps.push({
+          id: `${blockId}:screenNote`,
+          type: 'question',
+          field: 'screenNote',
+          blockId,
+          key,
+          part,
+          optional: true,
+        });
       }
     } else {
       if (askAll || info.missing.includes('wake')) {
@@ -196,7 +210,15 @@ export function buildSteps(entries, blocks, { draft = {}, expandedBlocks = new S
         steps.push({ id: `${blockId}:napMin`, type: 'question', field: 'napMin', blockId, key, part });
       }
       if (askAll || !info.values.sleepNote) {
-        steps.push({ id: `${blockId}:sleepNote`, type: 'question', field: 'sleepNote', blockId, key, part, optional: true });
+        steps.push({
+          id: `${blockId}:sleepNote`,
+          type: 'question',
+          field: 'sleepNote',
+          blockId,
+          key,
+          part,
+          optional: true,
+        });
       }
     }
   }
@@ -317,12 +339,13 @@ export function mergeAssistedDraft(entries, draft) {
     const [key, part] = blockId.split(':');
     if (!key || (part !== 'night' && part !== 'morning')) continue;
 
-    const base = { ...(key in touched ? (touched[key] || {}) : (entries?.[key] || {})) };
+    const base = { ...(key in touched ? touched[key] || {} : entries?.[key] || {}) };
 
     if (part === 'night') {
       if ('bedtime' in patch) {
         const v = String(patch.bedtime || '').trim();
-        if (v) base.bedtime = v; else delete base.bedtime;
+        if (v) base.bedtime = v;
+        else delete base.bedtime;
       }
       if ('screenInBedMin' in patch) {
         const v = patch.screenInBedMin;
@@ -335,16 +358,19 @@ export function mergeAssistedDraft(entries, draft) {
       }
       if ('screenNote' in patch) {
         const v = String(patch.screenNote || '').trim();
-        if (v) base.screenNote = v; else delete base.screenNote;
+        if (v) base.screenNote = v;
+        else delete base.screenNote;
       }
     } else {
       if ('wake' in patch) {
         const v = String(patch.wake || '').trim();
-        if (v) base.wake = v; else delete base.wake;
+        if (v) base.wake = v;
+        else delete base.wake;
       }
       if ('outOfBed' in patch) {
         const v = String(patch.outOfBed || '').trim();
-        if (v) base.outOfBed = v; else delete base.outOfBed;
+        if (v) base.outOfBed = v;
+        else delete base.outOfBed;
       }
       if ('disrupted' in patch) {
         if (typeof patch.disrupted === 'boolean') {
@@ -371,7 +397,8 @@ export function mergeAssistedDraft(entries, draft) {
       }
       if ('sleepNote' in patch) {
         const v = String(patch.sleepNote || '').trim();
-        if (v) base.sleepNote = v; else delete base.sleepNote;
+        if (v) base.sleepNote = v;
+        else delete base.sleepNote;
       }
     }
 

@@ -58,7 +58,9 @@ export function createRepository(db) {
 
   const stmts = {
     getMeta: db.prepare('SELECT value FROM sync_meta WHERE key = ?'),
-    setMeta: db.prepare('INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
+    setMeta: db.prepare(
+      'INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    ),
     countEntries: db.prepare('SELECT COUNT(*) AS count FROM entries'),
     getEntry: db.prepare('SELECT * FROM entries WHERE date_key = ?'),
     upsertEntry: db.prepare(`
@@ -89,7 +91,9 @@ export function createRepository(db) {
     deleteAllEntries: db.prepare('DELETE FROM entries'),
     deleteAllSettings: db.prepare('DELETE FROM settings'),
     getMutation: db.prepare('SELECT mutation_id FROM applied_mutations WHERE mutation_id = ?'),
-    insertMutation: db.prepare('INSERT OR IGNORE INTO applied_mutations (mutation_id, client_id, applied_at) VALUES (?, ?, ?)'),
+    insertMutation: db.prepare(
+      'INSERT OR IGNORE INTO applied_mutations (mutation_id, client_id, applied_at) VALUES (?, ?, ?)',
+    ),
     pruneMutations: db.prepare('DELETE FROM applied_mutations WHERE applied_at < ?'),
   };
 
@@ -150,9 +154,7 @@ export function createRepository(db) {
   }
 
   function listSettings({ sinceRev = null } = {}) {
-    const rows = sinceRev != null
-      ? stmts.listSettingsSince.all(Number(sinceRev))
-      : stmts.listSettingsAll.all();
+    const rows = sinceRev != null ? stmts.listSettingsSince.all(Number(sinceRev)) : stmts.listSettingsAll.all();
     return rows.map(deserializeSettingsRow);
   }
 
@@ -242,14 +244,7 @@ export function createRepository(db) {
 
       const nextRev = rev ?? bumpRev();
       const updatedAt = existing && existing.updatedAt > ts ? existing.updatedAt : ts;
-      stmts.upsertEntry.run(
-        dateKey,
-        JSON.stringify(data),
-        JSON.stringify(fieldTs),
-        nextRev,
-        updatedAt,
-        nextDeletedAt,
-      );
+      stmts.upsertEntry.run(dateKey, JSON.stringify(data), JSON.stringify(fieldTs), nextRev, updatedAt, nextDeletedAt);
 
       return {
         changed: true,

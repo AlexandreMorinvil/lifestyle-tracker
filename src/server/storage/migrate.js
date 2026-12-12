@@ -55,7 +55,10 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
   try {
     legacyDb = new DatabaseSync(legacyDbFile);
     const tables = new Set(
-      legacyDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name),
+      legacyDb
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((r) => r.name),
     );
     if (!tables.has('entries') || !tables.has('settings') || !tables.has('sync_meta')) {
       return { migrated: false, reason: 'invalid-legacy-db' };
@@ -81,9 +84,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
     );
     const migratedAt = new Date().toISOString();
 
-    const targetEmpty = repo.getCurrentRev() === 0
-      && repo.getEntryCount() === 0
-      && repo.listSettings().length === 0;
+    const targetEmpty = repo.getCurrentRev() === 0 && repo.getEntryCount() === 0 && repo.listSettings().length === 0;
 
     if (targetEmpty) {
       const insertEntry = repo.db.prepare(`
@@ -109,7 +110,14 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
       const finalRev = repo.transaction(() => {
         let maxRev = legacyRev;
         for (const row of legacyEntries) {
-          insertEntry.run(row.date_key, row.data_json, row.field_ts_json, row.rev, row.updated_at, row.deleted_at ?? null);
+          insertEntry.run(
+            row.date_key,
+            row.data_json,
+            row.field_ts_json,
+            row.rev,
+            row.updated_at,
+            row.deleted_at ?? null,
+          );
           if (Number(row.rev) > maxRev) maxRev = Number(row.rev);
         }
         for (const row of legacySettings) {
@@ -119,7 +127,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
         for (const row of legacyMutations) {
           insertMutation.run(row.mutation_id, row.client_id, row.applied_at);
         }
-        const resolvedRev = Math.max(maxRev, (legacyEntries.length || legacySettings.length) ? 1 : 0);
+        const resolvedRev = Math.max(maxRev, legacyEntries.length || legacySettings.length ? 1 : 0);
         setMeta.run('current_rev', String(resolvedRev));
         setMeta.run(LEGACY_DB_MIGRATED_META_KEY, migratedAt);
         return resolvedRev;
@@ -175,7 +183,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
         insertMutation.run(row.mutation_id, row.client_id, row.applied_at);
       }
 
-      const finalRev = (changedEntries > 0 || changedSettings > 0) ? nextRev : repo.getCurrentRev();
+      const finalRev = changedEntries > 0 || changedSettings > 0 ? nextRev : repo.getCurrentRev();
       if (finalRev !== repo.getCurrentRev()) {
         setMeta.run('current_rev', String(finalRev));
       }

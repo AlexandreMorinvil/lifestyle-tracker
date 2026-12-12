@@ -56,29 +56,50 @@ function normalizeClockTime(raw, fallback) {
 
 export function normalizeReminderPrefs(raw = {}) {
   return {
-    windDownEnabled: typeof raw?.windDownEnabled === 'boolean'
-      ? raw.windDownEnabled
-      : DEFAULT_REMINDER_PREFS.windDownEnabled,
+    windDownEnabled:
+      typeof raw?.windDownEnabled === 'boolean' ? raw.windDownEnabled : DEFAULT_REMINDER_PREFS.windDownEnabled,
     windDownMode: normalizeMode(raw?.windDownMode, REMINDER_MODES, DEFAULT_REMINDER_PREFS.windDownMode),
     windDownLeadMin: clampInt(raw?.windDownLeadMin, 0, 240, DEFAULT_REMINDER_PREFS.windDownLeadMin),
     windDownCustomTime: normalizeClockTime(raw?.windDownCustomTime, DEFAULT_REMINDER_PREFS.windDownCustomTime),
 
-    bedtimeAlertEnabled: typeof raw?.bedtimeAlertEnabled === 'boolean'
-      ? raw.bedtimeAlertEnabled
-      : DEFAULT_REMINDER_PREFS.bedtimeAlertEnabled,
+    bedtimeAlertEnabled:
+      typeof raw?.bedtimeAlertEnabled === 'boolean'
+        ? raw.bedtimeAlertEnabled
+        : DEFAULT_REMINDER_PREFS.bedtimeAlertEnabled,
     bedtimeAlertMode: normalizeMode(raw?.bedtimeAlertMode, REMINDER_MODES, DEFAULT_REMINDER_PREFS.bedtimeAlertMode),
     bedtimeAlertLeadMin: clampInt(raw?.bedtimeAlertLeadMin, 0, 120, DEFAULT_REMINDER_PREFS.bedtimeAlertLeadMin),
-    bedtimeAlertCustomTime: normalizeClockTime(raw?.bedtimeAlertCustomTime, DEFAULT_REMINDER_PREFS.bedtimeAlertCustomTime),
+    bedtimeAlertCustomTime: normalizeClockTime(
+      raw?.bedtimeAlertCustomTime,
+      DEFAULT_REMINDER_PREFS.bedtimeAlertCustomTime,
+    ),
 
-    sleepGuardEnabled: typeof raw?.sleepGuardEnabled === 'boolean'
-      ? raw.sleepGuardEnabled
-      : DEFAULT_REMINDER_PREFS.sleepGuardEnabled,
-    sleepGuardStartMode: normalizeMode(raw?.sleepGuardStartMode, REMINDER_MODES, DEFAULT_REMINDER_PREFS.sleepGuardStartMode),
-    sleepGuardStartLeadMin: clampInt(raw?.sleepGuardStartLeadMin, 0, 120, DEFAULT_REMINDER_PREFS.sleepGuardStartLeadMin),
-    sleepGuardStartCustomTime: normalizeClockTime(raw?.sleepGuardStartCustomTime, DEFAULT_REMINDER_PREFS.sleepGuardStartCustomTime),
-    sleepGuardEndMode: normalizeMode(raw?.sleepGuardEndMode, WAKE_CUTOFF_MODES, DEFAULT_REMINDER_PREFS.sleepGuardEndMode),
+    sleepGuardEnabled:
+      typeof raw?.sleepGuardEnabled === 'boolean' ? raw.sleepGuardEnabled : DEFAULT_REMINDER_PREFS.sleepGuardEnabled,
+    sleepGuardStartMode: normalizeMode(
+      raw?.sleepGuardStartMode,
+      REMINDER_MODES,
+      DEFAULT_REMINDER_PREFS.sleepGuardStartMode,
+    ),
+    sleepGuardStartLeadMin: clampInt(
+      raw?.sleepGuardStartLeadMin,
+      0,
+      120,
+      DEFAULT_REMINDER_PREFS.sleepGuardStartLeadMin,
+    ),
+    sleepGuardStartCustomTime: normalizeClockTime(
+      raw?.sleepGuardStartCustomTime,
+      DEFAULT_REMINDER_PREFS.sleepGuardStartCustomTime,
+    ),
+    sleepGuardEndMode: normalizeMode(
+      raw?.sleepGuardEndMode,
+      WAKE_CUTOFF_MODES,
+      DEFAULT_REMINDER_PREFS.sleepGuardEndMode,
+    ),
     sleepGuardEndLeadMin: clampInt(raw?.sleepGuardEndLeadMin, 0, 240, DEFAULT_REMINDER_PREFS.sleepGuardEndLeadMin),
-    sleepGuardEndCustomTime: normalizeClockTime(raw?.sleepGuardEndCustomTime, DEFAULT_REMINDER_PREFS.sleepGuardEndCustomTime),
+    sleepGuardEndCustomTime: normalizeClockTime(
+      raw?.sleepGuardEndCustomTime,
+      DEFAULT_REMINDER_PREFS.sleepGuardEndCustomTime,
+    ),
   };
 }
 
@@ -154,15 +175,17 @@ export function computeReminderSchedule(objectives, prefsInput = DEFAULT_REMINDE
     goalWake,
   });
 
-  const windDownBody = prefs.windDownMode === 'goal'
-    ? `Try to step away from screens soon — your goal bedtime is ${goalBedtime}.`
-    : `Try to step away from screens soon — your ideal bedtime is ${idealBedtime}.`;
+  const windDownBody =
+    prefs.windDownMode === 'goal'
+      ? `Try to step away from screens soon — your goal bedtime is ${goalBedtime}.`
+      : `Try to step away from screens soon — your ideal bedtime is ${idealBedtime}.`;
 
-  const bedtimeSubtitle = prefs.bedtimeAlertMode === 'ideal'
-    ? `Ideal bedtime: ${idealBedtime}`
-    : prefs.bedtimeAlertMode === 'custom'
-      ? `Scheduled reminder · Goal bedtime: ${goalBedtime}`
-      : `Goal bedtime: ${goalBedtime}`;
+  const bedtimeSubtitle =
+    prefs.bedtimeAlertMode === 'ideal'
+      ? `Ideal bedtime: ${idealBedtime}`
+      : prefs.bedtimeAlertMode === 'custom'
+        ? `Scheduled reminder · Goal bedtime: ${goalBedtime}`
+        : `Goal bedtime: ${goalBedtime}`;
 
   return {
     windDownEnabled: prefs.windDownEnabled && Boolean(windDown),
@@ -231,12 +254,7 @@ export function recentLoggedNightBedtimes(entries, now = new Date()) {
   const out = {};
   if (!entries || typeof entries !== 'object') return out;
   const today = S.toKey(now);
-  const keys = [
-    S.addDays(today, -2),
-    S.addDays(today, -1),
-    today,
-    S.addDays(today, 1),
-  ];
+  const keys = [S.addDays(today, -2), S.addDays(today, -1), today, S.addDays(today, 1)];
   for (const k of keys) {
     const bed = entries[k]?.bedtime;
     if (typeof bed === 'string' && bed.trim().length > 0) {
@@ -341,16 +359,16 @@ export function applySleepGuardEvent(entries, event) {
   // More than 1 hour past logged bedtime -> user was asleep; log as a night interruption (unlock or peek).
   if (elapsedSinceBedtimeMs > BEDTIME_ACTIVE_WINDOW_MS) {
     const durationSec = Math.max(0, Math.round((endedAtMs - startedAtMs) / 1000));
-    const durationMin = unlocked
-      ? Math.max(1, Math.round(durationSec / 60))
-      : Math.round(durationSec / 60);
-    const note = event.note || formatNightInterruptionNote({
-      unlocked,
-      startedAtMs,
-      endedAtMs,
-      durationMin: Math.round(durationSec / 60),
-      deviceLabel: event.deviceLabel || 'Phone',
-    });
+    const durationMin = unlocked ? Math.max(1, Math.round(durationSec / 60)) : Math.round(durationSec / 60);
+    const note =
+      event.note ||
+      formatNightInterruptionNote({
+        unlocked,
+        startedAtMs,
+        endedAtMs,
+        durationMin: Math.round(durationSec / 60),
+        deviceLabel: event.deviceLabel || 'Phone',
+      });
 
     const existingMorning = entries[morningKey] || {};
     const prevDisruptedMin = Number.isFinite(Number(existingMorning.disruptedMin))

@@ -1,13 +1,30 @@
 // Sleep insights layer: streaks, weekly focus and personalised insights (pure logic).
 import {
-  addDays, avg, bedtimeMinutes, compareBy, dateRange, dayMetrics, dayScore, entriesUpTo, formatBedtime, formatHours,
-  hasSleepData, nightSleepHours, periodSummary, sleepDebtSeries, streak, tierStatus, tiers,
+  addDays,
+  avg,
+  bedtimeMinutes,
+  compareBy,
+  dateRange,
+  dayMetrics,
+  dayScore,
+  entriesUpTo,
+  formatBedtime,
+  formatHours,
+  hasSleepData,
+  nightSleepHours,
+  periodSummary,
+  sleepDebtSeries,
+  streak,
+  tierStatus,
+  tiers,
 } from './stats.js';
 
 /** Precomputes everything the dashboard needs in a single pass, strictly as of `today`. */
 export function buildContext(entries, settings, today) {
   const scoped = entriesUpTo(entries, today);
-  const allKeys = Object.keys(scoped).filter((k) => hasSleepData(scoped[k])).sort();
+  const allKeys = Object.keys(scoped)
+    .filter((k) => hasSleepData(scoped[k]))
+    .sort();
   const first = allKeys[0] || today;
   const keys = dateRange(first < today ? first : today, today);
   const { objectives } = settings;
@@ -34,7 +51,12 @@ export function buildContext(entries, settings, today) {
   };
 
   return {
-    entries: scoped, settings, today, keys, scores, streaks,
+    entries: scoped,
+    settings,
+    today,
+    keys,
+    scores,
+    streaks,
     debt: sleepDebtSeries(scoped, keys, objectives.sleepNeed ?? 7),
     loggedDays: allKeys.length,
     lastLogged: allKeys.at(-1) ?? null,
@@ -42,7 +64,10 @@ export function buildContext(entries, settings, today) {
 }
 
 const METRIC_LABELS = {
-  sleepHours: 'sleep duration', bedtime: 'bedtime', wake: 'wake-up time', outOfBed: 'getting out of bed',
+  sleepHours: 'sleep duration',
+  bedtime: 'bedtime',
+  wake: 'wake-up time',
+  outOfBed: 'getting out of bed',
   screenInBed: 'screens in bed',
 };
 
@@ -63,7 +88,9 @@ export function weeklyFocus(entries, settings, today) {
     const parts = dayScore(scoped, k, settings)?.parts || {};
     for (const [m, s] of Object.entries(parts)) (totals[m] ||= []).push(s);
   }
-  const ranked = Object.entries(totals).map(([m, s]) => [m, avg(s)]).sort((a, b) => a[1] - b[1]);
+  const ranked = Object.entries(totals)
+    .map(([m, s]) => [m, avg(s)])
+    .sort((a, b) => a[1] - b[1]);
   if (!ranked.length) return null;
   const [metric, score] = ranked[0];
   return { metric, label: METRIC_LABELS[metric], score: Math.round(score), tip: FOCUS_TIPS[metric] };
@@ -80,28 +107,54 @@ export function insights(entries, settings, today) {
 
   if (a.sleepHours != null && b.sleepHours != null) {
     const d = a.sleepHours - b.sleepHours;
-    if (Math.abs(d) >= 0.25) out.push({ good: d > 0, text: `You slept ${formatHours(Math.abs(d))} ${d > 0 ? 'more' : 'less'} per night than last week.` });
+    if (Math.abs(d) >= 0.25)
+      out.push({
+        good: d > 0,
+        text: `You slept ${formatHours(Math.abs(d))} ${d > 0 ? 'more' : 'less'} per night than last week.`,
+      });
   }
   if (a.bedtime != null && b.bedtime != null) {
     const d = a.bedtime - b.bedtime;
-    if (Math.abs(d) >= 15) out.push({ good: d < 0, text: `Your bedtime moved ${Math.round(Math.abs(d))} min ${d < 0 ? 'earlier' : 'later'} (avg ${formatBedtime(a.bedtime)}).` });
+    if (Math.abs(d) >= 15)
+      out.push({
+        good: d < 0,
+        text: `Your bedtime moved ${Math.round(Math.abs(d))} min ${d < 0 ? 'earlier' : 'later'} (avg ${formatBedtime(a.bedtime)}).`,
+      });
   }
   if (a.score != null && b.score != null) {
     const d = Math.round(a.score - b.score);
-    if (d) out.push({ good: d > 0, text: `Average sleep score ${d > 0 ? 'improved' : 'dropped'} by ${Math.abs(d)} points.` });
+    if (d)
+      out.push({
+        good: d > 0,
+        text: `Average sleep score ${d > 0 ? 'improved' : 'dropped'} by ${Math.abs(d)} points.`,
+      });
   }
 
   const all = Object.keys(scoped).sort();
-  const screen = compareBy(all, (k) => (scoped[k]?.screenInBedMin == null ? null : scoped[k].screenInBedMin > 0), (k) => nightSleepHours(scoped, k));
+  const screen = compareBy(
+    all,
+    (k) => (scoped[k]?.screenInBedMin == null ? null : scoped[k].screenInBedMin > 0),
+    (k) => nightSleepHours(scoped, k),
+  );
   if (screen.nYes >= 3 && screen.nNo >= 3 && Math.abs(screen.yes - screen.no) >= 0.2) {
-    out.push({ good: screen.no > screen.yes, text: `On nights without screens in bed you sleep ${formatHours(Math.abs(screen.no - screen.yes))} ${screen.no > screen.yes ? 'more' : 'less'} (${formatHours(screen.no)} vs ${formatHours(screen.yes)}).` });
+    out.push({
+      good: screen.no > screen.yes,
+      text: `On nights without screens in bed you sleep ${formatHours(Math.abs(screen.no - screen.yes))} ${screen.no > screen.yes ? 'more' : 'less'} (${formatHours(screen.no)} vs ${formatHours(screen.yes)}).`,
+    });
   }
-  const lateBed = compareBy(all, (k) => {
-    const bm = bedtimeMinutes(scoped[k]?.bedtime);
-    return bm == null ? null : bm > 24 * 60;
-  }, (k) => dayMetrics(scoped, addDays(k, 1)).outOfBed);
+  const lateBed = compareBy(
+    all,
+    (k) => {
+      const bm = bedtimeMinutes(scoped[k]?.bedtime);
+      return bm == null ? null : bm > 24 * 60;
+    },
+    (k) => dayMetrics(scoped, addDays(k, 1)).outOfBed,
+  );
   if (lateBed.nYes >= 3 && lateBed.nNo >= 3 && Math.abs(lateBed.yes - lateBed.no) >= 5) {
-    out.push({ good: lateBed.no < lateBed.yes, text: `After going to bed past midnight, it takes you ${Math.round(lateBed.yes)} min to get out of bed vs ${Math.round(lateBed.no)} min otherwise.` });
+    out.push({
+      good: lateBed.no < lateBed.yes,
+      text: `After going to bed past midnight, it takes you ${Math.round(lateBed.yes)} min to get out of bed vs ${Math.round(lateBed.no)} min otherwise.`,
+    });
   }
   return out;
 }
@@ -110,9 +163,12 @@ export function insights(entries, settings, today) {
 export function motivationMessage(ctx) {
   const { streaks, entries, today } = ctx;
   if (!ctx.loggedDays) return 'Welcome! Log your first night to start tracking your sleep.';
-  if (!hasSleepData(entries[today]) && streaks.sleep.current > 0) return `${streaks.sleep.current}-night sleep goal streak – log today to keep it going.`;
-  if (!hasSleepData(entries[today]) && streaks.logging.current > 0) return `${streaks.logging.current}-day logging streak – log today to keep it going.`;
-  if (!hasSleepData(entries[today])) return `Welcome back! Your last log was on ${ctx.lastLogged}. Log today to pick up where you left off.`;
+  if (!hasSleepData(entries[today]) && streaks.sleep.current > 0)
+    return `${streaks.sleep.current}-night sleep goal streak – log today to keep it going.`;
+  if (!hasSleepData(entries[today]) && streaks.logging.current > 0)
+    return `${streaks.logging.current}-day logging streak – log today to keep it going.`;
+  if (!hasSleepData(entries[today]))
+    return `Welcome back! Your last log was on ${ctx.lastLogged}. Log today to pick up where you left off.`;
   const s = ctx.scores[today];
   if (s >= 85) return 'Great sleep! Keep this rhythm going.';
   if (s >= 70) return 'Solid night. Consistency is what makes the difference.';

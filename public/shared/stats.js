@@ -156,8 +156,10 @@ function omitFields(entry, fields) {
 export function hasNightLog(entries, key) {
   const prev = entries[addDays(key, -1)];
   const cur = entries[key];
-  return (Boolean(prev) && NIGHT_FIELDS.some((f) => prev[f] != null && prev[f] !== ''))
-    || (Boolean(cur) && MORNING_AND_LEGACY.some((f) => cur[f] != null && cur[f] !== ''));
+  return (
+    (Boolean(prev) && NIGHT_FIELDS.some((f) => prev[f] != null && prev[f] !== '')) ||
+    (Boolean(cur) && MORNING_AND_LEGACY.some((f) => cur[f] != null && cur[f] !== ''))
+  );
 }
 
 /**
@@ -182,19 +184,19 @@ export function nightLogKeys(entries) {
  */
 export function mergeNightLog(entries, key, { night = {}, morning = {}, tonight } = {}) {
   const prevKey = addDays(key, -1);
-  const keepPrevPending = Boolean(entries[prevKey]?.screenInBedPending)
-    && night.screenInBedMin == null
-    && Object.keys(night).length > 0;
+  const keepPrevPending =
+    Boolean(entries[prevKey]?.screenInBedPending) && night.screenInBedMin == null && Object.keys(night).length > 0;
   const nextPrev = {
     ...omitFields(entries[prevKey], NIGHT_AND_META),
     ...night,
     ...(keepPrevPending ? { screenInBedPending: true } : {}),
   };
   const curOmit = tonight !== undefined ? [...MORNING_AND_LEGACY, ...NIGHT_AND_META] : MORNING_AND_LEGACY;
-  const keepTonightPending = tonight !== undefined
-    && Boolean(entries[key]?.screenInBedPending)
-    && tonight.screenInBedMin == null
-    && Object.keys(tonight).length > 0;
+  const keepTonightPending =
+    tonight !== undefined &&
+    Boolean(entries[key]?.screenInBedPending) &&
+    tonight.screenInBedMin == null &&
+    Object.keys(tonight).length > 0;
   const nextCur = {
     ...omitFields(entries[key], curOmit),
     ...morning,
@@ -289,7 +291,10 @@ export function tiers(objectives, metric) {
 export function tierScore(value, t) {
   if (value == null || !t) return null;
   const s = t.lowerIsBetter ? -1 : 1;
-  const v = s * value, ideal = s * t.ideal, goal = s * t.goal, critical = s * t.critical;
+  const v = s * value,
+    ideal = s * t.ideal,
+    goal = s * t.goal,
+    critical = s * t.critical;
   if (v >= ideal) return 100;
   if (v >= goal) return ideal === goal ? 100 : 75 + (25 * (v - goal)) / (ideal - goal);
   if (v <= critical) return 0;
@@ -315,7 +320,8 @@ function scoreMetrics(m, settings) {
     const s = tierScore(m[metric], tiers(settings.objectives, metric));
     if (s != null) parts[metric] = s;
   }
-  let total = 0, weight = 0;
+  let total = 0,
+    weight = 0;
   for (const [k, s] of Object.entries(parts)) {
     total += s * SCORE_WEIGHTS[k];
     weight += SCORE_WEIGHTS[k];
@@ -341,7 +347,8 @@ export function dayScore(entries, key, settings) {
  * predicate returns true / false / null (null = no data). Today with no data does not break the current streak.
  */
 export function streak(keys, predicate, today) {
-  let best = 0, run = 0;
+  let best = 0,
+    run = 0;
   for (const k of keys) {
     if (predicate(k) === true) {
       run++;
@@ -409,16 +416,20 @@ export function recentScoreTrend(entries, settings, today, { days = 14, flatThre
   const average = avg(scored.map((d) => d.score));
   const last = scored.at(-1);
   if (scored.length < 2) {
-    return { average, previous: null, delta: null, direction: null, lastKey: last.key, lastScore: last.score, count: 1 };
+    return {
+      average,
+      previous: null,
+      delta: null,
+      direction: null,
+      lastKey: last.key,
+      lastScore: last.score,
+      count: 1,
+    };
   }
   const previous = avg(scored.slice(0, -1).map((d) => d.score));
   const delta = average - previous;
   const eps = 1e-9;
-  const direction = delta >= flatThreshold - eps
-    ? 'up'
-    : delta <= -(flatThreshold - eps)
-      ? 'down'
-      : 'flat';
+  const direction = delta >= flatThreshold - eps ? 'up' : delta <= -(flatThreshold - eps) ? 'down' : 'flat';
   return { average, previous, delta, direction, lastKey: last.key, lastScore: last.score, count: scored.length };
 }
 
@@ -443,7 +454,8 @@ export function weeklySummaries(entries, settings, start, end) {
 
 /** Compare a numeric outcome for days where `condition` is true vs false. */
 export function compareBy(keys, condition, outcome) {
-  const yes = [], no = [];
+  const yes = [],
+    no = [];
   for (const k of keys) {
     const c = condition(k);
     const o = outcome(k);

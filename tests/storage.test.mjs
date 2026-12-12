@@ -113,7 +113,10 @@ test('migrateFromJsonIfNeeded migrates legacy data.json once, preserving archive
     assert.ok(b1 && fs.existsSync(b1));
     backupOncePerDay(repo, { backupDir, keepBackups: 2, now: new Date('2026-12-02T10:00:00Z') });
     backupOncePerDay(repo, { backupDir, keepBackups: 2, now: new Date('2026-12-03T10:00:00Z') });
-    const dailyFiles = fs.readdirSync(backupDir).filter((f) => /^data-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+    const dailyFiles = fs
+      .readdirSync(backupDir)
+      .filter((f) => /^data-\d{4}-\d{2}-\d{2}\.json$/.test(f))
+      .sort();
     assert.deepEqual(dailyFiles, ['data-2026-12-02.json', 'data-2026-12-03.json']);
 
     db.close();
@@ -132,7 +135,11 @@ test('migrateFromLegacyDbIfNeeded copies legacy habits.db into empty lifestyle.d
     const legacyDb = openDatabase(legacyDbFile);
     const legacyRepo = createRepository(legacyDb);
     legacyRepo.patchEntryFields('2026-12-08', { bedtime: '23:00', wake: '07:10' }, '2026-12-08T07:15:00.000Z');
-    legacyRepo.patchEntryFields('2026-12-09', { bedtime: '22:45', wake: '06:55', screenInBedMin: 0 }, '2026-12-09T07:00:00.000Z');
+    legacyRepo.patchEntryFields(
+      '2026-12-09',
+      { bedtime: '22:45', wake: '06:55', screenInBedMin: 0 },
+      '2026-12-09T07:00:00.000Z',
+    );
     legacyRepo.patchSettings({ profile: { name: 'Alex' } }, '2026-12-08T08:00:00.000Z');
     legacyRepo.recordMutation('mut-legacy-1', 'phone-1', '2026-12-09T07:00:00.000Z');
     const expectedRev = legacyRepo.getCurrentRev();
@@ -199,8 +206,8 @@ test('migrateFromLegacyDbIfNeeded merges legacy habits.db non-destructively when
     assert.deepEqual(Object.keys(doc.entries).sort(), ['2026-12-08', '2026-12-09', '2026-12-10']);
     assert.equal(doc.entries['2026-12-08'].bedtime, '23:10');
     assert.equal(doc.entries['2026-12-09'].bedtime, '22:50'); // recovered from habits.db
-    assert.equal(doc.entries['2026-12-09'].wake, '06:45');    // newer lifestyle.db value preserved
-    assert.equal(doc.entries['2026-12-10'].wake, '07:20');    // new entry preserved
+    assert.equal(doc.entries['2026-12-09'].wake, '06:45'); // newer lifestyle.db value preserved
+    assert.equal(doc.entries['2026-12-10'].wake, '07:20'); // new entry preserved
     assert.equal(doc.settings.profile.name, 'Alex');
 
     targetDb.close();

@@ -9,12 +9,7 @@ const MIN_TOKEN_LENGTH = 32;
 
 // Origins of the Capacitor Android app (androidScheme: https) and local development. Every other cross-origin
 // caller must be listed in CORS_ORIGINS. The web client served by Node is same-origin and needs no CORS at all.
-const DEFAULT_CORS_ORIGINS = [
-  'https://localhost',
-  'http://localhost',
-  'capacitor://localhost',
-  'ionic://localhost',
-];
+const DEFAULT_CORS_ORIGINS = ['https://localhost', 'http://localhost', 'capacitor://localhost', 'ionic://localhost'];
 
 function isFlagSet(value) {
   return value === true || value === '1' || value === 'true';
@@ -33,13 +28,17 @@ export function createConfig(overrides = {}) {
   const extraOrigins = Array.isArray(corsRaw)
     ? corsRaw
     : typeof corsRaw === 'string' && corsRaw.trim()
-      ? corsRaw.split(',').map((s) => s.trim()).filter(Boolean)
+      ? corsRaw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
       : [];
 
   const dbFile = overrides.dbFile ?? env.DB_FILE ?? path.join(dataDir, 'lifestyle.db');
-  const legacyDbFile = overrides.legacyDbFile !== undefined
-    ? overrides.legacyDbFile
-    : env.LEGACY_DB_FILE ?? (dbFile === ':memory:' ? null : path.join(dataDir, 'habits.db'));
+  const legacyDbFile =
+    overrides.legacyDbFile !== undefined
+      ? overrides.legacyDbFile
+      : (env.LEGACY_DB_FILE ?? (dbFile === ':memory:' ? null : path.join(dataDir, 'habits.db')));
 
   return {
     appVersion: '2.0.0',
@@ -65,7 +64,10 @@ export function createConfig(overrides = {}) {
 
 /** True for addresses that only accept connections from this machine. */
 export function isLoopbackHost(host) {
-  const h = String(host ?? '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const h = String(host ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   return h === 'localhost' || h === '::1' || /^127(\.\d{1,3}){3}$/.test(h);
 }
 
@@ -84,14 +86,14 @@ export function validateConfig(config) {
   if (!isLoopbackHost(config.host) && !config.apiToken) {
     if (config.allowNoToken) {
       warnings.push(
-        `HOST=${config.host} accepts connections from other machines and API_TOKEN is not set `
-        + '(allowed because ALLOW_NO_TOKEN=1). Anyone who can reach this address can read and change your data.',
+        `HOST=${config.host} accepts connections from other machines and API_TOKEN is not set ` +
+          '(allowed because ALLOW_NO_TOKEN=1). Anyone who can reach this address can read and change your data.',
       );
     } else {
       errors.push(
-        `HOST=${config.host} accepts connections from other machines, so API_TOKEN is required. `
-        + 'Set API_TOKEN (for example: openssl rand -hex 32), bind to 127.0.0.1, '
-        + 'or set ALLOW_NO_TOKEN=1 to accept the risk.',
+        `HOST=${config.host} accepts connections from other machines, so API_TOKEN is required. ` +
+          'Set API_TOKEN (for example: openssl rand -hex 32), bind to 127.0.0.1, ' +
+          'or set ALLOW_NO_TOKEN=1 to accept the risk.',
       );
     }
   }

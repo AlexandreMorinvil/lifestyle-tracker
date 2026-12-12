@@ -79,14 +79,15 @@ test('API responses only carry CORS headers for allowlisted origins', async () =
 test('A preflight from a disallowed origin gets no CORS headers; an allowed one does', async () => {
   const srv = await startTestServer();
   try {
-    const preflight = (origin) => fetch(`${srv.baseUrl}/api/v1/import`, {
-      method: 'OPTIONS',
-      headers: {
-        Origin: origin,
-        'Access-Control-Request-Method': 'POST',
-        'Access-Control-Request-Headers': 'content-type',
-      },
-    });
+    const preflight = (origin) =>
+      fetch(`${srv.baseUrl}/api/v1/import`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: origin,
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'content-type',
+        },
+      });
 
     const denied = await preflight('https://evil.tail1234.ts.net');
     assert.equal(denied.headers.get('access-control-allow-origin'), null);
@@ -202,10 +203,15 @@ test('Unexpected errors inside a sync mutation are masked in rejectedMutations',
     srv.app.repo.patchSettings = () => {
       throw new Error('SQLITE_FULL: /home/secret');
     };
-    const body = await (await fetch(`${srv.baseUrl}/api/v1/sync`, jsonRequest('POST', {
-      clientId: 'c1',
-      mutations: [{ id: 'm1', type: 'settings.patch', sections: { profile: { name: 'x' } } }],
-    }))).json();
+    const body = await (
+      await fetch(
+        `${srv.baseUrl}/api/v1/sync`,
+        jsonRequest('POST', {
+          clientId: 'c1',
+          mutations: [{ id: 'm1', type: 'settings.patch', sections: { profile: { name: 'x' } } }],
+        }),
+      )
+    ).json();
     assert.deepEqual(body.rejectedMutations, [{ id: 'm1', error: 'Internal server error' }]);
     assert.equal(logged.mock.callCount(), 1);
   } finally {
@@ -237,9 +243,14 @@ test('Expected failures keep a 4xx status and a useful message', async () => {
     assert.equal(badDoc.status, 400);
     assert.deepEqual(await badDoc.json(), { error: 'Invalid data document' });
 
-    const sync = await (await fetch(`${srv.baseUrl}/api/v1/sync`, jsonRequest('POST', {
-      mutations: [{ id: 'm1', type: 'nope' }],
-    }))).json();
+    const sync = await (
+      await fetch(
+        `${srv.baseUrl}/api/v1/sync`,
+        jsonRequest('POST', {
+          mutations: [{ id: 'm1', type: 'nope' }],
+        }),
+      )
+    ).json();
     assert.deepEqual(sync.rejectedMutations, [{ id: 'm1', error: 'Unknown mutation type: nope' }]);
   } finally {
     await srv.cleanup();
@@ -263,7 +274,10 @@ test('The legacy /api/data endpoints are gone', async () => {
 
 function preImportFiles(backupDir) {
   if (!fs.existsSync(backupDir)) return [];
-  return fs.readdirSync(backupDir).filter((f) => f.startsWith('pre-import-')).sort();
+  return fs
+    .readdirSync(backupDir)
+    .filter((f) => f.startsWith('pre-import-'))
+    .sort();
 }
 
 test('A replace-mode import first saves the previous data to a pre-import backup', async () => {
@@ -271,10 +285,13 @@ test('A replace-mode import first saves the previous data to a pre-import backup
   try {
     await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-01`, jsonRequest('PATCH', { fields: { wake: '07:00' } }));
 
-    const res = await fetch(`${srv.baseUrl}/api/v1/import`, jsonRequest('POST', {
-      mode: 'replace',
-      document: { entries: { '2026-12-05': { wake: '06:00' } } },
-    }));
+    const res = await fetch(
+      `${srv.baseUrl}/api/v1/import`,
+      jsonRequest('POST', {
+        mode: 'replace',
+        document: { entries: { '2026-12-05': { wake: '06:00' } } },
+      }),
+    );
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.match(body.backup, /^pre-import-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.json$/);
@@ -291,10 +308,13 @@ test('A replace-mode import first saves the previous data to a pre-import backup
 test('A merge-mode import creates no pre-import backup', async () => {
   const srv = await startTestServer();
   try {
-    const res = await fetch(`${srv.baseUrl}/api/v1/import`, jsonRequest('POST', {
-      mode: 'merge',
-      document: { entries: { '2026-12-05': { wake: '06:00' } } },
-    }));
+    const res = await fetch(
+      `${srv.baseUrl}/api/v1/import`,
+      jsonRequest('POST', {
+        mode: 'merge',
+        document: { entries: { '2026-12-05': { wake: '06:00' } } },
+      }),
+    );
     assert.equal(res.status, 200);
     assert.equal((await res.json()).backup, undefined);
     assert.deepEqual(preImportFiles(srv.backupDir), []);

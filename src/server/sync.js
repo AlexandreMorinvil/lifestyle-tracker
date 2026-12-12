@@ -6,12 +6,14 @@ import { ValidationError } from './errors.js';
  * and returns all entry & settings changes strictly newer than `lastSyncedRev`.
  */
 export function processSync(repo, payload = {}) {
-  const clientId = typeof payload.clientId === 'string' && payload.clientId.trim()
-    ? payload.clientId.trim().slice(0, 128)
-    : 'anonymous';
-  const lastSyncedRev = Number.isFinite(Number(payload.lastSyncedRev)) && Number(payload.lastSyncedRev) >= 0
-    ? Math.floor(Number(payload.lastSyncedRev))
-    : 0;
+  const clientId =
+    typeof payload.clientId === 'string' && payload.clientId.trim()
+      ? payload.clientId.trim().slice(0, 128)
+      : 'anonymous';
+  const lastSyncedRev =
+    Number.isFinite(Number(payload.lastSyncedRev)) && Number(payload.lastSyncedRev) >= 0
+      ? Math.floor(Number(payload.lastSyncedRev))
+      : 0;
   const mutations = Array.isArray(payload.mutations) ? payload.mutations : [];
 
   return repo.transaction(() => {

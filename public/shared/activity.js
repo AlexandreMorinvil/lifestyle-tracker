@@ -42,9 +42,7 @@ export function activityObjectives(settings = {}) {
   const rawWeekly = raw.weeklySteps != null ? Number(raw.weeklySteps) : dailyGoal * 7;
   const weeklySteps = Number.isFinite(rawWeekly) && rawWeekly > 0 ? Math.round(rawWeekly) : dailyGoal * 7;
   const rawActiveDays = raw.activeDaysPerWeek != null ? Number(raw.activeDaysPerWeek) : 5;
-  const activeDaysPerWeek = Number.isFinite(rawActiveDays)
-    ? Math.max(1, Math.min(7, Math.round(rawActiveDays)))
-    : 5;
+  const activeDaysPerWeek = Number.isFinite(rawActiveDays) ? Math.max(1, Math.min(7, Math.round(rawActiveDays))) : 5;
   const showDistance = raw.showDistance !== false;
   const distanceUnit = raw.distanceUnit === 'mi' ? 'mi' : 'km';
   const rawStride = raw.strideCm != null ? Number(raw.strideCm) : 76;
@@ -95,9 +93,7 @@ export function activityLogKeys(entries) {
  */
 export function mergeActivityLog(entries, key, { steps } = {}) {
   const existing = entries?.[key] || {};
-  const next = Object.fromEntries(
-    Object.entries(existing).filter(([k]) => !ACTIVITY_FIELDS.includes(k)),
-  );
+  const next = Object.fromEntries(Object.entries(existing).filter(([k]) => !ACTIVITY_FIELDS.includes(k)));
   if (steps != null && steps !== '' && Number.isFinite(Number(steps)) && Number(steps) >= 0) {
     next.steps = Math.round(Number(steps));
   }
@@ -458,8 +454,10 @@ export function activityOverviewMessage(todaySteps, week, obj, hasAnyHistory) {
     return 'Tap below to record your first day of steps — weekly pace and streaks will build automatically.';
   }
   if (todaySteps == null) {
-    if (week.weeklyGoalMet) return `Weekly step goal already hit (${formatSteps(week.totalSteps)} steps)! Tap to log today whenever you're ready.`;
-    if (week.activeDaysGoalMet) return `You've hit ${week.activeDays}/${obj.activeDaysPerWeek} active days this week! Log today's steps to add to your total.`;
+    if (week.weeklyGoalMet)
+      return `Weekly step goal already hit (${formatSteps(week.totalSteps)} steps)! Tap to log today whenever you're ready.`;
+    if (week.activeDaysGoalMet)
+      return `You've hit ${week.activeDays}/${obj.activeDaysPerWeek} active days this week! Log today's steps to add to your total.`;
     return 'No steps logged yet today — tap to enter your step count.';
   }
   if (obj.stretchGoal && todaySteps >= obj.stretchGoal) {
