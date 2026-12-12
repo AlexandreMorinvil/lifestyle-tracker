@@ -4,12 +4,18 @@ import { fileURLToPath } from 'node:url';
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(SERVER_DIR, '..', '..');
 
+// Origins of the Capacitor Android app (androidScheme: https) and local development. Every other cross-origin
+// caller must be listed in CORS_ORIGINS. The web client served by Node is same-origin and needs no CORS at all.
 const DEFAULT_CORS_ORIGINS = [
   'https://localhost',
   'http://localhost',
   'capacitor://localhost',
   'ionic://localhost',
 ];
+
+function isFlagSet(value) {
+  return value === true || value === '1' || value === 'true';
+}
 
 export function createConfig(overrides = {}) {
   const env = overrides.env || process.env;
@@ -40,6 +46,9 @@ export function createConfig(overrides = {}) {
     keepBackups: Number(overrides.keepBackups ?? env.KEEP_BACKUPS) || 30,
     maxBodyBytes: Number(overrides.maxBodyBytes ?? env.MAX_BODY) || 20 * 1024 * 1024,
     apiToken: (overrides.apiToken ?? env.API_TOKEN ?? '').trim() || null,
-    corsOrigins: [...new Set([...DEFAULT_CORS_ORIGINS, ...extraOrigins])],
+    // '*' is never matched literally; allowing every origin needs the explicit CORS_ALLOW_ANY=1.
+    corsOrigins: [...new Set([...DEFAULT_CORS_ORIGINS, ...extraOrigins])].filter((o) => o !== '*'),
+    corsAllowAny: isFlagSet(overrides.corsAllowAny ?? env.CORS_ALLOW_ANY),
+    corsWildcardIgnored: extraOrigins.includes('*'),
   };
 }
