@@ -165,7 +165,7 @@ http://lifestyle-assistant:4321
    * **Option B**: `http://lifestyle-assistant:4321`
    * Only devices signed into your Tailscale account can reach this address.
 4. To import an existing local `data/data.json`, open the **💾 Data** tab in the app and restore the JSON file.
-5. **Android Tablet App (Capacitor):** See [`mobile/README.md`](mobile/README.md) to build and install the Android APK. Inside the tablet app, open **Settings → Backend connection**, enter your private Tailscale HTTPS URL (and optional `API_TOKEN`), and tap **Save & sync**. Changes made offline on the tablet automatically sync whenever Tailscale reconnects, and live changes sync immediately via SSE.
+5. **Android Tablet App (Capacitor):** See [`mobile/README.md`](../mobile/README.md) to build and install the Android APK. Inside the tablet app, open **Settings → Backend connection**, enter your private Tailscale HTTPS URL (and optional `API_TOKEN`), and tap **Save & sync**. Changes made offline on the tablet automatically sync whenever Tailscale reconnects, and live changes sync immediately via SSE.
 
 Useful troubleshooting commands on the VM:
 
@@ -179,10 +179,10 @@ sudo systemctl status habit-tracker --no-pager   # verify Node server is running
 
 ## 6. Automatic Updates via GitHub Actions + Tailscale SSH
 
-This repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). On every push to `main` (or manual run from the **Actions** tab), it:
+This repository includes [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). On every push to `main` (or manual run from the **Actions** tab), it:
 1. Runs the same checks as pull requests (lint, formatting, type check, unit, integration, browser and Python tests) on the exact commit it will deploy, so a broken push never deploys.
 2. Connects a temporary Tailscale node (`tag:ci`) to your tailnet.
-3. Uses **Tailscale SSH** (no SSH keys to manage) to run [`scripts/deploy-remote.sh`](scripts/deploy-remote.sh) on the VM, which:
+3. Uses **Tailscale SSH** (no SSH keys to manage) to run [`scripts/deploy-remote.sh`](../scripts/deploy-remote.sh) on the VM, which:
    * backs up the database to `data/backups/pre-deploy-<date>-<commit>.db` (the newest 10 are kept),
    * checks out **exactly the tested commit** (`git checkout --detach <sha>`, so the VM's checkout is always on a detached HEAD),
    * restarts `habit-tracker` and waits up to 30 seconds for `/api/v1/health` to report the new version. The job fails if it never does.
@@ -286,7 +286,7 @@ curl -fsS http://127.0.0.1:4321/api/v1/health
 
 ### Rollback
 
-Every release is tagged (`v2.1.0`, …; see [CHANGELOG.md](CHANGELOG.md)). To go back to an earlier one:
+Every release is tagged (`v2.1.0`, …; see [CHANGELOG.md](../CHANGELOG.md)). To go back to an earlier one:
 
 * **From GitHub (preferred):** **Actions → Test & Deploy → Run workflow**, and enter the tag or commit SHA in
   *Commit SHA or tag to deploy*. It must be a commit on `main`. The workflow tests that commit, backs up the

@@ -4,12 +4,12 @@
   installs it on connected Android device(s) via ADB, and launches Lifestyle Assistant.
 
 .EXAMPLE
-  .\deploy-android.ps1
-  .\deploy-android.ps1 -Release
-  .\deploy-android.ps1 -Release -BuildOnly
-  .\deploy-android.ps1 -Release -All
-  .\deploy-android.ps1 -Device R5CT123456A
-  .\deploy-android.ps1 -SkipBuild
+  .\scripts\deploy-android.ps1                      (from mobile\)
+  .\scripts\deploy-android.ps1 -Release
+  .\scripts\deploy-android.ps1 -Release -BuildOnly
+  .\scripts\deploy-android.ps1 -Release -All
+  .\scripts\deploy-android.ps1 -Device R5CT123456A
+  .\scripts\deploy-android.ps1 -SkipBuild
 #>
 [CmdletBinding()]
 param(
@@ -24,7 +24,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$mobileDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+# This script lives in mobile\scripts\; mobile\ is its parent folder.
+$mobileDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $androidDir = Join-Path $mobileDir "android"
 $variant = if ($Release) { "release" } else { "debug" }
 $gradleTask = if ($Release) { "assembleRelease" } else { "assembleDebug" }

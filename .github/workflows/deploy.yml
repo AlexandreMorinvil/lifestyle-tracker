@@ -1,7 +1,7 @@
 name: Test & Deploy
 
 # Every push to main is tested, then exactly that commit is deployed (plan decision D6). A manual run can deploy an
-# earlier commit or tag on main, which is how a release is rolled back (DEPLOY.md, section 6).
+# earlier commit or tag on main, which is how a release is rolled back (docs/deployment.md, section 6).
 on:
   push:
     branches: [main]

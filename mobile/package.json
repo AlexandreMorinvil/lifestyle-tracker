@@ -8,8 +8,8 @@
     "cap:add:android": "cap add android",
     "cap:sync": "cap sync android",
     "cap:open": "cap open android",
-    "deploy:android": "powershell -NoProfile -ExecutionPolicy Bypass -File ./deploy-android.ps1",
-    "deploy:android:release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./deploy-android.ps1 -Release"
+    "deploy:android": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/deploy-android.ps1",
+    "deploy:android:release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/deploy-android.ps1 -Release"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",

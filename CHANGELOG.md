@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Windows helper scripts moved out of the project root: `start.bat` is now `scripts/windows/start.bat`, and
+  `deploy-android.bat`, `deploy-android-release.bat` and `deploy-android.ps1` are now in `mobile/scripts/`.
+- `DEPLOY.md` moved to `docs/deployment.md`, and `docs/FUTURE_FEATURES.md` to `docs/roadmap.md`. `docs/README.md`
+  lists the documentation.
+
 ## [2.1.0] - 2026-12-12
 
 A release about safety, tests and predictable deploys. The app looks and works as in 2.0.0, apart from the fixes

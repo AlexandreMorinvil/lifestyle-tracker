@@ -44,9 +44,9 @@ Lifestyle Assistant is a **single-user** app. The server is meant to run on `loc
 Pick one:
 
 - **`HOST=127.0.0.1` behind `tailscale serve`** (recommended). Only your tailnet devices can reach the server, over
-  HTTPS. See [DEPLOY.md](DEPLOY.md), option A.
+  HTTPS. See [docs/deployment.md](docs/deployment.md), option A.
 - **A non-loopback `HOST` with `API_TOKEN`** set to a long random value (`openssl rand -hex 32`). See
-  [DEPLOY.md](DEPLOY.md), option B.
+  [docs/deployment.md](docs/deployment.md), option B.
 
 Keep the cloud firewall closed: the server must not be reachable from the internet. See the configuration table in
 the [README](README.md#configuration) for every setting.

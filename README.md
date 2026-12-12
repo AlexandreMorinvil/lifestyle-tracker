@@ -6,7 +6,7 @@ vanilla-JavaScript progressive web app, and an Android app (Capacitor) with nati
 across devices with field-level conflict resolution.
 
 It is a single-user project, meant to run on your own machine or on a private server reachable only from your own
-devices (see [DEPLOY.md](DEPLOY.md)).
+devices (see [docs/deployment.md](docs/deployment.md)).
 
 ## Features
 
@@ -37,7 +37,7 @@ Daily step tracking: a weekly overview with daily and stretch goals, weekly pace
 
 Features that existed in earlier versions (workouts, work and focus, mood, habits, body measurements,
 gamification) are **not implemented** at the moment. Their former design is documented in
-[docs/FUTURE_FEATURES.md](docs/FUTURE_FEATURES.md).
+[docs/roadmap.md](docs/roadmap.md).
 
 ## Architecture
 
@@ -82,7 +82,7 @@ dependencies.
 ```bash
 git clone https://github.com/AlexandreMorinvil/lifestyle-assistant.git
 cd lifestyle-assistant
-npm start            # or: node server.js   (on Windows you can also double-click start.bat)
+npm start            # or: node server.js   (on Windows you can also double-click scripts\windows\start.bat)
 npm run dev          # the same, restarting when a server file changes
 ```
 
@@ -184,7 +184,7 @@ See [mobile/README.md](mobile/README.md) to build the APK and connect it to your
 
 ## Deployment
 
-[DEPLOY.md](DEPLOY.md) explains how to host the server 24/7 on a Google Cloud *Always Free* VM, reachable only
+[docs/deployment.md](docs/deployment.md) explains how to host the server 24/7 on a Google Cloud *Always Free* VM, reachable only
 from your own devices through Tailscale, with automatic deploys from GitHub Actions.
 
 ## Tests
@@ -233,11 +233,13 @@ public/                Web client (served as is, also packaged into the Android 
   js/                  UI, IndexedDB store, sync engine, API client, charts
   shared/              Pure domain logic shared by client, server and tests
 tests/                 unit, integration, client (node:test) and e2e (Playwright) tests
-scripts/               Demo data, version sync, database backup and the server-side deploy script
-mobile/                Capacitor Android project and deploy script
+scripts/               Demo data, version sync, release notes, database backup and the server-side deploy script
+  windows/             Windows shortcut to start the server
+mobile/                Capacitor Android project
+  scripts/             Android build-and-install scripts (Windows)
 tools/                 Spreadsheet importer and its Python tests
-docs/                  OpenAPI spec and notes on removed features
-.github/workflows/     CI and deployment
+docs/                  Deployment guide, OpenAPI spec and roadmap (index: docs/README.md)
+.github/               CI and deployment workflows, Dependabot, pull request and issue templates
 ```
 
 ## Contributing
@@ -250,13 +252,14 @@ docs/                  OpenAPI spec and notes on removed features
 
 ### Windows helper scripts
 
-The `.bat` files in the project root are shortcuts for Windows. Every one has a command that works anywhere:
+The `.bat` files are shortcuts for Windows; double-click them or run them from any folder. Every one has a
+command that works anywhere:
 
 | Windows shortcut | Same thing on any platform |
 | --- | --- |
-| `start.bat` | `npm start`, then open <http://localhost:4321> |
-| `deploy-android.bat` | In `mobile/`: `npm run cap:sync`, then `./gradlew installDebug` in `mobile/android/` (see [mobile/README.md](mobile/README.md)) |
-| `deploy-android-release.bat` | The same with `installRelease`, after the release signing setup |
+| `scripts/windows/start.bat` | `npm start`, then open <http://localhost:4321> |
+| `mobile/scripts/deploy-android.bat` | In `mobile/`: `npm run cap:sync`, then `./gradlew installDebug` in `mobile/android/` (see [mobile/README.md](mobile/README.md)) |
+| `mobile/scripts/deploy-android-release.bat` | The same with `installRelease`, after the release signing setup |
 
 ### Versions and releases
 

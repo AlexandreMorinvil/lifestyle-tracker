@@ -64,7 +64,7 @@ main() {
   if [[ -z "$body" ]]; then
     echo "Health check failed: no answer from ${url} within 30 seconds." >&2
     systemctl status "$service" --no-pager --lines 20 >&2 || true
-    echo "To roll back: see DEPLOY.md, section 6, Rollback (previous commit: ${previous})." >&2
+    echo "To roll back: see docs/deployment.md, section 6, Rollback (previous commit: ${previous})." >&2
     return 1
   fi
   if [[ "$body" != *"\"version\":\"${version}\""* ]]; then
