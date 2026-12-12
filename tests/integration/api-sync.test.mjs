@@ -1,34 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { createApp } from '../../src/server/index.js';
-
-async function startTestServer(overrides = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-api-test-'));
-  const app = createApp({
-    dataDir: dir,
-    dbFile: path.join(dir, 'lifestyle.db'),
-    legacyDataFile: path.join(dir, 'data.json'),
-    backupDir: path.join(dir, 'backups'),
-    heartbeatMs: 60_000,
-    ...overrides,
-  });
-
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  const { port } = app.server.address();
-  const baseUrl = `http://127.0.0.1:${port}`;
-
-  return {
-    baseUrl,
-    app,
-    async cleanup() {
-      await app.close();
-      fs.rmSync(dir, { recursive: true, force: true });
-    },
-  };
-}
+import { startTestServer } from '../helpers/server.mjs';
 
 test('Multi-device offline sync merges tablet + desktop edits cleanly and deduplicates retries', async () => {
   const srv = await startTestServer();
