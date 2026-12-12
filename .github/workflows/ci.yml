@@ -2,6 +2,7 @@ name: Tests
 
 # Runs every check on pull requests and on pushes to branches other than main.
 # Pushes to main run this same workflow from deploy.yml (workflow_call) before deploying.
+# The Android build has its own workflow, android.yml, which only runs when the app's files change.
 on:
   pull_request:
   push:
@@ -13,7 +14,31 @@ permissions:
 
 jobs:
   check:
-    name: Lint, types and tests
+    # Node 22 is the oldest supported version (package.json "engines"), 24 the current LTS.
+    name: Lint, types and tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install development tools
+        run: npm ci
+
+      - name: Lint, check formatting, type-check, and test with coverage
+        run: npm run check
+
+  audit:
+    name: Dependency audit
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -23,13 +48,18 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
 
-      - name: Install development tools
-        run: npm ci
+      # The server has no runtime dependencies, so this guards against one being added with a known flaw.
+      # Development tools are kept current by Dependabot instead.
+      - name: Audit the server's runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
 
-      - name: Lint, check formatting, type-check, and test with coverage
-        run: npm run check
+      # Allowed to fail until the Capacitor upgrade (plan decision D10, step 09): the Capacitor 7 CLI pulls in a
+      # version of tar with a high-severity advisory. It only affects the build tools, not the app.
+      - name: Audit the Android app's dependencies
+        continue-on-error: true
+        working-directory: mobile
+        run: npm audit --audit-level=high
 
   e2e:
     name: Browser tests

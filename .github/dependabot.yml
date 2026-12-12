@@ -1,0 +1,40 @@
+# Weekly dependency update pull requests. Minor and patch updates are grouped into one PR per ecosystem; major
+# updates come one per PR, so each can be read against its migration guide.
+version: 2
+updates:
+  # Development tools only: the server has no runtime dependencies.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: weekly
+    groups:
+      capacitor:
+        update-types: [minor, patch]
+    ignore:
+      # Capacitor majors are upgraded by hand, one at a time, in plan step 09 (decision D10).
+      - dependency-name: '@capacitor/*'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: gradle
+    directory: /mobile/android
+    schedule:
+      interval: weekly
+    groups:
+      android:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
