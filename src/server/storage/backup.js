@@ -25,3 +25,33 @@ export function backupOncePerDay(repo, { backupDir, keepBackups = 30, now = new 
 
   return created ? target : null;
 }
+
+const PRE_IMPORT_RE = /^pre-import-.+\.json$/;
+
+/**
+ * Writes a full copy of the current data before a destructive (replace-mode) import, and keeps only the newest
+ * `keep` such copies. File names sort chronologically: `pre-import-2026-12-12T09-30-00.000Z.json`.
+ * Returns the file name (not the full path) so it can be shown to the user.
+ */
+export function backupBeforeReplace(repo, { backupDir, keep = 10, now = new Date() } = {}) {
+  if (!backupDir) throw new Error('backupDir is required');
+  fs.mkdirSync(backupDir, { recursive: true });
+
+  const stamp = now.toISOString().replace(/:/g, '-');
+  let name = `pre-import-${stamp}.json`;
+  for (let i = 2; fs.existsSync(path.join(backupDir, name)); i += 1) {
+    name = `pre-import-${stamp}-${i}.json`;
+  }
+
+  const target = path.join(backupDir, name);
+  const tmp = `${target}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(repo.getFullDocument(), null, 2));
+  fs.renameSync(tmp, target);
+
+  const files = fs.readdirSync(backupDir).filter((f) => PRE_IMPORT_RE.test(f)).sort();
+  for (const f of files.slice(0, Math.max(0, files.length - keep))) {
+    fs.unlinkSync(path.join(backupDir, f));
+  }
+
+  return name;
+}

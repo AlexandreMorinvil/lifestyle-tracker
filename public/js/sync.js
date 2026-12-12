@@ -379,9 +379,9 @@ export function createSyncStore() {
       try {
         // Flush any pending local edits first so nothing is lost
         if (outbox.length) await syncNow();
-        await importDocument(doc, { mode: 'merge', importSettings });
+        const res = await importDocument(doc, { mode: 'merge', importSettings });
         await syncNow();
-        return { mode: 'server' };
+        return { mode: 'server', backup: res?.backup || null };
       } catch (err) {
         if (err.code === 'AUTH' || err.status === 401) throw err;
         // Fall through to offline queueing on network errors

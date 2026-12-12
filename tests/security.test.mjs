@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createApp } from '../src/server/index.js';
 import { createConfig, isLoopbackHost, validateConfig } from '../src/server/config.js';
 import { isAllowedOrigin } from '../src/server/middleware.js';
+import { backupBeforeReplace } from '../src/server/storage/backup.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -255,5 +256,66 @@ test('The legacy /api/data endpoints are gone', async () => {
     assert.equal(put.status, 404);
   } finally {
     await srv.cleanup();
+  }
+});
+
+// ---------------- Pre-import backup ----------------
+
+function preImportFiles(backupDir) {
+  if (!fs.existsSync(backupDir)) return [];
+  return fs.readdirSync(backupDir).filter((f) => f.startsWith('pre-import-')).sort();
+}
+
+test('A replace-mode import first saves the previous data to a pre-import backup', async () => {
+  const srv = await startTestServer();
+  try {
+    await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-01`, jsonRequest('PATCH', { fields: { wake: '07:00' } }));
+
+    const res = await fetch(`${srv.baseUrl}/api/v1/import`, jsonRequest('POST', {
+      mode: 'replace',
+      document: { entries: { '2026-12-05': { wake: '06:00' } } },
+    }));
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.match(body.backup, /^pre-import-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.json$/);
+
+    assert.deepEqual(preImportFiles(srv.backupDir), [body.backup]);
+    const saved = JSON.parse(fs.readFileSync(path.join(srv.backupDir, body.backup), 'utf8'));
+    assert.equal(saved.entries['2026-12-01'].wake, '07:00');
+    assert.equal(saved.entries['2026-12-05'], undefined);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('A merge-mode import creates no pre-import backup', async () => {
+  const srv = await startTestServer();
+  try {
+    const res = await fetch(`${srv.baseUrl}/api/v1/import`, jsonRequest('POST', {
+      mode: 'merge',
+      document: { entries: { '2026-12-05': { wake: '06:00' } } },
+    }));
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).backup, undefined);
+    assert.deepEqual(preImportFiles(srv.backupDir), []);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('backupBeforeReplace keeps only the newest 10 pre-import backups and leaves daily backups alone', () => {
+  const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-backup-test-'));
+  try {
+    fs.writeFileSync(path.join(backupDir, 'data-2026-12-01.json'), '{}');
+    const repo = { getFullDocument: () => ({ version: 1, entries: {} }) };
+    const names = [];
+    for (let i = 0; i < 12; i += 1) {
+      names.push(backupBeforeReplace(repo, { backupDir, now: new Date(Date.UTC(2026, 11, 12, 9, i)) }));
+    }
+    assert.equal(names[0], 'pre-import-2026-12-12T09-00-00.000Z.json');
+    assert.deepEqual(preImportFiles(backupDir), names.slice(2));
+    assert.ok(fs.existsSync(path.join(backupDir, 'data-2026-12-01.json')));
+  } finally {
+    fs.rmSync(backupDir, { recursive: true, force: true });
   }
 });

@@ -1,6 +1,6 @@
 import { isValidDateKey } from './storage/repository.js';
-import { backupOncePerDay } from './storage/backup.js';
-import { ValidationError } from './errors.js';
+import { backupBeforeReplace, backupOncePerDay } from './storage/backup.js';
+import { HttpError, ValidationError } from './errors.js';
 import { processSync } from './sync.js';
 import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 
@@ -205,6 +205,15 @@ export function createApiRouter({ repo, events, config }) {
       if (!isValidLegacyDoc(doc)) {
         throw new ValidationError('Invalid data document');
       }
+      let backup = null;
+      if (mode === 'replace') {
+        try {
+          backup = backupBeforeReplace(repo, { backupDir: config.backupDir });
+        } catch (err) {
+          console.error('Pre-import backup failed:', err);
+          throw new HttpError(500, 'Could not back up the current data, so the import was cancelled');
+        }
+      }
       const result = repo.importDocument(doc, { mode, importSettings });
       afterWrite(result.rev, req);
       return sendJson(res, 200, {
@@ -212,6 +221,7 @@ export function createApiRouter({ repo, events, config }) {
         serverRev: result.rev,
         updatedAt: result.updatedAt,
         importedEntries: result.importedEntries,
+        ...(backup ? { backup } : {}),
       });
     }
 
