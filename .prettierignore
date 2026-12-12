@@ -8,3 +8,6 @@ playwright-report/
 *.min.*
 package-lock.json
 mobile/package-lock.json
+
+# Markdown is hand-wrapped prose; Prettier would re-pad every table on each edit
+*.md
