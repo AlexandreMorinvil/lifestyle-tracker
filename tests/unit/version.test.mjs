@@ -14,6 +14,7 @@ import {
   shellHash,
   syncVersion,
 } from '../../scripts/sync-version.mjs';
+import { releaseNotes } from '../../scripts/release-notes.mjs';
 import { APP_VERSION, createConfig } from '../../src/server/config.js';
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -101,4 +102,34 @@ test('syncVersion rewrites every synced file for a new version, as `npm version`
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('CHANGELOG.md has a section for the current version', () => {
+  const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  assert.ok(releaseNotes(changelog, pkg.version), `add a "## [${pkg.version}] - <date>" section to CHANGELOG.md`);
+  assert.ok(changelog.includes('\n## [Unreleased]\n'), 'keep an "## [Unreleased]" section at the top');
+});
+
+test('releaseNotes returns one section, without the next one or the link definitions', () => {
+  const changelog = [
+    '# Changelog',
+    '',
+    '## [Unreleased]',
+    '',
+    '## [1.1.0] - 2026-01-02',
+    '',
+    '### Fixed',
+    '',
+    '- B',
+    '',
+    '## [1.0.0] - 2026-01-01',
+    '',
+    '- A',
+    '',
+    '[1.1.0]: https://example.test/compare/v1.0.0...v1.1.0',
+  ].join('\r\n');
+  assert.equal(releaseNotes(changelog, '1.1.0'), '### Fixed\n\n- B');
+  assert.equal(releaseNotes(changelog, '1.0.0'), '- A');
+  assert.equal(releaseNotes(changelog, '1.0'), null);
+  assert.equal(releaseNotes(changelog, '9.9.9'), null);
 });

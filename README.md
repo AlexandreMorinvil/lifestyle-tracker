@@ -267,13 +267,25 @@ OpenAPI file and the offline cache name. Versions follow [semantic versioning](h
 - **minor**: new features, categories or endpoints
 - **patch**: fixes
 
-To release, on an up-to-date `main` with a clean working tree:
+To release, like any change, through a pull request:
 
-1. In [CHANGELOG.md](CHANGELOG.md), rename *Unreleased* to the new version and date, and commit.
-2. `npm version minor` (or `major` / `patch`). It updates every version file, commits and creates the tag `vX.Y.Z`.
-3. Push the commit and the tag: `git push --follow-tags`. The push to `main` deploys.
-4. Create the GitHub release from the tag, with the CHANGELOG section as notes:
-   `gh release create vX.Y.Z --title vX.Y.Z --notes-file <the section>`.
+1. On a branch `release-X.Y.Z` from an up-to-date `main`: in [CHANGELOG.md](CHANGELOG.md), add a
+   `## [X.Y.Z] - <date>` heading under *Unreleased*, so the entries move into it, and update the links at the bottom.
+2. `npm version minor --no-git-tag-version` (or `major` / `patch`). It updates `package.json`, its lockfile and,
+   through `npm run sync-version`, every other version file. Commit everything as "Release X.Y.Z".
+3. Open the pull request and merge it when CI is green. The merge deploys.
+4. Tag the merge commit and publish the release, with the CHANGELOG section as notes:
+
+   ```bash
+   git switch main && git pull
+   git tag -a vX.Y.Z -m "Release X.Y.Z" && git push origin vX.Y.Z
+   node scripts/release-notes.mjs > notes.md
+   gh release create vX.Y.Z --title vX.Y.Z --notes-file notes.md
+   ```
+
+A test fails if CHANGELOG.md has no section for the version in `package.json`. Without `--no-git-tag-version`,
+`npm version` also commits and tags on the branch; that works too, but the tag then points to the branch commit
+rather than to the merge commit that was deployed.
 
 Container images (Docker) are not provided; the server needs only Node.js, so one would be easy to add.
 
