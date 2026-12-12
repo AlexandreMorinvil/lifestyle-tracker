@@ -105,6 +105,32 @@ test('Path traversal attempts never return files from outside public/', async ()
 
 // ---------------- Request bodies ----------------
 
+test('A body larger than maxBodyBytes is refused with 413 and changes nothing', async () => {
+  const srv = await startTestServer({ maxBodyBytes: 1024 });
+  try {
+    const big = { fields: { sleepNote: 'x'.repeat(4096) } };
+    const res = await fetch(`${srv.baseUrl}/api/v1/entries/2026-06-01`, jsonRequest('PATCH', big));
+    assert.equal(res.status, 413);
+    assert.deepEqual(await res.json(), { error: 'Payload too large' });
+
+    // Much larger than the limit: still a 413, not a dropped connection.
+    const huge = { fields: { sleepNote: 'x'.repeat(2_000_000) } };
+    const hugeRes = await fetch(`${srv.baseUrl}/api/v1/entries/2026-06-01`, jsonRequest('PATCH', huge));
+    assert.equal(hugeRes.status, 413);
+    await hugeRes.arrayBuffer();
+
+    const small = await fetch(`${srv.baseUrl}/api/v1/entries/2026-06-01`, jsonRequest('PATCH', { wake: '07:00' }));
+    assert.equal(small.status, 200);
+    const entries = await (await fetch(`${srv.baseUrl}/api/v1/entries`)).json();
+    assert.deepEqual(
+      entries.entries.map((e) => e.data),
+      [{ wake: '07:00' }],
+    );
+  } finally {
+    await srv.cleanup();
+  }
+});
+
 test('Invalid JSON is refused with 400, and an empty body counts as an empty object', async () => {
   const srv = await startTestServer();
   try {
