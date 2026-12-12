@@ -43,4 +43,4 @@ jobs:
         run: |
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            'set -euo pipefail; cd "$HOME/lifestyle-tracker"; git pull --ff-only origin main; sudo systemctl restart habit-tracker; sudo systemctl is-active habit-tracker'
+            'set -euo pipefail; cd "$HOME/lifestyle-assistant"; git pull --ff-only origin main; sudo systemctl restart habit-tracker; sudo systemctl is-active habit-tracker'

@@ -8,7 +8,7 @@ This guide deploys Lifestyle Assistant on a **Google Cloud Always Free `e2-micro
 
 1. Create a Google Cloud account and set a **\$1/month billing budget alert** (*Billing → Budgets & alerts → Create budget*, with *Spending limit / Plafond de dépenses* turned **off** so credits/discounts are included).
 2. Go to **Compute Engine → VM instances → Create instance** and use these exact Always Free settings:
-   * **Name**: `habit-tracker`
+   * **Name**: `lifestyle-assistant`
    * **Region**: `us-west1` (Oregon), `us-central1` (Iowa), or `us-east1` (South Carolina) *(must be one of these three to stay free)*
    * **Machine configuration**: Series **E2**, Machine type **`e2-micro`** *(only 1 `e2-micro` instance per account)*
    * **OS and storage**: **Debian GNU/Linux 13**, Boot disk type **Standard persistent disk** *(do not use Balanced or SSD)*, Size **15–30 GB** (30 GB max)
@@ -30,7 +30,7 @@ sudo apt update && sudo apt install -y curl git ca-certificates
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 node --version   # should print v22.x.x
-git clone https://github.com/AlexandreMorinvil/lifestyle-tracker.git
+git clone https://github.com/AlexandreMorinvil/lifestyle-assistant.git
 ```
 
 > **Upgrading an existing VM from Node 20 → Node 22:** Run the `curl ... setup_22.x` + `sudo apt install -y nodejs` commands above *before* merging the v2 sync branch into `main`. On first start after upgrading, `server.js` automatically backs up `data/data.json` to `data/backups/data-pre-sqlite-migration.json` and migrates all entries & settings into `data/lifestyle.db`.
@@ -50,7 +50,7 @@ After=network.target
 [Service]
 Type=simple
 User=$(whoami)
-WorkingDirectory=$HOME/lifestyle-tracker
+WorkingDirectory=$HOME/lifestyle-assistant
 ExecStart=$(which node) server.js
 Restart=always
 RestartSec=3
@@ -90,7 +90,7 @@ sudo tailscale up
 
 1. Open the login URL printed by `tailscale up` and sign in (free personal Tailscale account via Google, GitHub, or Apple).
 2. In the **Tailscale Admin Console** (<https://login.tailscale.com/admin/machines>):
-   * Click `...` next to `habit-tracker` → **Disable key expiry** *(keeps the server permanently connected instead of requiring re-login every 6 months)*.
+   * Click `...` next to `lifestyle-assistant` → **Disable key expiry** *(keeps the server permanently connected instead of requiring re-login every 6 months)*.
 3. Choose either **Option A** (private HTTPS — recommended) or **Option B** (plain HTTP inside Tailscale's WireGuard tunnel, if you prefer not to issue a public Certificate Transparency record).
 
 ---
@@ -100,7 +100,7 @@ sudo tailscale up
 1. In the **Tailscale Admin Console**, go to the **DNS** tab:
    * Ensure **MagicDNS** is enabled.
    * Under **HTTPS Certificates**, click **Enable HTTPS**.
-   * *Privacy note*: Issuing a real Let's Encrypt certificate logs the machine's Tailscale hostname (e.g. `habit-tracker.tailXXXXXX.ts.net`) in the public Certificate Transparency ledger. Only that hostname string is logged — nobody outside your Tailscale account can reach the URL, and your email, data, and public IP are not exposed. Avoid putting personal information in the machine name or tailnet name.
+   * *Privacy note*: Issuing a real Let's Encrypt certificate logs the machine's Tailscale hostname (e.g. `lifestyle-assistant.tailXXXXXX.ts.net`) in the public Certificate Transparency ledger. Only that hostname string is logged — nobody outside your Tailscale account can reach the URL, and your email, data, and public IP are not exposed. Avoid putting personal information in the machine name or tailnet name.
 2. Back in the VM SSH terminal, expose local port `4321` privately over HTTPS (persists across reboots):
 
 ```bash
@@ -111,7 +111,7 @@ tailscale serve status
 Tailscale prints your private HTTPS address, e.g.:
 
 ```text
-https://habit-tracker.<your-tailnet>.ts.net
+https://lifestyle-assistant.<your-tailnet>.ts.net
 ```
 
 Useful `tailscale serve` commands:
@@ -140,7 +140,7 @@ sudo systemctl restart habit-tracker
 3. Open the app from your Tailscale-connected devices at:
 
 ```text
-http://habit-tracker:4321
+http://lifestyle-assistant:4321
 ```
 
 *(or `http://<TAILSCALE_IP>:4321`). Browsers will show a "Not Secure" indicator because it is plain HTTP, even though Tailscale encrypts the tunnel with WireGuard. HTTPS-only browser features (such as full PWA installation) require Option A.*
@@ -154,8 +154,8 @@ http://habit-tracker:4321
    * **Computer**: <https://tailscale.com/download> (Windows, macOS, Linux)
 2. Sign in with the **same Tailscale account** and turn Tailscale **On**.
 3. Open your private URL in the browser:
-   * **Option A**: `https://habit-tracker.<your-tailnet>.ts.net`
-   * **Option B**: `http://habit-tracker:4321`
+   * **Option A**: `https://lifestyle-assistant.<your-tailnet>.ts.net`
+   * **Option B**: `http://lifestyle-assistant:4321`
    * Only devices signed into your Tailscale account can reach this address.
 4. To import an existing local `data/data.json`, open the **💾 Data** tab in the app and restore the JSON file.
 5. **Android Tablet App (Capacitor):** See [`mobile/README.md`](mobile/README.md) to build and install the Android APK. Inside the tablet app, open **Data → Server connection & multi-device sync**, enter your private Tailscale HTTPS URL (and optional `API_TOKEN`), and tap **Save & sync**. Changes made offline on the tablet automatically sync whenever Tailscale reconnects, and live changes sync immediately via SSE.
@@ -239,7 +239,7 @@ Note the username printed by `whoami` (you'll use it as `DEPLOY_USER` below). Th
 ```
 
 3. Click **Save**.
-4. Go to **Machines** (<https://login.tailscale.com/admin/machines>) → click `...` next to your VM (`lifestyle-tracker`) → **Edit ACL tags** → add **`tag:server`** → **Save**.
+4. Go to **Machines** (<https://login.tailscale.com/admin/machines>) → click `...` next to your VM (`lifestyle-assistant`) → **Edit ACL tags** → add **`tag:server`** → **Save**.
 
 #### C. Create a Tailscale OAuth Client
 1. Go to **Settings → Trust credentials** (<https://login.tailscale.com/admin/settings/trust-credentials>).
@@ -255,7 +255,7 @@ In your GitHub repo, go to **Settings → Secrets and variables → Actions → 
 | `TS_OAUTH_CLIENT_ID` | Your Tailscale OAuth Client ID |
 | `TS_OAUTH_SECRET` | Your Tailscale OAuth Client Secret |
 | `DEPLOY_USER` | The Linux username from `whoami` on the VM |
-| `DEPLOY_HOST` | Your VM's Tailscale hostname (e.g. `lifestyle-tracker.tailb4072b.ts.net`) |
+| `DEPLOY_HOST` | Your VM's Tailscale hostname (e.g. `lifestyle-assistant.tailb4072b.ts.net`) |
 
 *(If your GitHub repository is private and `git pull` on the VM asks for credentials, run `git config --global credential.helper store` once on the VM and do one manual `git pull` with your token, or configure a read-only GitHub deploy key.)*
 
@@ -263,7 +263,7 @@ In your GitHub repo, go to **Settings → Secrets and variables → Actions → 
 You can also always update manually over SSH:
 
 ```bash
-cd ~/lifestyle-tracker
+cd ~/lifestyle-assistant
 git pull --ff-only origin main
 sudo systemctl restart habit-tracker
 ```
@@ -272,6 +272,6 @@ sudo systemctl restart habit-tracker
 
 ## 7. Data & Backups
 
-* The server stores all entries, settings, field-level sync timestamps, and revisions in `~/lifestyle-tracker/data/lifestyle.db` (SQLite WAL mode).
-* The server automatically saves a daily rolling JSON backup in `~/lifestyle-tracker/data/backups/` (last 30 days kept).
+* The server stores all entries, settings, field-level sync timestamps, and revisions in `~/lifestyle-assistant/data/lifestyle.db` (SQLite WAL mode).
+* The server automatically saves a daily rolling JSON backup in `~/lifestyle-assistant/data/backups/` (last 30 days kept).
 * You can also download a JSON or CSV backup anytime from the **💾 Data** tab in the web or tablet interface.
