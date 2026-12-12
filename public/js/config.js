@@ -5,6 +5,9 @@ const KEYS = {
   apiToken: 'la.apiToken',
   clientId: 'la.clientId',
 };
+// Deprecated: keys used while the app was called Habit Tracker (before v2.0.0, released 2026-12-11). They are read
+// once and copied to the `la.*` keys above. Remove this migration, and the CHANGELOG "Deprecated" note, after
+// 2027-12-11 (one year after v2.0.0): by then every device that still had them has opened the app at least once.
 const LEGACY_KEYS = {
   serverUrl: 'ht.serverUrl',
   apiToken: 'ht.apiToken',
