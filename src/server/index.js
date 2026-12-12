@@ -7,6 +7,7 @@ import { createRepository } from './storage/repository.js';
 import { migrateFromJsonIfNeeded, migrateFromLegacyDbIfNeeded } from './storage/migrate.js';
 import { createEventHub } from './events.js';
 import { applyCorsHeaders, sendJson, sendText } from './middleware.js';
+import { HttpError } from './errors.js';
 import { createApiRouter, isValidLegacyDoc } from './router.js';
 
 const MIME = {
@@ -48,6 +49,18 @@ function serveStatic(req, res, url, publicDir) {
   });
 }
 
+/** Expected failures keep their status and message; anything else is logged and masked as a generic 500. */
+function sendApiError(res, err) {
+  const expected = err instanceof HttpError;
+  if (!expected) console.error(err);
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+  if (expected) sendJson(res, err.status, { error: err.message });
+  else sendJson(res, 500, { error: 'Internal server error' });
+}
+
 export function createApp(overrides = {}) {
   const config = createConfig(overrides);
   const db = openDatabase(config.dbFile);
@@ -77,10 +90,7 @@ export function createApp(overrides = {}) {
       try {
         await handleApi(req, res, url);
       } catch (err) {
-        if (!res.writableEnded) {
-          const status = err.statusCode || 500;
-          sendJson(res, status, { error: err.message || 'Internal server error' });
-        }
+        sendApiError(res, err);
       }
       return;
     }

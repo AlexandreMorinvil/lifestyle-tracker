@@ -1,4 +1,5 @@
 import { SLEEP_FIELDS } from '../../../public/shared/stats.js';
+import { ValidationError } from '../errors.js';
 
 const ALL_MANAGED_SLEEP_FIELDS = [...SLEEP_FIELDS, 'napHours', 'screenInBedPending'];
 export const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -191,8 +192,8 @@ export function createRepository(db) {
    * Setting a field to `null` removes that field (if timestamp wins).
    */
   function patchEntryFields(dateKey, fields, clientUpdatedAt, { force = false, rev = null } = {}) {
-    if (!isValidDateKey(dateKey)) throw new Error(`Invalid date key: ${dateKey}`);
-    if (!isPlainObject(fields)) throw new Error('Entry patch fields must be a plain object');
+    if (!isValidDateKey(dateKey)) throw new ValidationError(`Invalid date key: ${dateKey}`);
+    if (!isPlainObject(fields)) throw new ValidationError('Entry patch fields must be a plain object');
 
     return transaction(() => {
       const ts = normalizeTimestamp(clientUpdatedAt);
@@ -277,7 +278,7 @@ export function createRepository(db) {
    * Section/property-level Last-Write-Wins merge for settings (`profile`, `objectives`, etc.).
    */
   function patchSettings(sectionsPatch, clientUpdatedAt, { force = false, rev = null } = {}) {
-    if (!isPlainObject(sectionsPatch)) throw new Error('Settings patch must be a plain object');
+    if (!isPlainObject(sectionsPatch)) throw new ValidationError('Settings patch must be a plain object');
 
     return transaction(() => {
       const ts = normalizeTimestamp(clientUpdatedAt);
@@ -351,11 +352,11 @@ export function createRepository(db) {
    */
   function importDocument(doc, { mode = 'merge', importSettings = true, updatedAt = new Date().toISOString() } = {}) {
     if (!isPlainObject(doc) || !isPlainObject(doc.entries)) {
-      throw new Error('Invalid document: entries object is required');
+      throw new ValidationError('Invalid document: entries object is required');
     }
     const keys = Object.keys(doc.entries);
     if (!keys.every(isValidDateKey)) {
-      throw new Error('Invalid document: all entry keys must be YYYY-MM-DD');
+      throw new ValidationError('Invalid document: all entry keys must be YYYY-MM-DD');
     }
 
     return transaction(() => {

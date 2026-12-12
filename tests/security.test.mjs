@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -169,5 +169,78 @@ test('server.js refuses to start on a non-loopback HOST without API_TOKEN, befor
     assert.deepEqual(fs.readdirSync(dir), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------------- Error masking ----------------
+
+test('Unexpected errors are logged server-side and answered with a generic 500', async () => {
+  const srv = await startTestServer();
+  const logged = mock.method(console, 'error', () => {});
+  try {
+    srv.app.repo.getFullDocument = () => {
+      throw new Error('SQLITE_IOERR: disk I/O error at /home/secret/lifestyle.db');
+    };
+    const res = await fetch(`${srv.baseUrl}/api/v1/export`);
+    assert.equal(res.status, 500);
+    const text = await res.text();
+    assert.deepEqual(JSON.parse(text), { error: 'Internal server error' });
+    assert.doesNotMatch(text, /SQLITE|secret/);
+    assert.equal(logged.mock.callCount(), 1);
+    assert.match(String(logged.mock.calls[0].arguments[0]?.stack), /SQLITE_IOERR/);
+  } finally {
+    logged.mock.restore();
+    await srv.cleanup();
+  }
+});
+
+test('Unexpected errors inside a sync mutation are masked in rejectedMutations', async () => {
+  const srv = await startTestServer();
+  const logged = mock.method(console, 'error', () => {});
+  try {
+    srv.app.repo.patchSettings = () => {
+      throw new Error('SQLITE_FULL: /home/secret');
+    };
+    const body = await (await fetch(`${srv.baseUrl}/api/v1/sync`, jsonRequest('POST', {
+      clientId: 'c1',
+      mutations: [{ id: 'm1', type: 'settings.patch', sections: { profile: { name: 'x' } } }],
+    }))).json();
+    assert.deepEqual(body.rejectedMutations, [{ id: 'm1', error: 'Internal server error' }]);
+    assert.equal(logged.mock.callCount(), 1);
+  } finally {
+    logged.mock.restore();
+    await srv.cleanup();
+  }
+});
+
+test('Expected failures keep a 4xx status and a useful message', async () => {
+  const srv = await startTestServer();
+  try {
+    const badJson = await fetch(`${srv.baseUrl}/api/v1/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{not json',
+    });
+    assert.equal(badJson.status, 400);
+    assert.deepEqual(await badJson.json(), { error: 'Invalid JSON' });
+
+    // A non-object patch used to throw a plain Error inside the repository and come back as a 500.
+    const arrayPatch = await fetch(`${srv.baseUrl}/api/v1/entries/2026-12-01`, jsonRequest('PATCH', []));
+    assert.equal(arrayPatch.status, 400);
+    assert.match((await arrayPatch.json()).error, /plain object/);
+
+    const settingsPatch = await fetch(`${srv.baseUrl}/api/v1/settings`, jsonRequest('PATCH', []));
+    assert.equal(settingsPatch.status, 400);
+
+    const badDoc = await fetch(`${srv.baseUrl}/api/v1/import`, jsonRequest('POST', { document: { entries: [] } }));
+    assert.equal(badDoc.status, 400);
+    assert.deepEqual(await badDoc.json(), { error: 'Invalid data document' });
+
+    const sync = await (await fetch(`${srv.baseUrl}/api/v1/sync`, jsonRequest('POST', {
+      mutations: [{ id: 'm1', type: 'nope' }],
+    }))).json();
+    assert.deepEqual(sync.rejectedMutations, [{ id: 'm1', error: 'Unknown mutation type: nope' }]);
+  } finally {
+    await srv.cleanup();
   }
 });

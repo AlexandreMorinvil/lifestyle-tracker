@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { HttpError } from './errors.js';
 
 /**
  * Strict allowlist: an origin is allowed only if it is listed exactly in `corsOrigins` (the Capacitor app origins
@@ -61,9 +62,7 @@ export function readJsonBody(req, maxBytes = 20 * 1024 * 1024) {
       size += chunk.length;
       if (size > maxBytes) {
         aborted = true;
-        const err = new Error('Payload too large');
-        err.statusCode = 413;
-        reject(err);
+        reject(new HttpError(413, 'Payload too large'));
         req.destroy();
         return;
       }
@@ -77,9 +76,7 @@ export function readJsonBody(req, maxBytes = 20 * 1024 * 1024) {
       try {
         resolve(JSON.parse(raw));
       } catch {
-        const err = new Error('Invalid JSON');
-        err.statusCode = 400;
-        reject(err);
+        reject(new HttpError(400, 'Invalid JSON'));
       }
     });
 
