@@ -4,12 +4,12 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createApp, CONTENT_SECURITY_POLICY } from '../src/server/index.js';
-import { createConfig, isLoopbackHost, validateConfig } from '../src/server/config.js';
-import { isAllowedOrigin } from '../src/server/middleware.js';
-import { backupBeforeReplace } from '../src/server/storage/backup.js';
+import { createApp, CONTENT_SECURITY_POLICY } from '../../src/server/index.js';
+import { createConfig, isLoopbackHost, validateConfig } from '../../src/server/config.js';
+import { isAllowedOrigin } from '../../src/server/middleware.js';
+import { backupBeforeReplace } from '../../src/server/storage/backup.js';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
+const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 async function startTestServer(overrides = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-security-test-'));

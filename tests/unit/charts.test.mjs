@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heatmap } from '../public/js/charts.js';
-import { dateRange } from '../public/shared/stats.js';
+import { heatmap } from '../../public/js/charts.js';
+import { dateRange } from '../../public/shared/stats.js';
 
 function createMockElement({ clientWidth = 360, clientHeight = 200, overflowX = 'auto', parentElement = null } = {}) {
   const children = [];

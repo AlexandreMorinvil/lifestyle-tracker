@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as R from '../public/shared/reminders.js';
+import * as R from '../../public/shared/reminders.js';
 
 test('subtractMinutesFromTime handles normal times and midnight wrap-around', () => {
   assert.deepEqual(R.subtractMinutesFromTime('22:30', 60), { hour: 21, minute: 30, time: '21:30' });
