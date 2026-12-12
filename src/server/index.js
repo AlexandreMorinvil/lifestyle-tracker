@@ -22,7 +22,32 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
+/**
+ * Sent with every page and file served by Node. `'unsafe-inline'` for styles is needed because templates use
+ * `style="…"` attributes; scripts must come from this origin. Capacitor serves the files itself on Android, so these
+ * headers never reach the app there.
+ */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const STATIC_SECURITY_HEADERS = {
+  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+};
+
 function serveStatic(req, res, url, publicDir) {
+  for (const [name, value] of Object.entries(STATIC_SECURITY_HEADERS)) res.setHeader(name, value);
+
   let pathname;
   try {
     pathname = decodeURIComponent(url.pathname);

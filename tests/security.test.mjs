@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createApp } from '../src/server/index.js';
+import { createApp, CONTENT_SECURITY_POLICY } from '../src/server/index.js';
 import { createConfig, isLoopbackHost, validateConfig } from '../src/server/config.js';
 import { isAllowedOrigin } from '../src/server/middleware.js';
 import { backupBeforeReplace } from '../src/server/storage/backup.js';
@@ -318,4 +318,39 @@ test('backupBeforeReplace keeps only the newest 10 pre-import backups and leaves
   } finally {
     fs.rmSync(backupDir, { recursive: true, force: true });
   }
+});
+
+// ---------------- Security headers ----------------
+
+test('Static responses carry the security headers and Content-Security-Policy', async () => {
+  const srv = await startTestServer();
+  try {
+    for (const route of ['/', '/js/app.js', '/sw.js', '/does-not-exist.js']) {
+      const res = await fetch(`${srv.baseUrl}${route}`);
+      await res.arrayBuffer();
+      assert.equal(res.headers.get('content-security-policy'), CONTENT_SECURITY_POLICY, route);
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff', route);
+      assert.equal(res.headers.get('referrer-policy'), 'no-referrer', route);
+      assert.equal(res.headers.get('x-frame-options'), 'DENY', route);
+    }
+    assert.match(CONTENT_SECURITY_POLICY, /script-src 'self';/);
+    assert.match(CONTENT_SECURITY_POLICY, /frame-ancestors 'none'/);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('index.html has no inline scripts or inline event handlers that the CSP would block', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length > 0);
+  for (const [tag, attrs, body] of scripts) {
+    assert.match(attrs, /\bsrc=/, `inline script: ${tag.slice(0, 80)}`);
+    assert.equal(body.trim(), '', tag);
+  }
+  assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'inline event handler attribute');
+  assert.doesNotMatch(html, /javascript:/i);
+
+  const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
+  assert.match(sw, /'\.\/js\/theme-init\.js'/);
 });
