@@ -350,19 +350,40 @@ test('entriesUpTo and insights functions isolate statistics strictly as of a pas
   assert.deepEqual(I.weeklyFocus(entries, settings, '2026-01-03'), I.weeklyFocus(scoped, settings, '2026-01-03'));
 });
 
-test('a malformed stored threshold: current behaviour of tiers, tierScore and dayScore', () => {
-  const broken = S.mergeSettings({ objectives: { bedtime: { goal: 'abc' }, sleepHours: { goal: 'seven' } } });
-  assert.equal(broken.objectives.bedtime.goal, 'abc');
+test('mergeSettings replaces malformed stored thresholds with the defaults, so scores stay correct', () => {
+  const stored = {
+    objectives: {
+      bedtime: { goal: 'abc', critical: '01:30' },
+      wake: { ideal: 5 },
+      sleepHours: { goal: 'seven', critical: '5' },
+      screenInBed: { goal: true, critical: 60 },
+      steps: { goal: 'lots', distanceUnit: 'mi' },
+    },
+  };
+  const merged = S.mergeSettings(stored);
+  assert.deepEqual(merged.objectives.bedtime, { ideal: '22:30', goal: '23:00', critical: '01:30' });
+  assert.deepEqual(merged.objectives.wake, S.DEFAULT_OBJECTIVES.wake);
+  // Numeric strings are kept: tierValue converts them.
+  assert.deepEqual(merged.objectives.sleepHours, { ideal: 8, goal: 7, critical: '5' });
+  assert.deepEqual(merged.objectives.screenInBed, { ideal: 0, goal: 15, critical: 60 });
+  // Non-threshold fields are not checked.
+  assert.equal(merged.objectives.steps.goal, 7000);
+  assert.equal(merged.objectives.steps.distanceUnit, 'mi');
 
-  const bed = S.tiers(broken.objectives, 'bedtime');
-  assert.equal(bed.goal, null);
-  // The null goal acts as midnight (0), so a 23:00 bedtime, normally right on goal (75), scores 6.
-  assert.equal(S.tierScore(S.bedtimeMinutes('23:00'), bed), 6);
+  const bed = S.tiers(merged.objectives, 'bedtime');
+  assert.equal(S.tierScore(S.bedtimeMinutes('23:00'), bed), 75);
+  const sleep = S.tiers(merged.objectives, 'sleepHours');
+  assert.equal(S.tierScore(7.5, sleep), 87.5);
 
-  // A non-numeric goal becomes NaN: any duration between critical and ideal scores NaN, which poisons the day score.
-  const sleep = S.tiers(broken.objectives, 'sleepHours');
-  assert.ok(Number.isNaN(sleep.goal));
-  assert.ok(Number.isNaN(S.tierScore(7.5, sleep)));
   const entries = { '2026-06-29': { bedtime: '23:30' }, '2026-06-30': { wake: '07:00' } };
-  assert.ok(Number.isNaN(S.dayScore(entries, '2026-06-30', broken).score));
+  assert.equal(
+    S.dayScore(entries, '2026-06-30', merged).score,
+    S.dayScore(entries, '2026-06-30', S.mergeSettings({ objectives: { bedtime: { critical: '01:30' } } })).score,
+  );
+  assert.ok(Number.isFinite(S.dayScore(entries, '2026-06-30', merged).score));
+});
+
+test('tiers still gives null or NaN for a malformed threshold that did not go through mergeSettings', () => {
+  const raw = { ...S.DEFAULT_OBJECTIVES, bedtime: { ideal: '22:30', goal: 'abc', critical: '01:00' } };
+  assert.equal(S.tiers(raw, 'bedtime').goal, null);
 });
