@@ -261,6 +261,29 @@ test('settings patches round-trip to the server and to another device', async ()
   assert.equal(other.doc.settings.objectives.sleepNeed, 7.5);
 });
 
+test('a mutation the server rejects is dropped and reported, not retried forever', async () => {
+  const store = await openStore();
+  const remote = [];
+  store.onRemoteChange((doc) => remote.push(doc));
+  // 30 February does not exist, so the server rejects that change.
+  await store.commitEntries({ '2026-02-30': { wake: '07:00' }, '2026-06-01': { wake: '06:45' } });
+  await waitFor(settled(store), 'the outbox was not emptied');
+
+  assert.deepEqual(await serverEntry('2026-06-01'), { wake: '06:45' });
+  assert.match(store.getStatus().lastError ?? '', /refused 1 change\(s\).*Invalid dateKey: 2026-02-30/);
+  assert.equal(store.doc.entries['2026-02-30'], undefined, 'the refused value is taken out of the view');
+  assert.ok(remote.length > 0, 'the UI is told to re-render');
+
+  // Not sent again, and gone from IndexedDB too.
+  const requests = net.syncRequests;
+  await store.syncNow();
+  assert.equal(net.syncRequests, requests + 1);
+  assert.equal(store.getStatus().lastError, null, 'the report clears after the next good sync');
+  store.destroy();
+  const reopened = await openStore();
+  assert.equal(reopened.getStatus().pendingCount, 0);
+});
+
 test('importBackup queues the document when the server cannot be reached', async () => {
   net.offline = true;
   const store = await openStore();

@@ -180,18 +180,23 @@ export function createSyncStore() {
       });
 
       const appliedIds = res.appliedMutationIds || [];
+      // The server refuses a mutation only when it can never succeed (an impossible date, an unknown type…):
+      // sending it again would fail the same way, so it leaves the outbox and the reason is reported.
+      const batchIds = new Set(batch.map((m) => m.id));
+      const rejected = (res.rejectedMutations || []).filter((r) => r && batchIds.has(r.id));
+      const doneIds = [...appliedIds, ...rejected.map((r) => r.id)];
       const syncedAt = new Date().toISOString();
 
       await db.applySyncResult({
-        appliedMutationIds: appliedIds,
+        appliedMutationIds: doneIds,
         changes: res.changes,
         serverRev: res.serverRev,
         syncedAt,
       });
 
       // Update local in-memory baseDoc and outbox
-      const appliedSet = new Set(appliedIds);
-      outbox = outbox.filter((m) => !appliedSet.has(m.id));
+      const doneSet = new Set(doneIds);
+      outbox = outbox.filter((m) => !doneSet.has(m.id));
 
       const entryChanges = res.changes?.entries || [];
       const settingChanges = res.changes?.settings || [];
@@ -211,12 +216,18 @@ export function createSyncStore() {
       retryMs = 2000;
 
       rebuildViewDoc();
-      setStatus('synced');
+      setStatus(
+        'synced',
+        rejected.length
+          ? `The server refused ${rejected.length} change(s), which were discarded: ${rejected[0].error}`
+          : null,
+      );
 
-      // Notify UI if server sent updates we hadn't seen (either initial sync or remote edits)
+      // Notify UI if server sent updates we hadn't seen (either initial sync or remote edits), or if a refused
+      // change was taken out of the local view.
       const receivedRemoteData =
         (entryChanges.length > 0 || settingChanges.length > 0) && (res.serverRev > previousRev || batch.length === 0);
-      if (receivedRemoteData) {
+      if (receivedRemoteData || rejected.length > 0) {
         emitRemoteChange();
       }
 
