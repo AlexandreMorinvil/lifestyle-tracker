@@ -180,9 +180,15 @@ sudo systemctl status habit-tracker --no-pager   # verify Node server is running
 ## 6. Automatic Updates via GitHub Actions + Tailscale SSH
 
 This repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). On every push to `main` (or manual run from the **Actions** tab), it:
-1. Runs `npm run check` (lint, formatting, type check and tests) on GitHub first, so a broken push never deploys.
+1. Runs the same checks as pull requests (lint, formatting, type check, unit, integration, browser and Python tests) on the exact commit it will deploy, so a broken push never deploys.
 2. Connects a temporary Tailscale node (`tag:ci`) to your tailnet.
-3. Uses **Tailscale SSH** (no SSH keys to manage) to run `git pull --ff-only origin main` and restart `habit-tracker`.
+3. Uses **Tailscale SSH** (no SSH keys to manage) to run [`scripts/deploy-remote.sh`](scripts/deploy-remote.sh) on the VM, which:
+   * backs up the database to `data/backups/pre-deploy-<date>-<commit>.db` (the newest 10 are kept),
+   * checks out **exactly the tested commit** (`git checkout --detach <sha>`, so the VM's checkout is always on a detached HEAD),
+   * restarts `habit-tracker` and waits up to 30 seconds for `/api/v1/health` to report the new version. The job fails if it never does.
+4. Writes the deployed version, commit and backup file in the run's summary page.
+
+The health check uses the `PORT` and `HOST` from the service's unit file (default `http://127.0.0.1:4321`). To check another address, set `HEALTH_URL` in the deploy user's environment on the VM.
 
 ### One-time setup
 
@@ -264,15 +270,45 @@ In your GitHub repo, go to **Settings → Secrets and variables → Actions → 
 | `DEPLOY_USER` | The Linux username from `whoami` on the VM |
 | `DEPLOY_HOST` | Your VM's Tailscale hostname (e.g. `lifestyle-assistant.<your-tailnet>.ts.net`) |
 
-*(If your GitHub repository is private and `git pull` on the VM asks for credentials, run `git config --global credential.helper store` once on the VM and do one manual `git pull` with your token, or configure a read-only GitHub deploy key.)*
+*(If your GitHub repository is private and `git fetch` on the VM asks for credentials, run `git config --global credential.helper store` once on the VM and do one manual `git fetch` with your token, or configure a read-only GitHub deploy key.)*
 
 ### Manual update fallback
-You can also always update manually over SSH:
+You can also always update manually over SSH. The checkout is on a detached HEAD, so use `fetch` and `checkout`
+rather than `git pull`:
 
 ```bash
 cd ~/lifestyle-assistant
-git pull --ff-only origin main
+git fetch --tags origin
+git checkout --detach origin/main
 sudo systemctl restart habit-tracker
+curl -fsS http://127.0.0.1:4321/api/v1/health
+```
+
+### Rollback
+
+Every release is tagged (`v2.1.0`, …; see [CHANGELOG.md](CHANGELOG.md)). To go back to an earlier one:
+
+* **From GitHub (preferred):** **Actions → Test & Deploy → Run workflow**, and enter the tag or commit SHA in
+  *Commit SHA or tag to deploy*. It must be a commit on `main`. The workflow tests that commit, backs up the
+  database and deploys it like any other.
+* **On the VM**, if GitHub Actions is unavailable:
+
+  ```bash
+  cd ~/lifestyle-assistant
+  git fetch --tags origin
+  git checkout --detach v2.0.0        # the tag or commit to go back to
+  sudo systemctl restart habit-tracker
+  ```
+
+If a release changed the data in a way the older version cannot read (the CHANGELOG says so, and the version is a
+new major), also restore the database copy taken before that deploy:
+
+```bash
+sudo systemctl stop habit-tracker     # needs your own sudo password: the CI rule only allows restart
+cp data/lifestyle.db data/backups/before-restore.db
+cp data/backups/pre-deploy-<date>-<commit>.db data/lifestyle.db
+rm -f data/lifestyle.db-wal data/lifestyle.db-shm
+sudo systemctl start habit-tracker
 ```
 
 ---
@@ -281,4 +317,6 @@ sudo systemctl restart habit-tracker
 
 * The server stores all entries, settings, field-level sync timestamps, and revisions in `~/lifestyle-assistant/data/lifestyle.db` (SQLite WAL mode).
 * The server automatically saves a daily rolling JSON backup in `~/lifestyle-assistant/data/backups/` (last 30 days kept).
+* Each deploy first saves a copy of the database as `data/backups/pre-deploy-<date>-<commit>.db` (last 10 kept). To
+  make one yourself while the server runs: `node scripts/backup-db.mjs data/backups/manual.db`.
 * You can also download a JSON or CSV backup anytime from the **💾 Data** tab in the web or tablet interface.

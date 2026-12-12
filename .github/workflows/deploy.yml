@@ -1,9 +1,16 @@
 name: Test & Deploy
 
+# Every push to main is tested, then exactly that commit is deployed (plan decision D6). A manual run can deploy an
+# earlier commit or tag on main, which is how a release is rolled back (DEPLOY.md, section 6).
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA or tag to deploy (empty for the latest main). It must be on main.
+        type: string
+        default: ''
 
 concurrency:
   group: deploy-production
@@ -13,14 +20,47 @@ permissions:
   contents: read
 
 jobs:
-  # The same checks as on pull requests: lint, types, tests with coverage, browser tests and Python tests.
+  resolve:
+    name: Resolve the commit to deploy
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Checkout the requested commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+
+      - name: Check that it is on main
+        id: resolve
+        run: |
+          sha="$(git rev-parse HEAD)"
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$sha is not on main. Only commits on main can be deployed."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  # The same checks as on pull requests, on the commit that will be deployed.
   test:
+    needs: resolve
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
 
   deploy:
-    needs: test
+    name: Deploy
+    needs: [resolve, test]
     runs-on: ubuntu-latest
     steps:
+      # The deploy script comes from this workflow's commit, so rolling back to an old tag still uses today's script.
+      - name: Checkout the deploy script
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/deploy-remote.sh
+          sparse-checkout-cone-mode: false
+
       - name: Connect to Tailscale
         uses: tailscale/github-action@v4
         with:
@@ -29,11 +69,39 @@ jobs:
           tags: tag:ci
           ping: ${{ secrets.DEPLOY_HOST }}
 
-      - name: Pull latest code & restart service
+      # Checks out the tested commit on the server, backs up the database, restarts the service and checks
+      # /api/v1/health. See scripts/deploy-remote.sh.
+      - name: Deploy the tested commit
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SHA: ${{ needs.resolve.outputs.sha }}
         run: |
+          set -o pipefail
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            'set -euo pipefail; cd "$HOME/lifestyle-assistant"; git pull --ff-only origin main; sudo systemctl restart habit-tracker; sudo systemctl is-active habit-tracker'
+            "${DEPLOY_USER}@${DEPLOY_HOST}" "bash -s -- ${DEPLOY_SHA}" \
+            < scripts/deploy-remote.sh | tee deploy.log
+
+      - name: Write the job summary
+        if: always()
+        env:
+          DEPLOY_SHA: ${{ needs.resolve.outputs.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          result() { sed -n "s/^deploy-result: $1=//p" deploy.log 2>/dev/null | tail -n 1; }
+          version="$(result version)"
+          {
+            if [ -n "$version" ]; then
+              echo "### Deployed ${version}"
+            else
+              echo "### Deploy failed"
+            fi
+            echo
+            echo "- Commit: [\`${DEPLOY_SHA:0:12}\`](${REPO_URL}/commit/${DEPLOY_SHA})"
+            previous="$(result previous)"
+            [ -n "$previous" ] && echo "- Replaced: [\`${previous:0:12}\`](${REPO_URL}/commit/${previous})"
+            backup="$(result backup)"
+            [ -n "$backup" ] && echo "- Database backup on the server: \`${backup}\`"
+            [ -n "$version" ] && echo "- Health check: passed"
+            true
+          } >> "$GITHUB_STEP_SUMMARY"

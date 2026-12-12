@@ -4,9 +4,25 @@ This folder wraps the offline-first web client (`../public`) into a native Andro
 
 ## Prerequisites
 
-* **Node.js 22+** (already required by the server)
-* **Android Studio** (with Android SDK & JDK 17+ installed)
+* **Node.js 22.13+** (already required by the server)
+* **Android Studio**, or the command-line tools, with the toolchain below
 * **Tailscale** installed and signed in on your Android tablet (same tailnet as your GCP server)
+
+### Toolchain
+
+These are the versions CI builds with (`.github/workflows/android.yml`). Other versions may work, but these are
+known to.
+
+| Tool | Version | Where it is set |
+| --- | --- | --- |
+| JDK | 21 (Temurin) | Your machine (`JAVA_HOME`); Android Studio's bundled JDK 21 also works |
+| Android SDK platform | 35 (`compileSdkVersion` and `targetSdkVersion`); `minSdkVersion` 23 | `android/variables.gradle` |
+| Android Gradle Plugin | 8.7.2 | `android/build.gradle` |
+| Gradle | 8.11.1, downloaded by the wrapper | `android/gradle/wrapper/gradle-wrapper.properties` |
+| Capacitor | 7 | `package.json` (the lockfile pins the exact versions) |
+
+The app's `versionName` and `versionCode` are written by `npm run sync-version` in the project root, from the root
+`package.json` (2.1.0 becomes `versionCode` 20100). Do not edit them in `android/app/build.gradle`.
 
 ## First-Time Setup
 

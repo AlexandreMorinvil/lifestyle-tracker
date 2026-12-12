@@ -1,0 +1,62 @@
+name: Android
+
+# Builds the Android app and runs its unit tests when the app or the web client it packages changes.
+# The toolchain matches mobile/README.md: JDK 21, the Android SDK preinstalled on the runner, the Gradle wrapper.
+on:
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - 'public/**'
+      - '.github/workflows/android.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - 'public/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Android debug build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm ci
+
+      # Copies public/ into the Android project and generates the git-ignored plugin folders.
+      - name: Sync the web client into the Android project
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Build the debug APK and run the unit tests
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14

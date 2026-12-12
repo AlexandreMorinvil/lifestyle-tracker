@@ -1,13 +1,15 @@
 {
   "name": "lifestyle-assistant",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "license": "MIT",
   "description": "Lifestyle Assistant with multi-device offline sync, SQLite storage, and Capacitor Android support.",
   "type": "module",
   "scripts": {
-    "start": "node server.js",
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js",
     "demo": "node scripts/demo.mjs",
+    "sync-version": "node scripts/sync-version.mjs",
     "test": "node --test \"tests/unit/**/*.test.mjs\" \"tests/integration/**/*.test.mjs\" \"tests/client/**/*.test.mjs\"",
     "test:e2e": "playwright test",
     "test:all": "npm test && npm run test:e2e",
@@ -19,10 +21,11 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm run test:coverage",
-    "import-excel": "python tools/import_excel.py"
+    "import-excel": "python tools/import_excel.py",
+    "version": "node scripts/sync-version.mjs && git add mobile/package.json mobile/package-lock.json docs/openapi.yaml public/sw.js mobile/android/app/build.gradle"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22.13.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
