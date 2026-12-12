@@ -3,7 +3,6 @@
 // No DOM access so everything can be unit-tested with `node --test`.
 import {
   addDays,
-  avg,
   compareBy,
   dateRange,
   entriesUpTo,

@@ -173,7 +173,7 @@ export function createSyncStore() {
       const res = await syncBatch({
         clientId: cfg.clientId,
         lastSyncedRev,
-        mutations: batch.map(({ createdAt, ...m }) => m),
+        mutations: batch.map(({ createdAt: _createdAt, ...m }) => m),
       });
 
       const appliedIds = res.appliedMutationIds || [];

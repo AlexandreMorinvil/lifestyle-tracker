@@ -362,7 +362,6 @@ export function createRepository(db) {
     return transaction(() => {
       const ts = normalizeTimestamp(updatedAt);
       const nextRev = bumpRev();
-      const force = mode === 'replace';
 
       if (mode === 'replace') {
         const incomingKeys = new Set(keys);

@@ -285,7 +285,6 @@ function connectionBannerHtml() {
 const entries = () => state.doc.entries;
 const isLogged = (key) => S.hasSleepData(entries()[key]);
 const loggedKeys = () => Object.keys(entries()).filter(isLogged).sort();
-const isActivityLogged = (key) => Act.hasActivityData(entries()[key]);
 const activityLoggedKeys = () => Act.activityLogKeys(entries());
 const isValidDateKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
 const dashboardHash = (key) => (!isValidDateKey(key) || key >= todayKey() ? '#/dashboard' : `#/dashboard/${key}`);
@@ -354,7 +353,7 @@ function closeSidebar() {
   setSidebarOpen(false);
 }
 
-function updateSidebarActive(view, arg) {
+function updateSidebarActive(view) {
   const activeKey = view === 'home'
     ? 'home'
     : (view === 'move' || view === 'activity')
@@ -4893,7 +4892,7 @@ function route() {
                   : view === 'dashboard' && isValidDateKey(arg) && arg < todayKey()
                     ? `${shortDate(arg)} · Sleep · Lifestyle Assistant`
                     : 'Sleep · Lifestyle Assistant';
-  updateSidebarActive(view, arg);
+  updateSidebarActive(view);
   state.onSaveShortcut = null;
   ROUTES[view](arg, sub);
   window.scrollTo(0, 0);
