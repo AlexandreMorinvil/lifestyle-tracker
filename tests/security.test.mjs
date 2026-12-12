@@ -244,3 +244,16 @@ test('Expected failures keep a 4xx status and a useful message', async () => {
     await srv.cleanup();
   }
 });
+
+// ---------------- Legacy endpoints ----------------
+
+test('The legacy /api/data endpoints are gone', async () => {
+  const srv = await startTestServer();
+  try {
+    assert.equal((await fetch(`${srv.baseUrl}/api/data`)).status, 404);
+    const put = await fetch(`${srv.baseUrl}/api/data`, jsonRequest('PUT', { entries: {} }));
+    assert.equal(put.status, 404);
+  } finally {
+    await srv.cleanup();
+  }
+});

@@ -215,23 +215,6 @@ export function createApiRouter({ repo, events, config }) {
       });
     }
 
-    // --- Legacy compatibility adapter (/api/data) ---
-    if (pathname === '/api/data') {
-      if (method === 'GET') {
-        return sendJson(res, 200, repo.getFullDocument());
-      }
-      if (method === 'PUT') {
-        const doc = await readJsonBody(req, config.maxBodyBytes);
-        if (!isValidLegacyDoc(doc)) {
-          return sendJson(res, 400, { error: 'Invalid data document' });
-        }
-        const result = repo.importDocument(doc, { mode: 'replace', importSettings: true });
-        afterWrite(result.rev, req);
-        return sendJson(res, 200, { ok: true, rev: result.rev, updatedAt: result.updatedAt });
-      }
-      return sendJson(res, 405, { error: 'Method not allowed' });
-    }
-
     return sendJson(res, 404, { error: 'API endpoint not found' });
   };
 }
