@@ -1,7 +1,10 @@
 # Future features (removed for now)
 
-The app was cut down to **sleep tracking only** to keep it simple. This file lists everything that was
+The app was once cut down to **sleep tracking only** to keep it simple. This file lists everything that was
 removed, so it can be brought back later, one feature at a time.
+
+> **Status:** daily **steps** have since come back as the **Move** category (see section 1). Everything else
+> below is still *not implemented*.
 
 > **Full previous version:** git commit `3202ae9` ("Document passwordless sudoers rule for CI deploy") holds the
 > whole app with every feature below. Get any old file with
@@ -18,6 +21,10 @@ directly.
 ## Removed features
 
 ### 1. Activity: steps and workouts
+
+> **Partly restored:** steps are tracked again in the **Move** category (`public/shared/activity.js`), with a
+> redesigned UI (weekly rhythm, daily and stretch goals, records, trends). Steps no longer count toward the sleep
+> score. Workouts (`sport`, `sportMin`) are still not implemented. The original design is kept below for reference.
 
 - **Fields:** `steps` (number), `sport` (free text, for example "Gym upper body"), `sportMin` (workout minutes).
 - **Objectives:** `steps: { ideal: 10000, goal: 7000, critical: 2000 }` (higher is better), `sportPerWeek: 3`.

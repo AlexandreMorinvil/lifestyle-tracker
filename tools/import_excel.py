@@ -6,11 +6,16 @@ is documented in docs/FUTURE_FEATURES.md.
 
 Usage:
     python tools/import_excel.py ["path/to/Habits Template.xlsx"] [data/data.json] [--force]
+                                 [--server http://localhost:4321] [--token API_TOKEN]
 
 Without a path, "Habits Template.xlsx" is looked up in the project folder, then its parent.
 
 Existing entries in the target file are kept; imported days only fill dates
 that do not exist yet (unless --force is given, which overwrites their sleep fields).
+
+The server only reads data/data.json on its first start (empty database). To import into a
+running server, pass --server (and --token when API_TOKEN is set): the resulting document is
+then merged through POST /api/v1/import.
 """
 
 import datetime as dt

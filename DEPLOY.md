@@ -33,13 +33,14 @@ node --version   # should print v22.x.x
 git clone https://github.com/AlexandreMorinvil/lifestyle-assistant.git
 ```
 
-> **Upgrading an existing VM from Node 20 → Node 22:** Run the `curl ... setup_22.x` + `sudo apt install -y nodejs` commands above *before* merging the v2 sync branch into `main`. On first start after upgrading, `server.js` automatically backs up `data/data.json` to `data/backups/data-pre-sqlite-migration.json` and migrates all entries & settings into `data/lifestyle.db`.
+> **Upgrading an existing VM from Node 20 → Node 22:** Run the `curl ... setup_22.x` + `sudo apt install -y nodejs` commands above *before* deploying v2. On first start after upgrading, `server.js` automatically backs up `data/data.json` to `data/backups/data-pre-sqlite-migration.json` and migrates all entries & settings into `data/lifestyle.db`.
 
 ---
 
 ## 3. Run 24/7 with `systemd`
 
-Create and enable the background service so the server starts automatically on boot and restarts if it ever exits:
+Create and enable the background service so the server starts automatically on boot and restarts if it ever exits.
+The unit keeps the project's original name, `habit-tracker`; the deploy workflow in section 6 restarts it by that name, so rename both together if you change it.
 
 ```bash
 sudo tee /etc/systemd/system/habit-tracker.service > /dev/null <<EOF
@@ -158,7 +159,7 @@ http://lifestyle-assistant:4321
    * **Option B**: `http://lifestyle-assistant:4321`
    * Only devices signed into your Tailscale account can reach this address.
 4. To import an existing local `data/data.json`, open the **💾 Data** tab in the app and restore the JSON file.
-5. **Android Tablet App (Capacitor):** See [`mobile/README.md`](mobile/README.md) to build and install the Android APK. Inside the tablet app, open **Data → Server connection & multi-device sync**, enter your private Tailscale HTTPS URL (and optional `API_TOKEN`), and tap **Save & sync**. Changes made offline on the tablet automatically sync whenever Tailscale reconnects, and live changes sync immediately via SSE.
+5. **Android Tablet App (Capacitor):** See [`mobile/README.md`](mobile/README.md) to build and install the Android APK. Inside the tablet app, open **Settings → Backend connection**, enter your private Tailscale HTTPS URL (and optional `API_TOKEN`), and tap **Save & sync**. Changes made offline on the tablet automatically sync whenever Tailscale reconnects, and live changes sync immediately via SSE.
 
 Useful troubleshooting commands on the VM:
 
@@ -255,7 +256,7 @@ In your GitHub repo, go to **Settings → Secrets and variables → Actions → 
 | `TS_OAUTH_CLIENT_ID` | Your Tailscale OAuth Client ID |
 | `TS_OAUTH_SECRET` | Your Tailscale OAuth Client Secret |
 | `DEPLOY_USER` | The Linux username from `whoami` on the VM |
-| `DEPLOY_HOST` | Your VM's Tailscale hostname (e.g. `lifestyle-assistant.tailb4072b.ts.net`) |
+| `DEPLOY_HOST` | Your VM's Tailscale hostname (e.g. `lifestyle-assistant.<your-tailnet>.ts.net`) |
 
 *(If your GitHub repository is private and `git pull` on the VM asks for credentials, run `git config --global credential.helper store` once on the VM and do one manual `git pull` with your token, or configure a read-only GitHub deploy key.)*
 

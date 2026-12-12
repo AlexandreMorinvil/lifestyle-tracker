@@ -1,35 +1,117 @@
 # 🌙 Lifestyle Assistant
 
-A local app that replaces `Habits Template.xlsx`. For now it tracks **sleep only**: bedtime, wake-up, time to get
-out of bed, night disruptions, naps and screens in bed. It shows statistics, sleep debt, streaks and insights.
+A self-hosted, offline-first personal tracker for **sleep** and **daily movement**. It began as a replacement for a
+personal habits spreadsheet and grew into a small full-stack app: a zero-dependency Node.js server with SQLite, a
+vanilla-JavaScript progressive web app, and an Android app (Capacitor) with native bedtime reminders. Changes sync
+across devices with field-level conflict resolution.
 
-> Other trackers (activity, work, habits, mood, body measurements, gamification) were removed to keep the app
-> simple. They are documented in [docs/FUTURE_FEATURES.md](docs/FUTURE_FEATURES.md) so they can be added back later.
-
-You only need **Node.js 22.5+** (built-in `node:sqlite`, zero npm dependencies for the server). Your server data stays in `data/lifestyle.db` (automatically migrated from `data/data.json` on first run), and clients cache data locally in IndexedDB for full offline support and multi-device synchronization.
-
-## Start
-
-Double-click **`start.bat`**, or run:
-
-```powershell
-node server.js
-```
-
-Then open <http://localhost:4321>.
+It is a single-user project, meant to run on your own machine or on a private server reachable only from your own
+devices (see [DEPLOY.md](DEPLOY.md)).
 
 ## Features
 
+### Sleep
+
 | Page | What it does |
 | --- | --- |
-| 🏠 **Dashboard** | Today's sleep score, last night's sleep, sleep debt over the last 14 nights, logging streak, today at a glance, this week's progress and focus tip, sleep streaks, personalised insights, 12-month score calendar |
-| 📝 **Log** | Log one day: wake-up and out-of-bed times, night disruption, sleep note, nap, bedtime, screen in bed. A live score preview updates as you type. Save with `Ctrl+S` |
-| 📊 **Statistics** | Period summary compared with your objectives. Charts with ideal/goal/critical lines and 7-day averages for score, sleep duration, sleep debt, bedtime, wake-up and screen in bed. Weekly summary table and a calendar heatmap |
-| 🗂️ **History** | All logged days, searchable by note. Click a row to edit that day |
-| 🎯 **Objectives** | Edit the ideal / goal / critical thresholds, the sleep needed per night (for sleep debt) and your name |
-| 💾 **Data** | JSON backup and restore, and CSV export (opens in Excel) |
+| **Dashboard** | Daily sleep score, last night's sleep, sleep debt, logging streak, today at a glance, weekly progress, insights and a score calendar. Past days can be opened from the calendar |
+| **Log** | Log a day: wake-up and out-of-bed times, night disruptions, nap, bedtime, screen time in bed and notes. Includes a guided step-by-step fill, quick "stamp now" actions, a live score preview, and `Ctrl+S` to save |
+| **Statistics** | Period summary against your objectives, charts with ideal/goal/critical lines and 7-day averages, a weekly summary (table or graph) and a calendar heatmap |
+| **History** | All logged days, searchable by note or date. Click a row to edit that day |
+| **Settings** | Objectives (ideal / goal / critical thresholds, nightly sleep need) and Android sleep reminders |
 
-### How the score works
+### Move
+
+Daily step tracking: a weekly overview with daily and stretch goals, weekly pace and streaks, trends from
+1 week to 1 year (or all time), personal records, optional distance estimates, and step goals.
+
+### Across the app
+
+- **Offline-first sync:** every client keeps its data in IndexedDB and queues changes while offline. Changes sync
+  as field-level diffs, and other devices are notified live over Server-Sent Events.
+- **Installable PWA** with an offline app shell, light and dark themes.
+- **Android app** (Capacitor) with native wind-down and bedtime notifications, plus an optional overnight "sleep
+  guard" that notices when the screen is turned on during your sleep window and can log it as a night disruption.
+- **Data:** JSON backup and restore, CSV export, and automatic daily server-side JSON backups (last 30 kept).
+- **Optional Bearer-token auth** on the API.
+
+Features that existed in earlier versions (workouts, work and focus, mood, habits, body measurements,
+gamification) are **not implemented** at the moment. Their former design is documented in
+[docs/FUTURE_FEATURES.md](docs/FUTURE_FEATURES.md).
+
+## Architecture
+
+```text
+ Browser / PWA ─┐                                    ┌──────────── Node.js server ────────────┐
+                ├─ IndexedDB cache + outbox          │ node:http · REST API + static files    │
+ Android app ───┘        │                           │ field-level last-write-wins merge      │
+ (Capacitor WebView      │  POST /api/v1/sync  ───►  │ idempotent mutations (by mutation id)  │
+  + native Java          │  ◄─── changes since rev   │ node:sqlite (WAL) · data/lifestyle.db  │
+  reminder plugin)       │  ◄─── SSE "sync" events   │ daily JSON backups · data/backups/     │
+                                                     └────────────────────────────────────────┘
+```
+
+- **Server** (`src/server/`): plain `node:http`, no npm dependencies. Each entry field and settings property carries
+  its own timestamp, so concurrent edits from two devices merge per field instead of overwriting whole days. A global
+  revision counter lets clients pull only what changed since their last sync.
+- **Shared domain logic** (`public/shared/`): scoring, statistics, insights, reminders and activity calculations are
+  pure ES modules with no DOM access. The browser and the server both import them, and the unit tests run them under
+  `node --test`.
+- **Client** (`public/`): vanilla ES modules, no framework and no build step. Charts are hand-rolled SVG.
+- **Android** (`mobile/`): Capacitor wraps `public/` as is. A custom Java plugin schedules exact alarms, shows
+  full-screen bedtime alerts and runs the optional sleep-guard foreground service.
+
+The REST and sync API is described in [docs/openapi.yaml](docs/openapi.yaml).
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Server | Node.js ≥ 22.5 (`node:http`, `node:sqlite`, `node:test`). No runtime dependencies |
+| Web client | HTML, CSS, JavaScript ES modules, IndexedDB, Service Worker |
+| Android | Capacitor 7, Java (alarms, notifications, foreground service) |
+| Tooling | Python 3 (standard library only) for the spreadsheet importer |
+| CI/CD | GitHub Actions: tests, then deploy over Tailscale SSH |
+
+## Getting started
+
+**Requirements:** Node.js **22.5 or later** (for the built-in `node:sqlite` module). Nothing to install with npm.
+
+```bash
+git clone https://github.com/AlexandreMorinvil/lifestyle-assistant.git
+cd lifestyle-assistant
+npm start            # or: node server.js   (on Windows you can also double-click start.bat)
+```
+
+Then open <http://localhost:4321>. The server creates `data/lifestyle.db` on first start. `data/` is git-ignored.
+
+Node prints `ExperimentalWarning: SQLite is an experimental feature` at startup. This is expected with `node:sqlite`
+on Node 22.
+
+### Configuration
+
+All settings are optional environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `4321` | HTTP port |
+| `HOST` | `127.0.0.1` | Bind address. The default only accepts connections from this machine |
+| `API_TOKEN` | *(unset)* | When set, `/api/v1/*` requires `Authorization: Bearer <token>`. Enter the same token in the app under **Settings → Backend connection** |
+| `DATA_DIR` | `./data` | Folder for the database and backups |
+| `DB_FILE` | `$DATA_DIR/lifestyle.db` | SQLite database path |
+| `KEEP_BACKUPS` | `30` | Number of daily JSON backups to keep |
+| `MAX_BODY` | `20971520` | Maximum request body size, in bytes |
+| `CORS_ORIGINS` | *(unset)* | Extra comma-separated origins allowed to call the API |
+
+Setting `API_TOKEN` is recommended whenever the server is reachable from other devices.
+
+### Upgrading from older versions
+
+On startup the server migrates older data automatically, once: a `data/data.json` file (v1, first start only,
+backed up to `data/backups/data-pre-sqlite-migration.json`) and a `data/habits.db` database (the project's previous
+name).
+
+## How the sleep score works
 
 Each metric gets 100 points at **ideal**, 75 at **goal**, and 0 at **critical** or worse. Values in between are
 interpolated linearly. The daily score is the weighted average of the metrics you logged:
@@ -42,38 +124,56 @@ interpolated linearly. The daily score is the weighted average of the metrics yo
 | Screen in bed | 15% |
 | Out of bed | 10% |
 
-### Sleep convention (same as the spreadsheet)
+**Night convention:** the *bedtime* logged on day D is for the night that starts on D, and can be after midnight
+(for example `01:30`). Sleep duration runs from the bedtime of day D to the wake-up time of day D+1.
 
-The *bedtime* logged on day D is for the night that starts on D. It can be after midnight, for example `01:30`.
-Sleep duration = bedtime of day D → wake-up time of day D+1.
+## Importing the original spreadsheet
 
-## Importing the Excel file
+`tools/import_excel.py` imports the sleep columns of a workbook in the original "Habits Template" layout. Use
+`--server` to send the result to a running server:
 
-Import the sleep columns of a workbook in the original template layout (run from this folder):
-
-```powershell
-python tools/import_excel.py "..\Habits Template.xlsx"           # adds missing days only
-python tools/import_excel.py "..\Habits Template.xlsx" --force   # overwrites the sleep fields of existing days
+```bash
+python tools/import_excel.py "path/to/Habits Template.xlsx" --server http://localhost:4321
+python tools/import_excel.py "path/to/Habits Template.xlsx" --server http://localhost:4321 --token <API_TOKEN>
 ```
 
-Without a path, the importer looks for `Habits Template.xlsx` in this folder, then in its parent folder.
+Without `--server`, the script only writes `data/data.json`. The server reads that file **only on its very first
+start**, when the database is still empty. `--force` overwrites the sleep fields of days already in that JSON file.
 
-## Data, sync & Android tablet app
+## Android app
 
-- **SQLite storage:** `data/lifestyle.db` stores all entries, settings, and per-field sync timestamps (`data/` is excluded from git). On first startup with an existing `data/data.json`, the server automatically backs it up and migrates everything into SQLite.
-- **Multi-device offline sync:** Clients persist entries and pending changes in IndexedDB, push/pull field-level diffs via `POST /api/v1/sync`, and receive live cross-device updates over Server-Sent Events (`GET /api/v1/events`). Full API spec: [docs/openapi.yaml](docs/openapi.yaml).
-- **Optional Bearer auth:** Set `API_TOKEN=<secret>` in the server environment to require `Authorization: Bearer <secret>` on `/api/v1/*` endpoints, then enter the token in **Data → Server connection**.
-- **Android tablet app (Capacitor):** See [mobile/README.md](mobile/README.md) to build and install the Android APK synced with your Tailscale server.
-- **Preserved legacy fields:** Archived fields from removed features (e.g. `steps`, `sport`) are preserved across edits and syncs.
-- **Daily backups:** `data/backups/` gets an automatic JSON snapshot once per day (last 30 days kept).
+See [mobile/README.md](mobile/README.md) to build the APK and connect it to your server.
 
 ## Deployment
 
-To host the app 24/7 privately (only your own devices can reach it) with Google Cloud Always Free and Tailscale,
-see [DEPLOY.md](DEPLOY.md).
+[DEPLOY.md](DEPLOY.md) explains how to host the server 24/7 on a Google Cloud *Always Free* VM, reachable only
+from your own devices through Tailscale, with automatic deploys from GitHub Actions.
 
 ## Tests
 
-```powershell
+```bash
 npm test
 ```
+
+Runs the `node:test` suites in `tests/`: scoring and statistics, insights, assisted fill, reminders, activity,
+chart helpers, client sync helpers, SQLite storage and migrations, and HTTP API tests (sync, auth, SSE, import).
+The UI views in `public/js/app.js` and the Android Java code have no automated tests.
+
+## Project structure
+
+```text
+server.js              Server entry point
+src/server/            HTTP server, API router, sync, SSE hub, SQLite storage and migrations
+public/                Web client (served as is, also packaged into the Android app)
+  js/                  UI, IndexedDB store, sync engine, API client, charts
+  shared/              Pure domain logic shared by client, server and tests
+tests/                 node:test suites
+mobile/                Capacitor Android project and deploy script
+tools/                 Spreadsheet importer
+docs/                  OpenAPI spec and notes on removed features
+.github/workflows/     CI and deployment
+```
+
+## License
+
+No license has been chosen yet.

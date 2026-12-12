@@ -10,16 +10,20 @@ This folder wraps the offline-first web client (`../public`) into a native Andro
 
 ## First-Time Setup
 
-Run these commands from the `mobile/` folder:
+The native Android project (`mobile/android/`) is already committed, so you only need to install the Capacitor
+packages and copy the web assets into it. Run these commands from the `mobile/` folder:
 
 ```powershell
 cd mobile
 npm.cmd install
-npm.cmd run cap:add:android
 npm.cmd run cap:sync
 ```
 
-*(In bash/macOS/Linux, use `npm` instead of `npm.cmd`.)*
+*(In bash/macOS/Linux, use `npm` instead of `npm.cmd`. `npm run cap:add:android` is only needed if you delete
+`mobile/android/` and want to regenerate it; the custom Java sources under `app/src/main/java/` would then need to be restored.)*
+
+The release and debug deploy scripts (`deploy-android*.bat`, `deploy-android.ps1`) are Windows-only; on other platforms
+use Option 2 or Option 3 below.
 
 ## Building & Installing on Your Tablet
 
@@ -78,7 +82,7 @@ npm.cmd run cap:sync
 ## Connecting the Tablet App to Your Server
 
 1. Turn **Tailscale** ON on your tablet.
-2. Open **Lifestyle Assistant** on the tablet and go to **Data → Server connection & multi-device sync**.
+2. Open **Lifestyle Assistant** on the tablet and go to **Settings → Backend connection**.
 3. Enter your private server URL (for example `https://lifestyle-assistant.<your-tailnet>.ts.net`).
 4. If you configured `API_TOKEN` on your server, paste the same token into **API Bearer Token**.
 5. Tap **Test connection**, then **Save & sync**.
