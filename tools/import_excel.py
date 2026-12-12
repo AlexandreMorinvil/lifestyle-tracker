@@ -2,7 +2,7 @@
 
 Uses only the Python standard library (an .xlsx file is a zip of XML parts).
 Only the sleep columns are imported; the full column mapping of the removed features
-is documented in docs/FUTURE_FEATURES.md.
+is documented in docs/roadmap.md.
 
 Usage:
     python tools/import_excel.py ["path/to/Habits Template.xlsx"] [data/data.json] [--force]

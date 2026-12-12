@@ -5,6 +5,14 @@ import { DatabaseSync } from 'node:sqlite';
 
 /** @import { Repository } from './repository.js' */
 
+// Start-up migrations from the Habit Tracker era (before v2.0.0):
+// - `data/habits.db`: the SQLite database before the rename to `data/lifestyle.db`.
+// - `data/data.json`: the JSON file store used before SQLite.
+// Both run on every start but do nothing once migrated (or when the old file is absent).
+// Removal criteria: remove a migration, its tests and the CHANGELOG note once every known install has started on
+// v2.0.0 or later at least once and its old file has been migrated (the server logs the migration). Until then keep
+// them: they are the only upgrade path for an old data folder.
+
 /**
  * Outcome of a start-up migration. `reason` says why nothing was migrated.
  * @typedef {{ migrated: false, reason: string }
