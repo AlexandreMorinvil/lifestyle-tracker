@@ -608,7 +608,7 @@ function openSleepScreenModal({ time, startWithDefer = false, onComplete, onCanc
       ? `${ico('clock')} Deferred bedtime · Now ${esc(time)}`
       : `${ico('moonStars')} Bedtime · ${esc(selectedTime)}${isDeferred ? ` (+${delayMin}m)` : ''}`;
 
-    let bodyHtml = '';
+    let bodyHtml;
     if (step === 'defer') {
       const deferChoices = [5, 10, 15].map((m) => {
         const target = A.addMinutesToTime(time, m) || time;
@@ -1909,7 +1909,7 @@ function renderAssist(targetKey) {
         </div>`
       : '';
 
-    let bodyHtml = '';
+    let bodyHtml;
 
     if (step.type === 'confirm') {
       const label = A.blockLabel(step.key, step.part, today, shortDate);
@@ -4020,7 +4020,7 @@ function renderActivityOverview(focusKey, { openEditorFor = null, preserveWeek =
   const weeklyStretchTarget = obj.stretchGoal ? obj.stretchGoal * 7 : null;
   const weeklyStretchMet = weeklyStretchTarget != null && viewedWeek.totalSteps >= weeklyStretchTarget;
   const paceRatio = viewedWeek.expectedToDate > 0 ? viewedWeek.totalSteps / viewedWeek.expectedToDate : 0;
-  let paceBadgeHtml = '';
+  let paceBadgeHtml;
   let weeklyBarColor = 'var(--act-3)';
   if (weeklyStretchMet) {
     paceBadgeHtml = `<span class="pill pill-act-stretch">${ico('trophy')} Peak week reached!</span>`;
@@ -5036,7 +5036,7 @@ async function drainPendingSleepGuardEvents() {
   if (!events.length) return;
 
   let needsServerPull = false;
-  let workingEntries = { ...entries() };
+  const workingEntries = { ...entries() };
   const localUpdates = {};
   const summaries = [];
 
