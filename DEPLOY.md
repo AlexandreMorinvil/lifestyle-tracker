@@ -180,7 +180,7 @@ sudo systemctl status habit-tracker --no-pager   # verify Node server is running
 ## 6. Automatic Updates via GitHub Actions + Tailscale SSH
 
 This repository includes [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). On every push to `main` (or manual run from the **Actions** tab), it:
-1. Runs `npm test` on GitHub first (so a broken push never deploys).
+1. Runs `npm run check` (lint, formatting, type check and tests) on GitHub first, so a broken push never deploys.
 2. Connects a temporary Tailscale node (`tag:ci`) to your tailnet.
 3. Uses **Tailscale SSH** (no SSH keys to manage) to run `git pull --ff-only origin main` and restart `habit-tracker`.
 

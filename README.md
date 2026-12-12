@@ -70,12 +70,13 @@ The REST and sync API is described in [docs/openapi.yaml](docs/openapi.yaml).
 | Server | Node.js ≥ 22.5 (`node:http`, `node:sqlite`, `node:test`). No runtime dependencies |
 | Web client | HTML, CSS, JavaScript ES modules, IndexedDB, Service Worker |
 | Android | Capacitor 7, Java (alarms, notifications, foreground service) |
-| Tooling | Python 3 (standard library only) for the spreadsheet importer |
-| CI/CD | GitHub Actions: tests, then deploy over Tailscale SSH |
+| Tooling | Development only: ESLint, Prettier, TypeScript (checks JSDoc types, no build step). Python 3 (standard library only) for the spreadsheet importer |
+| CI/CD | GitHub Actions: lint, type check and tests, then deploy over Tailscale SSH |
 
 ## Getting started
 
-**Requirements:** Node.js **22.5 or later** (for the built-in `node:sqlite` module). Nothing to install with npm.
+**Requirements:** Node.js **22.5 or later** (for the built-in `node:sqlite` module). Running the app needs nothing
+from npm: the server has no runtime dependencies.
 
 ```bash
 git clone https://github.com/AlexandreMorinvil/lifestyle-assistant.git
@@ -87,6 +88,25 @@ Then open <http://localhost:4321>. The server creates `data/lifestyle.db` on fir
 
 Node prints `ExperimentalWarning: SQLite is an experimental feature` at startup. This is expected with `node:sqlite`
 on Node 22.
+
+### Development setup
+
+To change the code, run `npm install` once. It installs the development tools only (ESLint, Prettier and TypeScript,
+listed under `devDependencies`); the app itself still runs without them.
+
+| Command | What it does |
+| --- | --- |
+| `npm run check` | Everything CI runs: lint, formatting check, type check and tests. Run it before pushing |
+| `npm run lint` / `npm run lint:fix` | ESLint (`eslint.config.js`); `lint:fix` fixes what it can |
+| `npm run format` / `npm run format:check` | Prettier (`.prettierrc.json`). Markdown files are not formatted |
+| `npm run typecheck` | TypeScript checks the JavaScript through JSDoc comments; nothing is compiled |
+
+Type checking is opt-in per file: a file is checked when it starts with `// @ts-check`. All of `public/shared/` and
+the server are. The data model (entries, settings, sync messages) is described in
+[public/shared/types.js](public/shared/types.js). `public/js/app.js` is not checked yet.
+
+The one-time Prettier reformat is listed in `.git-blame-ignore-revs`. GitHub skips it in blame views; to do the same
+locally, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
 ### Configuration
 
@@ -159,10 +179,11 @@ from your own devices through Tailscale, with automatic deploys from GitHub Acti
 ## Tests
 
 ```bash
-npm test
+npm test           # tests only
+npm run check      # lint, formatting, types and tests, as in CI (needs npm install once)
 ```
 
-Runs the `node:test` suites in `tests/`: scoring and statistics, insights, assisted fill, reminders, activity,
+`npm test` runs the `node:test` suites in `tests/`: scoring and statistics, insights, assisted fill, reminders, activity,
 chart helpers, client sync helpers, SQLite storage and migrations, HTTP API tests (sync, auth, SSE, import) and
 security tests (CORS, startup checks, pre-import backups, error masking, security headers).
 The UI views in `public/js/app.js` and the Android Java code have no automated tests.
