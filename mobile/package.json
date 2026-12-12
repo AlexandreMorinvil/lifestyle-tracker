@@ -2,6 +2,7 @@
   "name": "lifestyle-assistant-mobile",
   "version": "2.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Capacitor Android tablet wrapper for Lifestyle Assistant (isolated from zero-dependency Node server).",
   "scripts": {
     "cap:add:android": "cap add android",
