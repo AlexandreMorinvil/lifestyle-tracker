@@ -174,6 +174,13 @@ docs/                  OpenAPI spec and notes on removed features
 .github/workflows/     CI and deployment
 ```
 
+## Contributing
+
+- One branch per change (`step-NN-short-name` while the improvement plan is in progress). Open a pull request into
+  `main` and merge once CI is green. Merging to `main` deploys to the server.
+- Commit messages are short imperative sentences, for example "Add …" or "Fix …".
+- Never commit `data/`, `.env*` files, keystores or real data exports.
+
 ## License
 
-No license has been chosen yet.
+[MIT](LICENSE)
