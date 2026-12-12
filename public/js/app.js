@@ -4299,7 +4299,7 @@ function openStepsModal({ key, onSaved }) {
       }
     };
 
-    document.getElementById('steps-modal-close').onclick = () => closeStampModal({ cancelled: true });
+    document.getElementById('stamp-modal-close').onclick = () => closeStampModal({ cancelled: true });
     document.getElementById('steps-modal-cancel').onclick = () => closeStampModal({ cancelled: true });
     document.getElementById('steps-modal-prev').onclick = () => {
       activeKey = prevKey;
