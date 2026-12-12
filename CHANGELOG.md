@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-12
+
 A release about safety, tests and predictable deploys. The app looks and works as in 2.0.0, apart from the fixes
 below.
 
@@ -72,5 +74,6 @@ storage, from 2026-12-04) was not released separately.
 - Renamed from Habit Tracker to Lifestyle Assistant, and refocused on sleep (removed features are listed in
   `docs/FUTURE_FEATURES.md`). Data from `data/data.json` and `data/habits.db` is migrated on first start.
 
-[Unreleased]: https://github.com/AlexandreMorinvil/lifestyle-assistant/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/AlexandreMorinvil/lifestyle-assistant/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/AlexandreMorinvil/lifestyle-assistant/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/AlexandreMorinvil/lifestyle-assistant/releases/tag/v2.0.0
