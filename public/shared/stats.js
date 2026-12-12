@@ -247,7 +247,7 @@ export function formatHours(h) {
  * @returns {boolean}
  */
 export function hasSleepData(entry) {
-  return Boolean(entry) && [...SLEEP_FIELDS, ...LEGACY_SLEEP_FIELDS].some((f) => entry[f] != null && entry[f] !== '');
+  return !!entry && [...SLEEP_FIELDS, ...LEGACY_SLEEP_FIELDS].some((f) => entry[f] != null && entry[f] !== '');
 }
 
 /**
@@ -351,7 +351,8 @@ export function nightSleepHours(entries, key) {
   const morning = entries[addDays(key, 1)];
   const wake = toMinutes(morning?.wake);
   if (bed == null || wake == null) return null;
-  const lost = morning?.disrupted && morning.disruptedMin > 0 ? morning.disruptedMin : 0;
+  const lostMin = morning?.disrupted ? morning.disruptedMin : null;
+  const lost = lostMin != null && lostMin > 0 ? lostMin : 0;
   const hours = (wake + 1440 - bed - lost) / 60;
   return hours > 0 && hours < 20 ? hours : null;
 }
@@ -428,12 +429,14 @@ function tierValue(metric, v) {
 export function tiers(objectives, metric) {
   const t = objectives[metric];
   if (!t) return null;
-  return {
+  // tierValue is only null for a malformed stored threshold (such as a bedtime of 'abc'); the arithmetic in
+  // tierScore and tierStatus then treats it as 0.
+  return /** @type {Tier} */ ({
     ideal: tierValue(metric, t.ideal),
     goal: tierValue(metric, t.goal),
     critical: tierValue(metric, t.critical),
     lowerIsBetter: LOWER_IS_BETTER.has(metric),
-  };
+  });
 }
 
 /**
@@ -561,7 +564,13 @@ export function sleepDebtSeries(entries, keys, need) {
  * @returns {number | null}
  */
 export function avg(values) {
-  const v = values.filter((x) => x != null && !Number.isNaN(x));
+  const v = values.filter(
+    /**
+     * @param {number | null | undefined} x
+     * @returns {x is number}
+     */
+    (x) => x != null && !Number.isNaN(x),
+  );
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 }
 
@@ -600,6 +609,7 @@ export function periodSummary(entries, keys, settings) {
  */
 export function recentScoreTrend(entries, settings, today, { days = 14, flatThreshold = 0.5 } = {}) {
   const keys = dateRange(addDays(today, -(days - 1)), today);
+  /** @type {{ key: string, score: number }[]} */
   const scored = [];
   for (const k of keys) {
     const score = dayScore(entries, k, settings)?.score ?? null;
@@ -608,8 +618,9 @@ export function recentScoreTrend(entries, settings, today, { days = 14, flatThre
   if (!scored.length) {
     return { average: null, previous: null, delta: null, direction: null, lastKey: null, lastScore: null, count: 0 };
   }
-  const average = avg(scored.map((d) => d.score));
-  const last = scored.at(-1);
+  // Not null: `scored` holds at least one score here (and at least two below, for `previous`).
+  const average = /** @type {number} */ (avg(scored.map((d) => d.score)));
+  const last = scored[scored.length - 1];
   if (scored.length < 2) {
     return {
       average,
@@ -621,7 +632,7 @@ export function recentScoreTrend(entries, settings, today, { days = 14, flatThre
       count: 1,
     };
   }
-  const previous = avg(scored.slice(0, -1).map((d) => d.score));
+  const previous = /** @type {number} */ (avg(scored.slice(0, -1).map((d) => d.score)));
   const delta = average - previous;
   const eps = 1e-9;
   const direction = delta >= flatThreshold - eps ? 'up' : delta <= -(flatThreshold - eps) ? 'down' : 'flat';

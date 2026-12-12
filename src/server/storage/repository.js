@@ -69,11 +69,10 @@ function parseJson(raw, fallback) {
 }
 
 /**
- * @param {Record<string, any> | undefined} row
- * @returns {StoredEntry | null}
+ * @param {Record<string, any>} row
+ * @returns {StoredEntry}
  */
 function deserializeEntryRow(row) {
-  if (!row) return null;
   return {
     dateKey: row.date_key,
     data: parseJson(row.data_json, {}),
@@ -85,11 +84,10 @@ function deserializeEntryRow(row) {
 }
 
 /**
- * @param {Record<string, any> | undefined} row
- * @returns {StoredSettingsSection | null}
+ * @param {Record<string, any>} row
+ * @returns {StoredSettingsSection}
  */
 function deserializeSettingsRow(row) {
-  if (!row) return null;
   return {
     section: row.section,
     value: parseJson(row.value_json, {}),
@@ -191,7 +189,7 @@ export function createRepository(db) {
 
   /** @returns {number} Rows in the entries table, deleted ones included. */
   function getEntryCount() {
-    return Number(stmts.countEntries.get().count);
+    return Number(stmts.countEntries.get()?.count ?? 0);
   }
 
   /**
@@ -199,7 +197,17 @@ export function createRepository(db) {
    * @returns {StoredEntry | null}
    */
   function getEntry(dateKey) {
-    return deserializeEntryRow(stmts.getEntry.get(dateKey));
+    const row = stmts.getEntry.get(dateKey);
+    return row ? deserializeEntryRow(row) : null;
+  }
+
+  /**
+   * @param {string} section
+   * @returns {StoredSettingsSection | null}
+   */
+  function getSettingsSection(section) {
+    const row = stmts.getSettingsSection.get(section);
+    return row ? deserializeSettingsRow(row) : null;
   }
 
   /**
@@ -251,6 +259,7 @@ export function createRepository(db) {
   function getFullDocument() {
     /** @type {ExportDocument['entries']} */
     const entries = {};
+    /** @type {string | null} */
     let latest = null;
     for (const row of listEntries({ includeDeleted: false })) {
       if (Object.keys(row.data).length > 0) {
@@ -380,7 +389,7 @@ export function createRepository(db) {
 
       for (const [section, incoming] of Object.entries(sectionsPatch)) {
         if (!section || section === '__proto__' || section === 'constructor' || section === 'prototype') continue;
-        const existing = deserializeSettingsRow(stmts.getSettingsSection.get(section));
+        const existing = getSettingsSection(section);
 
         if (isPlainObject(incoming)) {
           const value = existing && isPlainObject(existing.value) ? { ...existing.value } : {};
@@ -508,7 +517,7 @@ export function createRepository(db) {
             }
           }
           for (const [section, value] of Object.entries(doc.settings)) {
-            const existing = deserializeSettingsRow(stmts.getSettingsSection.get(section));
+            const existing = getSettingsSection(section);
             const fieldTs = existing ? { ...existing.fieldTimestamps } : {};
             if (isPlainObject(value)) {
               for (const k of Object.keys(value)) fieldTs[k] = ts;

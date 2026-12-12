@@ -47,8 +47,12 @@ function groupFieldsByTimestamp(obj, fieldTs, fallbackTs) {
   const groups = new Map();
   for (const [k, v] of Object.entries(obj)) {
     const ts = (isPlainObject(fieldTs) && typeof fieldTs[k] === 'string' && fieldTs[k]) || fallbackTs;
-    if (!groups.has(ts)) groups.set(ts, {});
-    groups.get(ts)[k] = v;
+    let group = groups.get(ts);
+    if (!group) {
+      group = {};
+      groups.set(ts, group);
+    }
+    group[k] = v;
   }
   return groups;
 }

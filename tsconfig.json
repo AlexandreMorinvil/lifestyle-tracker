@@ -9,6 +9,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker"],
     "types": ["node"],
     "strict": false,
+    "strictNullChecks": true,
     "skipLibCheck": true
   },
   "include": ["public/shared/**/*.js", "src/**/*.js", "server.js"]

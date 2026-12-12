@@ -32,6 +32,8 @@ import {
 
 /** @typedef {{ key: string, steps: number }} StepDay */
 
+/** @typedef {{ weekStart: string, totalSteps: number, activeDays: number, loggedDays: number }} WeekTotals */
+
 /**
  * One day of a week, from `weekSummary()`.
  * @typedef {object} WeekDay
@@ -180,8 +182,9 @@ export function hasActivityData(entry) {
  * @returns {string[]}
  */
 export function activityLogKeys(entries) {
-  return Object.keys(entries || {})
-    .filter((k) => hasActivityData(entries[k]))
+  const all = entries || {};
+  return Object.keys(all)
+    .filter((k) => hasActivityData(all[k]))
     .sort();
 }
 
@@ -208,7 +211,8 @@ export function mergeActivityLog(entries, key, { steps } = {}) {
  * @returns {number | null} `null` when no steps are logged that day.
  */
 export function daySteps(entries, key) {
-  return hasActivityData(entries?.[key]) ? Number(entries[key].steps) : null;
+  const entry = entries?.[key];
+  return hasActivityData(entry) ? Number(entry?.steps) : null;
 }
 
 /**
@@ -285,7 +289,7 @@ export function weekSummary(entries, mondayKey, settings, today) {
     const steps = isFuture ? null : daySteps(entries, k);
     const logged = steps != null;
     const level = logged ? stepIntensityLevel(steps, obj) : null;
-    const status = logged ? LEVEL_STATUS[level] : null;
+    const status = level != null ? LEVEL_STATUS[level] : null;
     if (logged) {
       totalSteps += steps;
       loggedDays++;
@@ -429,7 +433,7 @@ export function monthCalendarData(entries, year, month, settings, today) {
     const steps = isFuture ? null : daySteps(entries, key);
     const logged = steps != null;
     const level = logged ? stepIntensityLevel(steps, obj) : null;
-    const status = logged ? LEVEL_STATUS[level] : null;
+    const status = level != null ? LEVEL_STATUS[level] : null;
     const goalProgress = logged ? Math.min(1, steps / Math.max(1, obj.dailyGoal)) : 0;
 
     if (logged) {
@@ -494,7 +498,7 @@ export function activityWeeklySeries(entries, settings, start, end, today = end)
  * @param {string} today
  * @param {{ start?: string | null, end?: string | null }} [range]
  * @returns {{ bestDay: StepDay | null,
- *   bestWeek: { weekStart: string, totalSteps: number, activeDays: number, loggedDays: number } | null,
+ *   bestWeek: WeekTotals | null,
  *   currentMonthTotal: number, currentMonthLogged: number, totalSteps: number, allTimeSteps: number,
  *   totalLoggedDays: number, totalActiveDays: number, lastLogged: string | null }}
  */
@@ -524,6 +528,7 @@ export function activityRecords(entries, settings, today, { start = null, end = 
   let currentMonthTotal = 0;
   let currentMonthLogged = 0;
   const monthPrefix = endBound.slice(0, 7);
+  /** @type {Map<string, WeekTotals>} */
   const weekTotals = new Map();
 
   for (const k of keys) {
@@ -543,6 +548,7 @@ export function activityRecords(entries, settings, today, { start = null, end = 
     weekTotals.set(ws, cur);
   }
 
+  /** @type {WeekTotals | null} */
   let bestWeek = null;
   for (const w of weekTotals.values()) {
     if (!bestWeek || w.totalSteps > bestWeek.totalSteps) bestWeek = w;
@@ -597,7 +603,7 @@ export function activityInsights(entries, settings, today) {
     },
     (k) => Number(scoped[k].steps),
   );
-  if (wknd.nYes >= 3 && wknd.nNo >= 3 && Math.abs(wknd.yes - wknd.no) >= 500) {
+  if (wknd.yes != null && wknd.no != null && wknd.nYes >= 3 && wknd.nNo >= 3 && Math.abs(wknd.yes - wknd.no) >= 500) {
     const moreOnWeekends = wknd.yes > wknd.no;
     out.push({
       good: true,
@@ -610,7 +616,13 @@ export function activityInsights(entries, settings, today) {
     (k) => Number(scoped[k].steps) >= obj.dailyGoal,
     (k) => nightSleepHours(scoped, k),
   );
-  if (sleepCorr.nYes >= 3 && sleepCorr.nNo >= 3 && Math.abs(sleepCorr.yes - sleepCorr.no) >= 0.25) {
+  if (
+    sleepCorr.yes != null &&
+    sleepCorr.no != null &&
+    sleepCorr.nYes >= 3 &&
+    sleepCorr.nNo >= 3 &&
+    Math.abs(sleepCorr.yes - sleepCorr.no) >= 0.25
+  ) {
     const moreSleep = sleepCorr.yes > sleepCorr.no;
     out.push({
       good: moreSleep,

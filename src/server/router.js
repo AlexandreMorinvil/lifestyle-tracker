@@ -10,6 +10,7 @@ import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 /** @import { EventHub } from './events.js' */
 /** @import { Repository } from './storage/repository.js' */
 
+/** @type {Set<string | undefined>} */
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 
 /**
@@ -161,7 +162,7 @@ export function createApiRouter({ repo, events, config }) {
         const fields =
           body.fields && typeof body.fields === 'object' && !Array.isArray(body.fields) ? body.fields : body;
         const result = repo.patchEntryFields(dateKey, fields, body.clientUpdatedAt);
-        if (result.changed) afterWrite(result.entry.rev, req);
+        if (result.changed && result.entry) afterWrite(result.entry.rev, req);
         return sendJson(res, 200, {
           ok: true,
           changed: result.changed,
@@ -180,7 +181,7 @@ export function createApiRouter({ repo, events, config }) {
       if (method === 'DELETE') {
         const clientUpdatedAt = url.searchParams.get('clientUpdatedAt') || undefined;
         const result = repo.deleteEntrySleepFields(dateKey, clientUpdatedAt);
-        if (result.changed) afterWrite(result.entry.rev, req);
+        if (result.changed && result.entry) afterWrite(result.entry.rev, req);
         return sendJson(res, 200, {
           ok: true,
           changed: result.changed,
@@ -236,6 +237,7 @@ export function createApiRouter({ repo, events, config }) {
       if (!isValidLegacyDoc(doc)) {
         throw new ValidationError('Invalid data document');
       }
+      /** @type {string | null} */
       let backup = null;
       if (mode === 'replace') {
         try {

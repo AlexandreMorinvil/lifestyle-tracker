@@ -60,13 +60,17 @@ export function buildContext(entries, settings, today) {
 
   const scores = Object.fromEntries(keys.map((k) => [k, dayScore(scoped, k, settings)?.score ?? null]));
 
+  /** @param {ReturnType<typeof tierStatus>} status */
+  const onTarget = (status) => status === 'ideal' || status === 'goal';
+  /** @param {string} k */
   const sleepOk = (k) => {
     const h = nightSleepHours(scoped, k);
-    return h == null ? null : ['ideal', 'goal'].includes(tierStatus(h, tSleep));
+    return h == null ? null : onTarget(tierStatus(h, tSleep));
   };
+  /** @param {string} k */
   const bedOk = (k) => {
     const b = bedtimeMinutes(scoped[k]?.bedtime);
-    return b == null ? null : ['ideal', 'goal'].includes(tierStatus(b, tBed));
+    return b == null ? null : onTarget(tierStatus(b, tBed));
   };
   const noScreen = (k) => (scoped[k]?.screenInBedMin == null ? null : scoped[k].screenInBedMin === 0);
 
@@ -179,7 +183,13 @@ export function insights(entries, settings, today) {
     (k) => (scoped[k]?.screenInBedMin == null ? null : scoped[k].screenInBedMin > 0),
     (k) => nightSleepHours(scoped, k),
   );
-  if (screen.nYes >= 3 && screen.nNo >= 3 && Math.abs(screen.yes - screen.no) >= 0.2) {
+  if (
+    screen.yes != null &&
+    screen.no != null &&
+    screen.nYes >= 3 &&
+    screen.nNo >= 3 &&
+    Math.abs(screen.yes - screen.no) >= 0.2
+  ) {
     out.push({
       good: screen.no > screen.yes,
       text: `On nights without screens in bed you sleep ${formatHours(Math.abs(screen.no - screen.yes))} ${screen.no > screen.yes ? 'more' : 'less'} (${formatHours(screen.no)} vs ${formatHours(screen.yes)}).`,
@@ -193,7 +203,13 @@ export function insights(entries, settings, today) {
     },
     (k) => dayMetrics(scoped, addDays(k, 1)).outOfBed,
   );
-  if (lateBed.nYes >= 3 && lateBed.nNo >= 3 && Math.abs(lateBed.yes - lateBed.no) >= 5) {
+  if (
+    lateBed.yes != null &&
+    lateBed.no != null &&
+    lateBed.nYes >= 3 &&
+    lateBed.nNo >= 3 &&
+    Math.abs(lateBed.yes - lateBed.no) >= 5
+  ) {
     out.push({
       good: lateBed.no < lateBed.yes,
       text: `After going to bed past midnight, it takes you ${Math.round(lateBed.yes)} min to get out of bed vs ${Math.round(lateBed.no)} min otherwise.`,
@@ -217,8 +233,8 @@ export function motivationMessage(ctx) {
   if (!hasSleepData(entries[today]))
     return `Welcome back! Your last log was on ${ctx.lastLogged}. Log today to pick up where you left off.`;
   const s = ctx.scores[today];
-  if (s >= 85) return 'Great sleep! Keep this rhythm going.';
-  if (s >= 70) return 'Solid night. Consistency is what makes the difference.';
+  if (s != null && s >= 85) return 'Great sleep! Keep this rhythm going.';
+  if (s != null && s >= 70) return 'Solid night. Consistency is what makes the difference.';
   if (s != null) return 'Every logged night helps. Tonight is a fresh chance to rest better.';
   return 'Nice, today is logged.';
 }

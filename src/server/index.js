@@ -126,7 +126,8 @@ export function createApp(overrides = {}) {
 
     let url;
     try {
-      url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      // req.url is always set on requests received by an http.Server.
+      url = new URL(/** @type {string} */ (req.url), `http://${req.headers.host || 'localhost'}`);
     } catch {
       return sendJson(res, 400, { error: 'Malformed URL' });
     }
