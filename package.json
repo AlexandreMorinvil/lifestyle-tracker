@@ -9,6 +9,8 @@
     "start": "node server.js",
     "demo": "node scripts/demo.mjs",
     "test": "node --test \"tests/unit/**/*.test.mjs\" \"tests/integration/**/*.test.mjs\" \"tests/client/**/*.test.mjs\"",
+    "test:e2e": "playwright test",
+    "test:all": "npm test && npm run test:e2e",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/shared/**\" --test-coverage-include=\"public/js/sync.js\" --test-coverage-include=\"public/js/db.js\" --test-coverage-lines=93 --test-coverage-branches=78 --test-coverage-functions=90 \"tests/unit/**/*.test.mjs\" \"tests/integration/**/*.test.mjs\" \"tests/client/**/*.test.mjs\"",
     "test:py": "python -m unittest discover -s tools/tests",
     "lint": "eslint .",
@@ -24,6 +26,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.20.8",
     "eslint": "^10.17.0",
     "fake-indexeddb": "^6.2.9",
