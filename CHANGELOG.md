@@ -8,6 +8,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- The systemd service is now called `lifestyle-assistant` (was `habit-tracker`), and deploys restart it by that name.
+  An existing VM must rename its service first: see `docs/deployment.md`, *Renaming an older `habit-tracker`
+  service*.
 - Windows helper scripts moved out of the project root: `start.bat` is now `scripts/windows/start.bat`, and
   `deploy-android.bat`, `deploy-android-release.bat` and `deploy-android.ps1` are now in `mobile/scripts/`.
 - `DEPLOY.md` moved to `docs/deployment.md`, and `docs/FUTURE_FEATURES.md` to `docs/roadmap.md`. `docs/README.md`
