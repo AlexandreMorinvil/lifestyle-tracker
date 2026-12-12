@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/server/index.js';
-import { createConfig } from '../src/server/config.js';
+import { createConfig, isLoopbackHost, validateConfig } from '../src/server/config.js';
 import { isAllowedOrigin } from '../src/server/middleware.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -96,5 +97,77 @@ test('A preflight from a disallowed origin gets no CORS headers; an allowed one 
     assert.match(allowed.headers.get('access-control-allow-methods'), /POST/);
   } finally {
     await srv.cleanup();
+  }
+});
+
+// ---------------- Startup validation ----------------
+
+test('isLoopbackHost recognizes loopback addresses only', () => {
+  for (const host of ['127.0.0.1', '127.1.2.3', 'localhost', 'LOCALHOST', '::1', '[::1]']) {
+    assert.equal(isLoopbackHost(host), true, host);
+  }
+  for (const host of ['0.0.0.0', '::', '100.64.1.2', '192.168.1.10', 'lifestyle-assistant', '']) {
+    assert.equal(isLoopbackHost(host), false, host);
+  }
+});
+
+test('validateConfig accepts the defaults without errors or warnings', () => {
+  assert.deepEqual(validateConfig(createConfig({ env: {} })), { errors: [], warnings: [] });
+});
+
+test('validateConfig requires API_TOKEN on a non-loopback HOST unless ALLOW_NO_TOKEN=1', () => {
+  const open = validateConfig(createConfig({ env: { HOST: '0.0.0.0' } }));
+  assert.equal(open.errors.length, 1);
+  assert.match(open.errors[0], /API_TOKEN is required/);
+
+  const accepted = validateConfig(createConfig({ env: { HOST: '0.0.0.0', ALLOW_NO_TOKEN: '1' } }));
+  assert.deepEqual(accepted.errors, []);
+  assert.equal(accepted.warnings.length, 1);
+  assert.match(accepted.warnings[0], /ALLOW_NO_TOKEN=1/);
+
+  const token = 'a'.repeat(64);
+  assert.deepEqual(validateConfig(createConfig({ env: { HOST: '100.64.1.2', API_TOKEN: token } })), {
+    errors: [],
+    warnings: [],
+  });
+  assert.deepEqual(validateConfig(createConfig({ env: { HOST: '::1' } })).errors, []);
+});
+
+test('validateConfig rejects invalid ports instead of falling back to 4321', () => {
+  for (const port of ['abc', '0', '65536', '70000', '4321.5', '-1', '80x']) {
+    const { errors } = validateConfig(createConfig({ env: { PORT: port } }));
+    assert.equal(errors.length, 1, `PORT=${port}`);
+    assert.match(errors[0], /PORT/);
+  }
+  for (const port of ['1', '8080', '65535', ' 4321 ']) {
+    assert.deepEqual(validateConfig(createConfig({ env: { PORT: port } })).errors, [], `PORT=${port}`);
+  }
+  assert.equal(createConfig({ env: {} }).port, 4321);
+});
+
+test('validateConfig warns about short tokens and wildcard CORS settings', () => {
+  const short = validateConfig(createConfig({ env: { API_TOKEN: 'secret' } }));
+  assert.deepEqual(short.errors, []);
+  assert.match(short.warnings[0], /shorter than 32/);
+
+  const wildcard = validateConfig(createConfig({ env: { CORS_ORIGINS: '*' } }));
+  assert.match(wildcard.warnings[0], /ignored/);
+
+  const any = validateConfig(createConfig({ env: { CORS_ALLOW_ANY: '1' } }));
+  assert.match(any.warnings[0], /CORS_ALLOW_ANY=1/);
+});
+
+test('server.js refuses to start on a non-loopback HOST without API_TOKEN, before touching the data folder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lifestyle-startup-test-'));
+  try {
+    const env = { ...process.env, HOST: '0.0.0.0', PORT: '0', DATA_DIR: dir };
+    for (const key of ['API_TOKEN', 'ALLOW_NO_TOKEN', 'DB_FILE', 'LEGACY_DB_FILE']) delete env[key];
+
+    const result = spawnSync(process.execPath, ['server.js'], { cwd: ROOT, env, encoding: 'utf8', timeout: 15_000 });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Configuration error: HOST=0\.0\.0\.0 .*API_TOKEN is required/);
+    assert.deepEqual(fs.readdirSync(dir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
