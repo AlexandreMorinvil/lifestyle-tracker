@@ -9,7 +9,7 @@
 # Any failure exits non-zero, which fails the workflow. Lines starting with "deploy-result:" feed the job summary.
 #
 # Settings (environment variables on the server, all optional):
-#   APP_DIR (~/lifestyle-assistant)  SERVICE (habit-tracker)  KEEP_DEPLOY_BACKUPS (10)
+#   APP_DIR (~/lifestyle-assistant)  SERVICE (lifestyle-assistant)  KEEP_DEPLOY_BACKUPS (10)
 #   HEALTH_URL (default: built from the PORT and HOST in the service's unit file)
 set -Eeuo pipefail
 
@@ -21,7 +21,7 @@ main() {
   fi
 
   local app_dir="${APP_DIR:-$HOME/lifestyle-assistant}"
-  local service="${SERVICE:-habit-tracker}"
+  local service="${SERVICE:-lifestyle-assistant}"
   local keep="${KEEP_DEPLOY_BACKUPS:-10}"
   cd "$app_dir"
 

@@ -40,10 +40,10 @@ git clone https://github.com/AlexandreMorinvil/lifestyle-assistant.git
 ## 3. Run 24/7 with `systemd`
 
 Create and enable the background service so the server starts automatically on boot and restarts if it ever exits.
-The unit keeps the project's original name, `habit-tracker`; the deploy workflow in section 6 restarts it by that name, so rename both together if you change it.
+The deploy workflow in section 6 restarts the unit by its name, `lifestyle-assistant`. A VM set up before December 2026 runs it under the old name `habit-tracker`: see [Renaming an older `habit-tracker` service](#renaming-an-older-habit-tracker-service).
 
 ```bash
-sudo tee /etc/systemd/system/habit-tracker.service > /dev/null <<EOF
+sudo tee /etc/systemd/system/lifestyle-assistant.service > /dev/null <<EOF
 [Unit]
 Description=Lifestyle Assistant
 After=network.target
@@ -66,17 +66,49 @@ WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now habit-tracker
-sudo systemctl status habit-tracker --no-pager
+sudo systemctl enable --now lifestyle-assistant
+sudo systemctl status lifestyle-assistant --no-pager
 ```
 
 Useful service commands:
 
 ```bash
-sudo systemctl status habit-tracker --no-pager   # check status
-sudo systemctl restart habit-tracker             # restart after updates
-journalctl -u habit-tracker -n 50 --no-pager     # view recent logs
+sudo systemctl status lifestyle-assistant --no-pager   # check status
+sudo systemctl restart lifestyle-assistant             # restart after updates
+journalctl -u lifestyle-assistant -n 50 --no-pager     # view recent logs
 ```
+
+### Renaming an older `habit-tracker` service
+
+VMs set up before December 2026 run the service as `habit-tracker`, and their sudoers rule (section 6) allows only that name.
+Deploys made after the rename restart `lifestyle-assistant`, so rename the service on the VM **just before** merging
+the change that renamed it in `scripts/deploy-remote.sh`, and merge right after:
+
+```bash
+# 1. Copy the unit (keeps your HOST and API_TOKEN settings) and keep a backup
+sudo cp /etc/systemd/system/habit-tracker.service ~/habit-tracker.service.bak
+sudo cp /etc/systemd/system/habit-tracker.service /etc/systemd/system/lifestyle-assistant.service
+
+# 2. Allow the CI deploy to restart the new name
+echo "$(whoami) ALL=(root) NOPASSWD: $(which systemctl) restart lifestyle-assistant, $(which systemctl) is-active lifestyle-assistant" | sudo tee /etc/sudoers.d/lifestyle-assistant-deploy > /dev/null
+sudo chmod 440 /etc/sudoers.d/lifestyle-assistant-deploy
+sudo visudo -cf /etc/sudoers.d/lifestyle-assistant-deploy
+
+# 3. Switch. Removing the old unit stops an older deploy script from starting it again on the same port.
+sudo systemctl disable --now habit-tracker
+sudo rm /etc/systemd/system/habit-tracker.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now lifestyle-assistant
+sudo systemctl status lifestyle-assistant --no-pager
+```
+
+If the new service does not start, go back with
+`sudo systemctl disable --now lifestyle-assistant`, `sudo cp ~/habit-tracker.service.bak /etc/systemd/system/habit-tracker.service`,
+`sudo systemctl daemon-reload` and `sudo systemctl enable --now habit-tracker`.
+
+After the next deploy succeeds, remove what is left of the old name:
+`sudo rm /etc/sudoers.d/habit-tracker-deploy ~/habit-tracker.service.bak`. Logs from before the switch stay readable
+with `journalctl -u habit-tracker`.
 
 ---
 
@@ -129,20 +161,20 @@ sudo tailscale serve off      # stop serving
 Tailscale already encrypts all traffic end-to-end with WireGuard even without HTTPS certificates. If you prefer to leave **HTTPS Certificates** disabled:
 
 1. Keep your Google Cloud VM firewall closed (**Allow HTTP/HTTPS** unchecked, and do not open port `4321` in VPC firewall rules).
-2. Update `/etc/systemd/system/habit-tracker.service` so `server.js` listens on the VM's Tailscale interface (replace `HOST=127.0.0.1` with your VM's Tailscale IP from `tailscale ip -4`, or `HOST=0.0.0.0`), and set an `API_TOKEN`. **The token is required here:** on a non-loopback `HOST` the server refuses to start without one, because every device on your tailnet could otherwise read and change your data.
+2. Update `/etc/systemd/system/lifestyle-assistant.service` so `server.js` listens on the VM's Tailscale interface (replace `HOST=127.0.0.1` with your VM's Tailscale IP from `tailscale ip -4`, or `HOST=0.0.0.0`), and set an `API_TOKEN`. **The token is required here:** on a non-loopback `HOST` the server refuses to start without one, because every device on your tailnet could otherwise read and change your data.
 
 ```bash
 TAILSCALE_IP=$(tailscale ip -4)
 API_TOKEN=$(openssl rand -hex 32)
-sudo sed -i "s/Environment=HOST=.*/Environment=HOST=$TAILSCALE_IP/" /etc/systemd/system/habit-tracker.service
-sudo sed -i "s/^# *Environment=API_TOKEN=.*/Environment=API_TOKEN=$API_TOKEN/" /etc/systemd/system/habit-tracker.service
-grep -q '^Environment=API_TOKEN=' /etc/systemd/system/habit-tracker.service || echo "API_TOKEN line missing: add it under [Service]"
+sudo sed -i "s/Environment=HOST=.*/Environment=HOST=$TAILSCALE_IP/" /etc/systemd/system/lifestyle-assistant.service
+sudo sed -i "s/^# *Environment=API_TOKEN=.*/Environment=API_TOKEN=$API_TOKEN/" /etc/systemd/system/lifestyle-assistant.service
+grep -q '^Environment=API_TOKEN=' /etc/systemd/system/lifestyle-assistant.service || echo "API_TOKEN line missing: add it under [Service]"
 sudo systemctl daemon-reload
-sudo systemctl restart habit-tracker
+sudo systemctl restart lifestyle-assistant
 echo "Enter this token in each app under Settings → Backend connection: $API_TOKEN"
 ```
 
-   If the service does not start, `journalctl -u habit-tracker -n 20` shows the `Configuration error:` line explaining why.
+   If the service does not start, `journalctl -u lifestyle-assistant -n 20` shows the `Configuration error:` line explaining why.
 
 3. Open the app from your Tailscale-connected devices at:
 
@@ -172,7 +204,7 @@ Useful troubleshooting commands on the VM:
 ```bash
 tailscale status                                 # verify VM & devices are online
 tailscale ip -4                                  # show VM's private 100.x.y.z IP
-sudo systemctl status habit-tracker --no-pager   # verify Node server is running
+sudo systemctl status lifestyle-assistant --no-pager   # verify Node server is running
 ```
 
 ---
@@ -185,7 +217,7 @@ This repository includes [`.github/workflows/deploy.yml`](../.github/workflows/d
 3. Uses **Tailscale SSH** (no SSH keys to manage) to run [`scripts/deploy-remote.sh`](../scripts/deploy-remote.sh) on the VM, which:
    * backs up the database to `data/backups/pre-deploy-<date>-<commit>.db` (the newest 10 are kept),
    * checks out **exactly the tested commit** (`git checkout --detach <sha>`, so the VM's checkout is always on a detached HEAD),
-   * restarts `habit-tracker` and waits up to 30 seconds for `/api/v1/health` to report the new version. The job fails if it never does.
+   * restarts `lifestyle-assistant` and waits up to 30 seconds for `/api/v1/health` to report the new version. The job fails if it never does.
 4. Writes the deployed version, commit and backup file in the run's summary page.
 
 The health check uses the `PORT` and `HOST` from the service's unit file (default `http://127.0.0.1:4321`). To check another address, set `HEALTH_URL` in the deploy user's environment on the VM.
@@ -199,12 +231,12 @@ In the VM SSH terminal, run:
 sudo tailscale set --ssh
 whoami
 
-echo "$(whoami) ALL=(root) NOPASSWD: $(which systemctl) restart habit-tracker, $(which systemctl) is-active habit-tracker" | sudo tee /etc/sudoers.d/habit-tracker-deploy > /dev/null
-sudo chmod 440 /etc/sudoers.d/habit-tracker-deploy
-sudo visudo -cf /etc/sudoers.d/habit-tracker-deploy
+echo "$(whoami) ALL=(root) NOPASSWD: $(which systemctl) restart lifestyle-assistant, $(which systemctl) is-active lifestyle-assistant" | sudo tee /etc/sudoers.d/lifestyle-assistant-deploy > /dev/null
+sudo chmod 440 /etc/sudoers.d/lifestyle-assistant-deploy
+sudo visudo -cf /etc/sudoers.d/lifestyle-assistant-deploy
 ```
 
-Note the username printed by `whoami` (you'll use it as `DEPLOY_USER` below). The `sudoers` rule only allows restarting/checking `habit-tracker` without a password prompt during non-interactive CI deploys.
+Note the username printed by `whoami` (you'll use it as `DEPLOY_USER` below). The `sudoers` rule only allows restarting/checking `lifestyle-assistant` without a password prompt during non-interactive CI deploys.
 
 #### B. Configure Tailscale Access Controls & Server Tag
 1. Open the Tailscale Admin Console → **Access controls** (<https://login.tailscale.com/admin/acls/file>).
@@ -280,7 +312,7 @@ rather than `git pull`:
 cd ~/lifestyle-assistant
 git fetch --tags origin
 git checkout --detach origin/main
-sudo systemctl restart habit-tracker
+sudo systemctl restart lifestyle-assistant
 curl -fsS http://127.0.0.1:4321/api/v1/health
 ```
 
@@ -297,18 +329,18 @@ Every release is tagged (`v2.1.0`, …; see [CHANGELOG.md](../CHANGELOG.md)). To
   cd ~/lifestyle-assistant
   git fetch --tags origin
   git checkout --detach v2.0.0        # the tag or commit to go back to
-  sudo systemctl restart habit-tracker
+  sudo systemctl restart lifestyle-assistant
   ```
 
 If a release changed the data in a way the older version cannot read (the CHANGELOG says so, and the version is a
 new major), also restore the database copy taken before that deploy:
 
 ```bash
-sudo systemctl stop habit-tracker     # needs your own sudo password: the CI rule only allows restart
+sudo systemctl stop lifestyle-assistant     # needs your own sudo password: the CI rule only allows restart
 cp data/lifestyle.db data/backups/before-restore.db
 cp data/backups/pre-deploy-<date>-<commit>.db data/lifestyle.db
 rm -f data/lifestyle.db-wal data/lifestyle.db-shm
-sudo systemctl start habit-tracker
+sudo systemctl start lifestyle-assistant
 ```
 
 ---
