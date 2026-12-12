@@ -1,0 +1,13 @@
+# Generated, vendored or personal files that Prettier must not touch
+mobile/android/
+mobile/node_modules/
+node_modules/
+data/
+coverage/
+playwright-report/
+*.min.*
+package-lock.json
+mobile/package-lock.json
+
+# Markdown is hand-wrapped prose; Prettier would re-pad every table on each edit
+*.md

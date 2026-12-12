@@ -1,28 +1,62 @@
+// @ts-check
 import { isValidDateKey } from './storage/repository.js';
 import { backupBeforeReplace, backupOncePerDay } from './storage/backup.js';
 import { HttpError, ValidationError } from './errors.js';
 import { processSync } from './sync.js';
 import { readJsonBody, sendJson, verifyBearerToken } from './middleware.js';
 
+/** @import { IncomingMessage, ServerResponse } from 'node:http' */
+/** @import { Config } from './config.js' */
+/** @import { EventHub } from './events.js' */
+/** @import { Repository } from './storage/repository.js' */
+
+/** @type {Set<string | undefined>} */
 const BODY_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 
+/**
+ * True for an object whose `entries` is an object keyed by valid date keys (an export or legacy data.json document).
+ * @param {any} doc
+ * @returns {boolean}
+ */
 export function isValidLegacyDoc(doc) {
-  return Boolean(doc) && typeof doc === 'object' && !Array.isArray(doc)
-    && Boolean(doc.entries) && typeof doc.entries === 'object' && !Array.isArray(doc.entries)
-    && Object.keys(doc.entries).every(isValidDateKey);
+  return (
+    Boolean(doc) &&
+    typeof doc === 'object' &&
+    !Array.isArray(doc) &&
+    Boolean(doc.entries) &&
+    typeof doc.entries === 'object' &&
+    !Array.isArray(doc.entries) &&
+    Object.keys(doc.entries).every(isValidDateKey)
+  );
 }
 
 /**
  * Requiring `application/json` on writes means a browser can only send them cross-origin after a
  * successful CORS preflight. Without it, any web page could fire a "simple" `text/plain` POST at the
  * server (e.g. a replace-mode import that wipes all data) when no API_TOKEN is configured.
+ * @param {IncomingMessage} req
+ * @returns {boolean}
  */
 function isJsonRequest(req) {
-  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const type = String(req.headers['content-type'] || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
   return type === 'application/json';
 }
 
+/**
+ * Builds the handler for every `/api/` request. It throws HttpError for expected failures; the caller turns
+ * errors into responses.
+ * @param {{ repo: Repository, events: EventHub, config: Config }} deps
+ * @returns {(req: IncomingMessage, res: ServerResponse, url: URL) => Promise<void>}
+ */
 export function createApiRouter({ repo, events, config }) {
+  /**
+   * Runs after a committed write: takes the daily backup and notifies connected clients.
+   * @param {number} rev
+   * @param {IncomingMessage} req
+   */
   function afterWrite(rev, req) {
     try {
       backupOncePerDay(repo, { backupDir: config.backupDir, keepBackups: config.keepBackups });
@@ -125,11 +159,10 @@ export function createApiRouter({ repo, events, config }) {
       }
       if (method === 'PATCH') {
         const body = await readJsonBody(req, config.maxBodyBytes);
-        const fields = body.fields && typeof body.fields === 'object' && !Array.isArray(body.fields)
-          ? body.fields
-          : body;
+        const fields =
+          body.fields && typeof body.fields === 'object' && !Array.isArray(body.fields) ? body.fields : body;
         const result = repo.patchEntryFields(dateKey, fields, body.clientUpdatedAt);
-        if (result.changed) afterWrite(result.entry.rev, req);
+        if (result.changed && result.entry) afterWrite(result.entry.rev, req);
         return sendJson(res, 200, {
           ok: true,
           changed: result.changed,
@@ -148,7 +181,7 @@ export function createApiRouter({ repo, events, config }) {
       if (method === 'DELETE') {
         const clientUpdatedAt = url.searchParams.get('clientUpdatedAt') || undefined;
         const result = repo.deleteEntrySleepFields(dateKey, clientUpdatedAt);
-        if (result.changed) afterWrite(result.entry.rev, req);
+        if (result.changed && result.entry) afterWrite(result.entry.rev, req);
         return sendJson(res, 200, {
           ok: true,
           changed: result.changed,
@@ -177,9 +210,8 @@ export function createApiRouter({ repo, events, config }) {
       }
       if (method === 'PATCH') {
         const body = await readJsonBody(req, config.maxBodyBytes);
-        const sections = body.sections && typeof body.sections === 'object' && !Array.isArray(body.sections)
-          ? body.sections
-          : body;
+        const sections =
+          body.sections && typeof body.sections === 'object' && !Array.isArray(body.sections) ? body.sections : body;
         const result = repo.patchSettings(sections, body.clientUpdatedAt);
         if (result.changed) afterWrite(result.rev, req);
         return sendJson(res, 200, {
@@ -205,6 +237,7 @@ export function createApiRouter({ repo, events, config }) {
       if (!isValidLegacyDoc(doc)) {
         throw new ValidationError('Invalid data document');
       }
+      /** @type {string | null} */
       let backup = null;
       if (mode === 'replace') {
         try {

@@ -20,7 +20,11 @@ export function getReminderPrefs() {
     if (raw == null) {
       raw = localStorage.getItem(LEGACY_PREFS_KEY);
       if (raw != null) {
-        try { localStorage.setItem(PREFS_KEY, raw); } catch {}
+        try {
+          localStorage.setItem(PREFS_KEY, raw);
+        } catch {
+          /* storage full or unavailable: migrate again next time */
+        }
       }
     }
     return R.normalizeReminderPrefs(raw ? JSON.parse(raw) : {});
@@ -167,10 +171,20 @@ export function onAndroidSleepAction(callback) {
   const plugin = getPlugin();
   if (!plugin || typeof plugin.addListener !== 'function') return () => {};
   let handle = null;
-  Promise.resolve(plugin.addListener('sleepAction', (payload) => {
-    if (payload?.action) callback(payload.action);
-  })).then((h) => { handle = h; }).catch(() => {});
+  Promise.resolve(
+    plugin.addListener('sleepAction', (payload) => {
+      if (payload?.action) callback(payload.action);
+    }),
+  )
+    .then((h) => {
+      handle = h;
+    })
+    .catch(() => {});
   return () => {
-    try { handle?.remove?.(); } catch {}
+    try {
+      handle?.remove?.();
+    } catch {
+      /* listener already gone */
+    }
   };
 }

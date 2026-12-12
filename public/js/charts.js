@@ -47,7 +47,21 @@ const shortDate = (k) => fromKey(k).toLocaleDateString(undefined, { month: 'shor
  * series: [{ name, color, type: 'line'|'bar'|'area', values: (number|null)[], dashed }]
  * refs:   [{ y, label, color }]
  */
-export function timeChart(container, { keys, series, refs = [], yFormat = (v) => v, xTooltipFormat, yMin, yMax, height = 220, invert = false, stacked = false }) {
+export function timeChart(
+  container,
+  {
+    keys,
+    series,
+    refs = [],
+    yFormat = (v) => v,
+    xTooltipFormat,
+    yMin,
+    yMax,
+    height = 220,
+    invert = false,
+    stacked = false,
+  },
+) {
   container.innerHTML = '';
   const width = Math.max(320, container.clientWidth || 600);
   const large = height >= 360;
@@ -69,12 +83,16 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
   }
   refs.forEach((r) => r.y != null && all.push(r.y));
   if (all.length === refs.filter((r) => r.y != null).length) {
-    el('text', { x: width / 2, y: height / 2, 'text-anchor': 'middle', class: 'chart-empty' }, svg).textContent = 'No data for this period yet';
+    el('text', { x: width / 2, y: height / 2, 'text-anchor': 'middle', class: 'chart-empty' }, svg).textContent =
+      'No data for this period yet';
     return;
   }
   let lo = yMin ?? Math.min(...all);
   let hi = yMax ?? Math.max(...all);
-  if (lo === hi) { lo -= 1; hi += 1; }
+  if (lo === hi) {
+    lo -= 1;
+    hi += 1;
+  }
   const margin = (hi - lo) * 0.08;
   if (yMin == null) lo -= margin;
   if (yMax == null) hi += margin;
@@ -95,14 +113,19 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
   }
   const labelEvery = Math.ceil(n / Math.max(2, Math.floor(W / 70)));
   keys.forEach((k, i) => {
-    if (i % labelEvery === 0) el('text', { x: xAt(i), y: height - 8, 'text-anchor': 'middle', class: 'axis' }, svg).textContent = shortDate(k);
+    if (i % labelEvery === 0)
+      el('text', { x: xAt(i), y: height - 8, 'text-anchor': 'middle', class: 'axis' }, svg).textContent = shortDate(k);
   });
 
   for (const r of refs) {
     if (r.y == null) continue;
     const y = yAt(r.y);
     el('line', { x1: pad.l, x2: width - pad.r, y1: y, y2: y, stroke: r.color, class: 'ref' }, svg);
-    el('text', { x: width - pad.r - 4, y: y - 4, 'text-anchor': 'end', fill: r.color, class: 'ref-label' }, svg).textContent = r.label;
+    el(
+      'text',
+      { x: width - pad.r - 4, y: y - 4, 'text-anchor': 'end', fill: r.color, class: 'ref-label' },
+      svg,
+    ).textContent = r.label;
   }
 
   const base = keys.map(() => 0);
@@ -113,23 +136,52 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
         if (v == null) return;
         const from = stacked ? base[i] : Math.max(lo, 0);
         const to = from + (stacked ? v : v - from);
-        const y1 = yAt(to), y0 = yAt(from);
-        el('rect', { x: xAt(i) - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(0.5, Math.abs(y0 - y1)), rx: Math.min(3, bw / 3), fill: s.colorAt ? s.colorAt(v, i) : s.color, opacity: 0.9 }, svg);
+        const y1 = yAt(to),
+          y0 = yAt(from);
+        el(
+          'rect',
+          {
+            x: xAt(i) - bw / 2,
+            y: Math.min(y0, y1),
+            width: bw,
+            height: Math.max(0.5, Math.abs(y0 - y1)),
+            rx: Math.min(3, bw / 3),
+            fill: s.colorAt ? s.colorAt(v, i) : s.color,
+            opacity: 0.9,
+          },
+          svg,
+        );
         if (stacked) base[i] += v;
       });
     } else {
       let d = '';
       let pen = false;
       s.values.forEach((v, i) => {
-        if (v == null) { if (!s.connectGaps) pen = false; return; }
+        if (v == null) {
+          if (!s.connectGaps) pen = false;
+          return;
+        }
         d += `${pen ? 'L' : 'M'}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`;
         pen = true;
       });
-      el('path', { d, fill: 'none', stroke: s.color, 'stroke-width': s.width || 2, 'stroke-dasharray': s.dashed ? '5 4' : null, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+      el(
+        'path',
+        {
+          d,
+          fill: 'none',
+          stroke: s.color,
+          'stroke-width': s.width || 2,
+          'stroke-dasharray': s.dashed ? '5 4' : null,
+          'stroke-linejoin': 'round',
+          'stroke-linecap': 'round',
+        },
+        svg,
+      );
       if (s.dots !== false && (n <= 120 || band >= 7)) {
         const dotR = large ? 3.5 : 2.6;
         s.values.forEach((v, i) => {
-          if (v != null) el('circle', { cx: xAt(i), cy: yAt(v), r: dotR, fill: s.colorAt ? s.colorAt(v, i) : s.color }, svg);
+          if (v != null)
+            el('circle', { cx: xAt(i), cy: yAt(v), r: dotR, fill: s.colorAt ? s.colorAt(v, i) : s.color }, svg);
         });
       }
     }
@@ -146,11 +198,19 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
     cursor.setAttribute('visibility', 'visible');
     const rows = series
       .filter((s) => !s.hideInTooltip)
-      .map((s) => `<div><span class="dot" style="background:${s.color}"></span>${s.name}: <b>${s.values[i] == null ? '—' : yFormat(s.values[i])}</b></div>`)
+      .map(
+        (s) =>
+          `<div><span class="dot" style="background:${s.color}"></span>${s.name}: <b>${s.values[i] == null ? '—' : yFormat(s.values[i])}</b></div>`,
+      )
       .join('');
     const ttTitle = xTooltipFormat
       ? xTooltipFormat(keys[i], i)
-      : fromKey(keys[i]).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      : fromKey(keys[i]).toLocaleDateString(undefined, {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
     showTooltip(`<div class="tt-date">${ttTitle}</div>${rows}`, ev.clientX, ev.clientY);
   });
   overlay.addEventListener('mouseleave', () => {
@@ -160,13 +220,19 @@ export function timeChart(container, { keys, series, refs = [], yFormat = (v) =>
 }
 
 /** GitHub-style calendar heatmap. values: {key: number | null}. */
-export function heatmap(container, { keys, values, onClick, label = (v) => `${v}`, classFor = heatClass, fit = false, selectedKey = null }) {
+export function heatmap(
+  container,
+  { keys, values, onClick, label = (v) => `${v}`, classFor = heatClass, fit = false, selectedKey = null },
+) {
   container.innerHTML = '';
   if (!keys.length) return;
   const first = fromKey(keys[0]);
   const offset = (first.getDay() + 6) % 7;
   const cols = Math.ceil((keys.length + offset) / 7);
-  let cell = 14, gap = 3, left = 30, top = 18;
+  let cell = 14,
+    gap = 3,
+    left = 30,
+    top = 18;
   if (fit) {
     const availW = Math.max(320, container.clientWidth || 800);
     const availH = Math.max(240, container.clientHeight || 400);
@@ -182,42 +248,69 @@ export function heatmap(container, { keys, values, onClick, label = (v) => `${v}
   const height = top + 7 * (cell + gap);
   const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width, height, class: 'heatmap' }, container);
   ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].forEach((d, i) => {
-    if (d) el('text', { x: 0, y: top + i * (cell + gap) + Math.round(cell * 0.72), class: 'axis' }, svg).textContent = d;
+    if (d)
+      el('text', { x: 0, y: top + i * (cell + gap) + Math.round(cell * 0.72), class: 'axis' }, svg).textContent = d;
   });
   let lastMonth = -1;
   let selectedPos = null;
   keys.forEach((k, idx) => {
     const p = idx + offset;
-    const c = Math.floor(p / 7), r = p % 7;
-    const x = left + c * (cell + gap), y = top + r * (cell + gap);
+    const c = Math.floor(p / 7),
+      r = p % 7;
+    const x = left + c * (cell + gap),
+      y = top + r * (cell + gap);
     const date = fromKey(k);
     if (r === 0 || idx === 0) {
       if (date.getMonth() !== lastMonth && (date.getDate() <= 7 || idx === 0)) {
-        el('text', { x, y: top - 7, class: 'axis' }, svg).textContent = date.toLocaleDateString(undefined, { month: 'short' });
+        el('text', { x, y: top - 7, class: 'axis' }, svg).textContent = date.toLocaleDateString(undefined, {
+          month: 'short',
+        });
         lastMonth = date.getMonth();
       }
     }
     const v = values[k];
     const isSelected = Boolean(selectedKey && k === selectedKey);
     if (isSelected) selectedPos = { x, y };
-    const rect = el('rect', {
-      x, y, width: cell, height: cell, rx,
-      class: `hm ${classFor(v, k)}${isSelected ? ' hm-selected' : ''}`,
-      'data-day': k,
-    }, svg);
-    rect.addEventListener('mousemove', (ev) => showTooltip(`<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : label(v, k)}`, ev.clientX, ev.clientY));
+    const rect = el(
+      'rect',
+      {
+        x,
+        y,
+        width: cell,
+        height: cell,
+        rx,
+        class: `hm ${classFor(v, k)}${isSelected ? ' hm-selected' : ''}`,
+        'data-day': k,
+      },
+      svg,
+    );
+    rect.addEventListener('mousemove', (ev) =>
+      showTooltip(
+        `<div class="tt-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}${isSelected ? ' · Selected' : ''}</div>${v == null ? 'Not logged' : label(v, k)}`,
+        ev.clientX,
+        ev.clientY,
+      ),
+    );
     rect.addEventListener('mouseleave', hideTooltip);
-    if (onClick) rect.addEventListener('click', () => { hideTooltip(); onClick(k); });
+    if (onClick)
+      rect.addEventListener('click', () => {
+        hideTooltip();
+        onClick(k);
+      });
   });
   if (selectedPos) {
-    el('rect', {
-      x: selectedPos.x - 1.5,
-      y: selectedPos.y - 1.5,
-      width: cell + 3,
-      height: cell + 3,
-      rx: rx + 1,
-      class: 'hm-selected-ring',
-    }, svg);
+    el(
+      'rect',
+      {
+        x: selectedPos.x - 1.5,
+        y: selectedPos.y - 1.5,
+        width: cell + 3,
+        height: cell + 3,
+        rx: rx + 1,
+        class: 'hm-selected-ring',
+      },
+      svg,
+    );
   }
   scrollHeatmap(container, selectedPos ? selectedPos.x + cell / 2 : null);
 }

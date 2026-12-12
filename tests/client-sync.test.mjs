@@ -33,8 +33,12 @@ test('getConnectionConfig migrates legacy ht.* localStorage keys to la.* and cle
   const prevStorage = globalThis.localStorage;
   globalThis.localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => { store.set(k, String(v)); },
-    removeItem: (k) => { store.delete(k); },
+    setItem: (k, v) => {
+      store.set(k, String(v));
+    },
+    removeItem: (k) => {
+      store.delete(k);
+    },
   };
 
   try {

@@ -16,7 +16,9 @@ function createMockElement({ clientWidth = 360, clientHeight = 200, overflowX = 
     _overflowX: overflowX,
     get scrollWidth() {
       const svg = children.find((c) => c.tag === 'svg');
-      const contentWidth = svg ? Number(svg.attrs.width || 0) : children.reduce((max, c) => Math.max(max, c.scrollWidth || 0), 0);
+      const contentWidth = svg
+        ? Number(svg.attrs.width || 0)
+        : children.reduce((max, c) => Math.max(max, c.scrollWidth || 0), 0);
       return Math.max(this.clientWidth, contentWidth);
     },
     set innerHTML(_v) {
@@ -68,7 +70,11 @@ function withMockDom(fn) {
   };
 
   try {
-    fn({ flushRaf: () => { while (rafQueue.length) rafQueue.shift()(); } });
+    fn({
+      flushRaf: () => {
+        while (rafQueue.length) rafQueue.shift()();
+      },
+    });
   } finally {
     globalThis.document = prevDoc;
     globalThis.getComputedStyle = prevStyle;
@@ -145,6 +151,9 @@ test('heatmap highlights selectedKey with ring and centers off-screen selected d
     assert.equal(ring, svg.children.at(-1), 'ring should be rendered on top of all cells');
 
     const maxScroll = container.scrollWidth - container.clientWidth;
-    assert.ok(container.scrollLeft > 0 && container.scrollLeft < maxScroll, 'earlier selected day should be scrolled into view rather than pinned right');
+    assert.ok(
+      container.scrollLeft > 0 && container.scrollLeft < maxScroll,
+      'earlier selected day should be scrolled into view rather than pinned right',
+    );
   });
 });

@@ -18,7 +18,9 @@ test('activityObjectives normalizes daily, optional stretch, weekly volume, acti
   });
 
   // Stretch disabled when set to 0 or <= dailyGoal
-  const noStretch = Act.activityObjectives({ objectives: { steps: { goal: 8000, ideal: 0, distanceUnit: 'mi', showDistance: false } } });
+  const noStretch = Act.activityObjectives({
+    objectives: { steps: { goal: 8000, ideal: 0, distanceUnit: 'mi', showDistance: false } },
+  });
   assert.equal(noStretch.dailyGoal, 8000);
   assert.equal(noStretch.stretchGoal, null);
   assert.equal(noStretch.distanceUnit, 'mi');
@@ -55,10 +57,10 @@ test('hasActivityData, activityLogKeys, and mergeActivityLog manage steps while 
 test('stepIntensityLevel and stepStatus use a positive 5-level ramp without critical failures', () => {
   const obj = Act.activityObjectives(settings); // goal 7000, stretch 10000
   assert.equal(Act.stepIntensityLevel(null, obj), null);
-  assert.equal(Act.stepStatus(1000, obj), 'quiet');   // < 25% of 7000
-  assert.equal(Act.stepStatus(2500, obj), 'moving');  // 25%..59%
-  assert.equal(Act.stepStatus(5000, obj), 'active');  // 60%..99%
-  assert.equal(Act.stepStatus(7000, obj), 'goal');    // >= 7000
+  assert.equal(Act.stepStatus(1000, obj), 'quiet'); // < 25% of 7000
+  assert.equal(Act.stepStatus(2500, obj), 'moving'); // 25%..59%
+  assert.equal(Act.stepStatus(5000, obj), 'active'); // 60%..99%
+  assert.equal(Act.stepStatus(7000, obj), 'goal'); // >= 7000
   assert.equal(Act.stepStatus(10500, obj), 'stretch'); // >= 10000
   assert.deepEqual(Act.STEP_STATUS_LABELS, {
     quiet: 'Sedentary',
@@ -85,8 +87,8 @@ test('weekSummary computes Mon–Sun strip, weekly pace, active days, and weekly
   // 2026-01-05 is Monday, 2026-01-07 is Wednesday (daysElapsed = 3)
   const entries = {
     '2026-01-05': { steps: 10500 }, // Mon (stretch)
-    '2026-01-06': { steps: 3000 },  // Tue (rest/light)
-    '2026-01-07': { steps: 9500 },  // Wed (goal)
+    '2026-01-06': { steps: 3000 }, // Tue (rest/light)
+    '2026-01-07': { steps: 9500 }, // Wed (goal)
     '2026-01-08': { steps: 12000 }, // Thu (future relative to Wed, must be excluded)
   };
   const w = Act.weekSummary(entries, '2026-01-05', settings, '2026-01-07');

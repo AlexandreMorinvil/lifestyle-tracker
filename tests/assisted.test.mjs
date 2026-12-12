@@ -47,9 +47,7 @@ test('planBlocks adapts to time of day (morning/daytime, evening, after midnight
   const yComplete = {
     '2026-12-07': { wake: '07:00', outOfBed: '07:05', disrupted: false, napMin: 0 },
   };
-  assert.deepEqual(A.planBlocks(yComplete, { today, hour: 1 }), [
-    { key: '2026-12-07', part: 'night' },
-  ]);
+  assert.deepEqual(A.planBlocks(yComplete, { today, hour: 1 }), [{ key: '2026-12-07', part: 'night' }]);
 
   // After midnight (01:00) when yesterday morning is incomplete: yesterday morning + yesterday night
   assert.deepEqual(A.planBlocks({}, { today, hour: 1 }), [
@@ -76,48 +74,63 @@ test('buildSteps emits confirmation for complete blocks, missing questions for p
 
   // Yesterday night is complete -> single confirm step; today morning is partial -> only missing + note
   const steps = A.buildSteps(entries, blocks);
-  assert.deepEqual(steps.map((s) => s.id), [
-    '2026-12-07:night:confirm',
-    '2026-12-08:morning:outOfBed',
-    '2026-12-08:morning:disrupted',
-    '2026-12-08:morning:napMin',
-    '2026-12-08:morning:sleepNote',
-    'review',
-  ]);
+  assert.deepEqual(
+    steps.map((s) => s.id),
+    [
+      '2026-12-07:night:confirm',
+      '2026-12-08:morning:outOfBed',
+      '2026-12-08:morning:disrupted',
+      '2026-12-08:morning:napMin',
+      '2026-12-08:morning:sleepNote',
+      'review',
+    ],
+  );
 
   // When user answers disrupted = true in draft, disruptedMin step appears right after disrupted
   const stepsDisrupted = A.buildSteps(entries, blocks, {
     draft: { '2026-12-08:morning': { disrupted: true } },
   });
-  assert.deepEqual(stepsDisrupted.map((s) => s.id), [
-    '2026-12-07:night:confirm',
-    '2026-12-08:morning:outOfBed',
-    '2026-12-08:morning:disrupted',
-    '2026-12-08:morning:disruptedMin',
-    '2026-12-08:morning:napMin',
-    '2026-12-08:morning:sleepNote',
-    'review',
-  ]);
+  assert.deepEqual(
+    stepsDisrupted.map((s) => s.id),
+    [
+      '2026-12-07:night:confirm',
+      '2026-12-08:morning:outOfBed',
+      '2026-12-08:morning:disrupted',
+      '2026-12-08:morning:disruptedMin',
+      '2026-12-08:morning:napMin',
+      '2026-12-08:morning:sleepNote',
+      'review',
+    ],
+  );
 
   // Expanding a complete block walks through all its questions
   const expanded = A.buildSteps(entries, blocks, {
     expandedBlocks: new Set(['2026-12-07:night']),
   });
-  assert.deepEqual(expanded.slice(0, 3).map((s) => s.id), [
-    '2026-12-07:night:bedtime',
-    '2026-12-07:night:screenInBedMin',
-    '2026-12-07:night:screenNote',
-  ]);
+  assert.deepEqual(
+    expanded.slice(0, 3).map((s) => s.id),
+    ['2026-12-07:night:bedtime', '2026-12-07:night:screenInBedMin', '2026-12-07:night:screenNote'],
+  );
 });
 
 test('findRecentIncompleteDays finds recent missing days most-recent first', () => {
   const entries = {
     '2026-12-05': { bedtime: '23:00', screenInBedMin: 0 },
-    '2026-12-06': { wake: '07:00', outOfBed: '07:10', disrupted: false, napMin: 0, bedtime: '23:30', screenInBedMin: 0 },
+    '2026-12-06': {
+      wake: '07:00',
+      outOfBed: '07:10',
+      disrupted: false,
+      napMin: 0,
+      bedtime: '23:30',
+      screenInBedMin: 0,
+    },
     // 2026-12-07 morning is missing!
   };
   const missing = A.findRecentIncompleteDays(entries, '2026-12-08', { lookbackDays: 3 });
-  assert.deepEqual(missing.map((d) => d.key), ['2026-12-07', '2026-12-05']);
+  assert.deepEqual(
+    missing.map((d) => d.key),
+    ['2026-12-07', '2026-12-05'],
+  );
   assert.equal(missing[0].nightStatus, 'complete');
   assert.equal(missing[0].morningStatus, 'empty');
 });
@@ -178,7 +191,10 @@ test('quickStampAction selects morning wake-up, then out-of-bed, evening/after-m
   assert.equal(morningOut.time, '08:00');
 
   // Morning with both wake and outOfBed logged -> hidden
-  assert.equal(A.quickStampAction({ [today]: { wake: '07:00', outOfBed: '07:15' } }, { today, hour: 8, time: '08:00' }), null);
+  assert.equal(
+    A.quickStampAction({ [today]: { wake: '07:00', outOfBed: '07:15' } }, { today, hour: 8, time: '08:00' }),
+    null,
+  );
 
   // Middle of the day (13:00 - 19:59) -> hidden (even if wake logged and outOfBed missing)
   assert.equal(A.quickStampAction({}, { today, hour: 13, time: '13:00' }), null);

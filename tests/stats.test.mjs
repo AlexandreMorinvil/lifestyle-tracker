@@ -6,7 +6,11 @@ import * as I from '../public/shared/insights.js';
 const settings = S.mergeSettings({});
 
 test('night sleep spans bedtime of day D to wake-up of D+1 (after-midnight bedtimes)', () => {
-  const entries = { '2025-12-07': { bedtime: '01:30' }, '2025-12-08': { wake: '08:30', bedtime: '23:45' }, '2025-12-09': { wake: '07:15' } };
+  const entries = {
+    '2025-12-07': { bedtime: '01:30' },
+    '2025-12-08': { wake: '08:30', bedtime: '23:45' },
+    '2025-12-09': { wake: '07:15' },
+  };
   assert.equal(S.nightSleepHours(entries, '2025-12-07'), 7);
   assert.equal(S.nightSleepHours(entries, '2025-12-08'), 7.5);
   assert.equal(S.nightSleepHours(entries, '2025-12-09'), null);
@@ -27,7 +31,10 @@ test('tier scoring handles higher- and lower-is-better metrics', () => {
 
 test('score weights cover only sleep metrics and sum to 100', () => {
   assert.deepEqual(Object.keys(S.SCORE_WEIGHTS).sort(), ['bedtime', 'outOfBed', 'screenInBed', 'sleepHours', 'wake']);
-  assert.equal(Object.values(S.SCORE_WEIGHTS).reduce((a, b) => a + b, 0), 100);
+  assert.equal(
+    Object.values(S.SCORE_WEIGHTS).reduce((a, b) => a + b, 0),
+    100,
+  );
 });
 
 test('day score ignores archived non-sleep fields', () => {
@@ -61,8 +68,10 @@ test('merged settings expose active sleep and activity objectives while excludin
 
 test('sleep debt pays off with surplus but is never banked above zero', () => {
   const entries = {
-    '2026-01-01': { bedtime: '02:00' }, '2026-01-02': { wake: '07:00', bedtime: '22:00' },
-    '2026-01-03': { wake: '08:00', bedtime: '22:00' }, '2026-01-04': { wake: '08:00' },
+    '2026-01-01': { bedtime: '02:00' },
+    '2026-01-02': { wake: '07:00', bedtime: '22:00' },
+    '2026-01-03': { wake: '08:00', bedtime: '22:00' },
+    '2026-01-04': { wake: '08:00' },
   };
   const debt = S.sleepDebtSeries(entries, S.dateRange('2026-01-01', '2026-01-04'), 7).map((d) => d.debt);
   assert.deepEqual(debt, [-2, 0, 0, 0]);
@@ -77,7 +86,8 @@ test('current streak survives an unlogged today but breaks on a gap', () => {
 
 test('dashboard context computes sleep streaks', () => {
   const entries = {};
-  for (const k of S.dateRange('2026-01-01', '2026-01-07')) entries[k] = { wake: '06:30', bedtime: '22:30', screenInBedMin: 0 };
+  for (const k of S.dateRange('2026-01-01', '2026-01-07'))
+    entries[k] = { wake: '06:30', bedtime: '22:30', screenInBedMin: 0 };
   const ctx = I.buildContext(entries, settings, '2026-01-07');
   assert.equal(ctx.loggedDays, 7);
   assert.equal(ctx.streaks.logging.current, 7);
@@ -214,15 +224,28 @@ test('hasNightLog checks previous night fields and current morning fields only',
     '2026-01-02': { bedtime: '23:00', sport: 'Gym' },
   };
   assert.equal(S.hasNightLog(entries, '2026-01-02'), false);
-  assert.equal(S.hasNightLog({ ...entries, '2026-01-01': { ...entries['2026-01-01'], bedtime: '22:30' } }, '2026-01-02'), true);
-  assert.equal(S.hasNightLog({ ...entries, '2026-01-02': { ...entries['2026-01-02'], wake: '06:45' } }, '2026-01-02'), true);
+  assert.equal(
+    S.hasNightLog({ ...entries, '2026-01-01': { ...entries['2026-01-01'], bedtime: '22:30' } }, '2026-01-02'),
+    true,
+  );
+  assert.equal(
+    S.hasNightLog({ ...entries, '2026-01-02': { ...entries['2026-01-02'], wake: '06:45' } }, '2026-01-02'),
+    true,
+  );
 });
 
 test('nightLogKeys pairs night fields with the next morning and ignores archived-only entries', () => {
   const entries = {
     '2026-12-06': { steps: 5000, sport: 'Run' },
     '2026-12-07': { bedtime: '04:00', screenInBedMin: 20, screenNote: 'Phone' },
-    '2026-12-08': { wake: '09:30', outOfBed: '10:15', disrupted: true, disruptedMin: 30, napMin: 0, sleepNote: 'Nightmare' },
+    '2026-12-08': {
+      wake: '09:30',
+      outOfBed: '10:15',
+      disrupted: true,
+      disruptedMin: 30,
+      napMin: 0,
+      sleepNote: 'Nightmare',
+    },
     '2026-12-09': { bedtime: '23:15' },
   };
   // Dec 7 night + Dec 8 morning collapse into a single row '2026-12-08';
@@ -234,7 +257,13 @@ test('recentScoreTrend computes 14-day score average and up/down/flat direction 
   const today = '2026-01-20';
   // Empty and single-day windows have no trend direction.
   assert.deepEqual(S.recentScoreTrend({}, settings, today), {
-    average: null, previous: null, delta: null, direction: null, lastKey: null, lastScore: null, count: 0,
+    average: null,
+    previous: null,
+    delta: null,
+    direction: null,
+    lastKey: null,
+    lastScore: null,
+    count: 0,
   });
   const oneDay = S.recentScoreTrend({ '2026-01-20': { wake: '07:00' } }, settings, today);
   assert.equal(oneDay.average, 75);

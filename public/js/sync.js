@@ -55,9 +55,10 @@ function applyMutationToDoc(doc, mutation) {
   } else if (mutation.type === 'settings.patch') {
     for (const [section, incoming] of Object.entries(mutation.sections || {})) {
       if (incoming && typeof incoming === 'object' && !Array.isArray(incoming)) {
-        const base = doc.settings[section] && typeof doc.settings[section] === 'object' && !Array.isArray(doc.settings[section])
-          ? { ...doc.settings[section] }
-          : {};
+        const base =
+          doc.settings[section] && typeof doc.settings[section] === 'object' && !Array.isArray(doc.settings[section])
+            ? { ...doc.settings[section] }
+            : {};
         for (const [k, v] of Object.entries(incoming)) {
           if (v === null || v === undefined) delete base[k];
           else base[k] = v;
@@ -135,7 +136,9 @@ export function createSyncStore() {
 
   function scheduleSync(delayMs = 60) {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => { syncNow(); }, delayMs);
+    syncTimer = setTimeout(() => {
+      syncNow();
+    }, delayMs);
   }
 
   function scheduleRetry() {
@@ -173,7 +176,7 @@ export function createSyncStore() {
       const res = await syncBatch({
         clientId: cfg.clientId,
         lastSyncedRev,
-        mutations: batch.map(({ createdAt, ...m }) => m),
+        mutations: batch.map(({ createdAt: _createdAt, ...m }) => m),
       });
 
       const appliedIds = res.appliedMutationIds || [];
@@ -211,8 +214,8 @@ export function createSyncStore() {
       setStatus('synced');
 
       // Notify UI if server sent updates we hadn't seen (either initial sync or remote edits)
-      const receivedRemoteData = (entryChanges.length > 0 || settingChanges.length > 0)
-        && (res.serverRev > previousRev || batch.length === 0);
+      const receivedRemoteData =
+        (entryChanges.length > 0 || settingChanges.length > 0) && (res.serverRev > previousRev || batch.length === 0);
       if (receivedRemoteData) {
         emitRemoteChange();
       }
@@ -271,14 +274,16 @@ export function createSyncStore() {
           }
         }
       },
-    }).then(() => {
-      if (ac.signal.aborted) return;
-      scheduleSseReconnect();
-    }).catch((err) => {
-      if (ac.signal.aborted) return;
-      if (err.code === 'AUTH' || err.status === 401 || err.code === 'UNCONFIGURED') return;
-      scheduleSseReconnect();
-    });
+    })
+      .then(() => {
+        if (ac.signal.aborted) return;
+        scheduleSseReconnect();
+      })
+      .catch((err) => {
+        if (ac.signal.aborted) return;
+        if (err.code === 'AUTH' || err.status === 401 || err.code === 'UNCONFIGURED') return;
+        scheduleSseReconnect();
+      });
   }
 
   function scheduleSseReconnect() {
@@ -374,7 +379,8 @@ export function createSyncStore() {
    */
   async function importBackup(doc, { importSettings = true } = {}) {
     const cfg = getConnectionConfig();
-    const canCallServer = resolveBaseUrl(cfg) !== null && (typeof navigator === 'undefined' || navigator.onLine !== false);
+    const canCallServer =
+      resolveBaseUrl(cfg) !== null && (typeof navigator === 'undefined' || navigator.onLine !== false);
     if (canCallServer) {
       try {
         // Flush any pending local edits first so nothing is lost
@@ -428,7 +434,9 @@ export function createSyncStore() {
 
   return {
     init,
-    get doc() { return viewDoc; },
+    get doc() {
+      return viewDoc;
+    },
     getStatus,
     syncNow,
     commitEntries,

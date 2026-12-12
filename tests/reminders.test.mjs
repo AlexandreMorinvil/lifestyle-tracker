@@ -90,7 +90,10 @@ test('applySleepGuardEvent logs unlocked session >1h past bedtime as night inter
   assert.equal(res.targetKey, '2026-12-10');
   assert.equal(res.updatedEntries['2026-12-10'].disrupted, true);
   assert.equal(res.updatedEntries['2026-12-10'].disruptedMin, 17);
-  assert.match(res.updatedEntries['2026-12-10'].sleepNote, /^Dog barked · Phone unlocked for 12 min during the night \(01:30–01:42\)$/);
+  assert.match(
+    res.updatedEntries['2026-12-10'].sleepNote,
+    /^Dog barked · Phone unlocked for 12 min during the night \(01:30–01:42\)$/,
+  );
 });
 
 test('applySleepGuardEvent logs non-unlocked screen peek >1h past bedtime as night interruption', () => {

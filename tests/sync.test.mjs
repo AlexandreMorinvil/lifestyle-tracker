@@ -287,18 +287,20 @@ test('Impossible calendar dates are rejected by the REST and sync endpoints', as
     });
     assert.equal(rest.status, 400);
 
-    const sync = await (await fetch(`${srv.baseUrl}/api/v1/sync`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clientId: 'c1',
-        lastSyncedRev: 0,
-        mutations: [
-          { id: 'bad', type: 'entry.patch', dateKey: '2026-02-30', fields: { bedtime: '23:00' } },
-          { id: 'good', type: 'entry.patch', dateKey: '2028-02-29', fields: { bedtime: '23:00' } },
-        ],
-      }),
-    })).json();
+    const sync = await (
+      await fetch(`${srv.baseUrl}/api/v1/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: 'c1',
+          lastSyncedRev: 0,
+          mutations: [
+            { id: 'bad', type: 'entry.patch', dateKey: '2026-02-30', fields: { bedtime: '23:00' } },
+            { id: 'good', type: 'entry.patch', dateKey: '2028-02-29', fields: { bedtime: '23:00' } },
+          ],
+        }),
+      })
+    ).json();
     assert.deepEqual(sync.appliedMutationIds, ['good']);
     assert.equal(sync.rejectedMutations[0].id, 'bad');
   } finally {

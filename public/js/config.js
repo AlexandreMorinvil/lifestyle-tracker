@@ -16,7 +16,11 @@ function readMigratedKey(name) {
   if (current != null && current !== '') return current;
   const legacy = localStorage.getItem(LEGACY_KEYS[name]);
   if (legacy != null && legacy !== '') {
-    try { localStorage.setItem(KEYS[name], legacy); } catch {}
+    try {
+      localStorage.setItem(KEYS[name], legacy);
+    } catch {
+      /* storage full or unavailable: migrate again next time */
+    }
     return legacy;
   }
   return '';
@@ -31,7 +35,9 @@ export function isCapacitorNative() {
 }
 
 export function normalizeServerUrl(raw) {
-  const s = String(raw ?? '').trim().replace(/\/+$/, '');
+  const s = String(raw ?? '')
+    .trim()
+    .replace(/\/+$/, '');
   if (!s) return '';
   if (/^https?:\/\//i.test(s)) return s;
   return `https://${s}`;
@@ -40,9 +46,10 @@ export function normalizeServerUrl(raw) {
 export function getClientId() {
   let id = readMigratedKey('clientId');
   if (!id) {
-    id = typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `client-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    id =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `client-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     localStorage.setItem(KEYS.clientId, id);
   }
   return id;

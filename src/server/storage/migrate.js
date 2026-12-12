@@ -1,9 +1,24 @@
+// @ts-check
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+/** @import { Repository } from './repository.js' */
+
+/**
+ * Outcome of a start-up migration. `reason` says why nothing was migrated.
+ * @typedef {{ migrated: false, reason: string }
+ *   | { migrated: true, mode: 'copy' | 'merge', rev: number, importedEntries: number, importedSettings: number }
+ * } LegacyDbMigration
+ */
+
 const LEGACY_DB_MIGRATED_META_KEY = 'migrated_from_habits_db';
 
+/**
+ * @param {any} raw JSON text from a database row.
+ * @param {any} fallback Returned when `raw` is not valid JSON.
+ * @returns {any}
+ */
 function parseJson(raw, fallback) {
   try {
     return JSON.parse(raw);
@@ -12,16 +27,32 @@ function parseJson(raw, fallback) {
   }
 }
 
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, any>}
+ */
 function isPlainObject(v) {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
+/**
+ * Groups an object's fields by the timestamp of their last change, so each group can be merged with its own time.
+ * @param {Record<string, unknown>} obj
+ * @param {unknown} fieldTs Timestamp per field name.
+ * @param {string} fallbackTs For fields without a timestamp.
+ * @returns {Map<string, Record<string, unknown>>}
+ */
 function groupFieldsByTimestamp(obj, fieldTs, fallbackTs) {
+  /** @type {Map<string, Record<string, unknown>>} */
   const groups = new Map();
   for (const [k, v] of Object.entries(obj)) {
     const ts = (isPlainObject(fieldTs) && typeof fieldTs[k] === 'string' && fieldTs[k]) || fallbackTs;
-    if (!groups.has(ts)) groups.set(ts, {});
-    groups.get(ts)[k] = v;
+    let group = groups.get(ts);
+    if (!group) {
+      group = {};
+      groups.set(ts, group);
+    }
+    group[k] = v;
   }
   return groups;
 }
@@ -37,6 +68,11 @@ function groupFieldsByTimestamp(obj, fieldTs, fallbackTs) {
  *   the rename), merges legacy entries and settings non-destructively via LWW so
  *   no newer edits in `lifestyle.db` are overwritten and syncing clients receive
  *   all recovered rows.
+ */
+/**
+ * @param {Repository} repo
+ * @param {{ legacyDbFile?: string | null, dbFile?: string }} [files]
+ * @returns {LegacyDbMigration}
  */
 export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {}) {
   if (!legacyDbFile || !fs.existsSync(legacyDbFile)) {
@@ -55,7 +91,10 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
   try {
     legacyDb = new DatabaseSync(legacyDbFile);
     const tables = new Set(
-      legacyDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name),
+      legacyDb
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((r) => r.name),
     );
     if (!tables.has('entries') || !tables.has('settings') || !tables.has('sync_meta')) {
       return { migrated: false, reason: 'invalid-legacy-db' };
@@ -81,9 +120,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
     );
     const migratedAt = new Date().toISOString();
 
-    const targetEmpty = repo.getCurrentRev() === 0
-      && repo.getEntryCount() === 0
-      && repo.listSettings().length === 0;
+    const targetEmpty = repo.getCurrentRev() === 0 && repo.getEntryCount() === 0 && repo.listSettings().length === 0;
 
     if (targetEmpty) {
       const insertEntry = repo.db.prepare(`
@@ -109,7 +146,14 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
       const finalRev = repo.transaction(() => {
         let maxRev = legacyRev;
         for (const row of legacyEntries) {
-          insertEntry.run(row.date_key, row.data_json, row.field_ts_json, row.rev, row.updated_at, row.deleted_at ?? null);
+          insertEntry.run(
+            row.date_key,
+            row.data_json,
+            row.field_ts_json,
+            row.rev,
+            row.updated_at,
+            row.deleted_at ?? null,
+          );
           if (Number(row.rev) > maxRev) maxRev = Number(row.rev);
         }
         for (const row of legacySettings) {
@@ -119,7 +163,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
         for (const row of legacyMutations) {
           insertMutation.run(row.mutation_id, row.client_id, row.applied_at);
         }
-        const resolvedRev = Math.max(maxRev, (legacyEntries.length || legacySettings.length) ? 1 : 0);
+        const resolvedRev = Math.max(maxRev, legacyEntries.length || legacySettings.length ? 1 : 0);
         setMeta.run('current_rev', String(resolvedRev));
         setMeta.run(LEGACY_DB_MIGRATED_META_KEY, migratedAt);
         return resolvedRev;
@@ -136,6 +180,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
     }
 
     // Target already initialized: merge legacy rows non-destructively using field-level LWW.
+    /** @type {LegacyDbMigration} */
     const result = repo.transaction(() => {
       const nextRev = repo.getCurrentRev() + 1;
       let changedEntries = 0;
@@ -175,7 +220,7 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
         insertMutation.run(row.mutation_id, row.client_id, row.applied_at);
       }
 
-      const finalRev = (changedEntries > 0 || changedSettings > 0) ? nextRev : repo.getCurrentRev();
+      const finalRev = changedEntries > 0 || changedSettings > 0 ? nextRev : repo.getCurrentRev();
       if (finalRev !== repo.getCurrentRev()) {
         setMeta.run('current_rev', String(finalRev));
       }
@@ -203,6 +248,11 @@ export function migrateFromLegacyDbIfNeeded(repo, { legacyDbFile, dbFile } = {})
 /**
  * Safely migrates a legacy `data/data.json` into SQLite on first boot
  * when the SQLite database is completely empty (`rev === 0` and 0 entries).
+ */
+/**
+ * @param {Repository} repo
+ * @param {{ legacyDataFile?: string, backupDir?: string }} [files]
+ * @returns {{ migrated: false, reason: string } | { migrated: true, rev: number, importedEntries: number }}
  */
 export function migrateFromJsonIfNeeded(repo, { legacyDataFile, backupDir } = {}) {
   if (!legacyDataFile || !fs.existsSync(legacyDataFile)) {

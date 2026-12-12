@@ -1,9 +1,9 @@
+// @ts-check
 // Pure Activity domain logic: daily + stretch goals, weekly pace & streaks,
 // monthly calendar grids, personal records, distance estimates, and insights.
 // No DOM access so everything can be unit-tested with `node --test`.
 import {
   addDays,
-  avg,
   compareBy,
   dateRange,
   entriesUpTo,
@@ -14,14 +14,87 @@ import {
   weekStart,
 } from './stats.js';
 
+/** @import { EntriesByDate, Entry, StoredSettings } from './types.js' */
+
+/**
+ * Normalized step goals, from `activityObjectives()`.
+ * @typedef {object} ActivityGoals
+ * @property {number} dailyGoal
+ * @property {number | null} stretchGoal Daily peak goal, or null when not above the daily goal.
+ * @property {number} weeklySteps
+ * @property {number} activeDaysPerWeek 1 to 7.
+ * @property {boolean} showDistance
+ * @property {'km' | 'mi'} distanceUnit
+ * @property {number} strideCm 30 to 150.
+ */
+
+/** @typedef {'quiet' | 'moving' | 'active' | 'goal' | 'stretch'} StepStatus */
+
+/** @typedef {{ key: string, steps: number }} StepDay */
+
+/** @typedef {{ weekStart: string, totalSteps: number, activeDays: number, loggedDays: number }} WeekTotals */
+
+/**
+ * One day of a week, from `weekSummary()`.
+ * @typedef {object} WeekDay
+ * @property {string} key
+ * @property {number} dowIndex 0 = Monday … 6 = Sunday.
+ * @property {number | null} steps `null` when not logged or in the future.
+ * @property {boolean} logged
+ * @property {number | null} level Intensity level 0..4, see `stepIntensityLevel()`.
+ * @property {StepStatus | null} status
+ * @property {boolean} isToday
+ * @property {boolean} isFuture
+ */
+
+/**
+ * Monday-to-Sunday step totals and pace, from `weekSummary()`.
+ * @typedef {object} WeekSummary
+ * @property {string} weekStart Monday.
+ * @property {string} weekEnd Sunday.
+ * @property {boolean} isCurrentWeek
+ * @property {number} daysElapsed Days of the week up to today (at least 1).
+ * @property {WeekDay[]} days
+ * @property {number} totalSteps
+ * @property {number} loggedDays
+ * @property {number} activeDays Days that reached the daily goal.
+ * @property {number} stretchDays Days that reached the peak goal.
+ * @property {number | null} avgSteps Per logged day.
+ * @property {StepDay | null} bestDay
+ * @property {number} expectedByNow Steps the weekly target expects by today.
+ * @property {number} paceDelta `totalSteps - expectedByNow`.
+ * @property {boolean} weeklyGoalMet
+ * @property {boolean} activeDaysGoalMet
+ * @property {boolean} weekSuccess Either weekly goal is met.
+ * @property {number} progress 0..1 share of the weekly target.
+ * @property {number} remainingSteps
+ */
+
+/**
+ * One cell of the month calendar grid: a blank filler (`{ blank: true }`) or a day.
+ * @typedef {{ blank: true } | { blank: false, day: number, key: string, isFuture: boolean, isToday: boolean,
+ *   steps: number | null, logged: boolean, level: number | null, status: StepStatus | null,
+ *   goalProgress: number }} CalendarCell
+ */
+
 /** Entry fields managed by the Activity category. Sleep and archived fields are preserved untouched. */
 export const ACTIVITY_FIELDS = ['steps'];
 
+/**
+ * Step count with thousands separators, or '—' when missing.
+ * @param {unknown} v
+ * @returns {string}
+ */
 export function formatSteps(v) {
   if (v == null || Number.isNaN(Number(v))) return '—';
   return Math.round(Number(v)).toLocaleString();
 }
 
+/**
+ * Short step count: '950', '1.2k', '12.5k', '120k'; '—' when missing.
+ * @param {unknown} v
+ * @returns {string}
+ */
 export function formatCompactSteps(v) {
   if (v == null || Number.isNaN(Number(v))) return '—';
   const n = Math.round(Number(v));
@@ -34,7 +107,12 @@ export function formatCompactSteps(v) {
   return String(n);
 }
 
-/** Normalized Activity goals (reuses `objectives.steps.goal` and `ideal` as optional stretch target). */
+/**
+ * Normalized Activity goals (reuses `objectives.steps.goal` and `ideal` as optional stretch target).
+ * Invalid or missing values fall back to defaults.
+ * @param {StoredSettings | null} [settings]
+ * @returns {ActivityGoals}
+ */
 export function activityObjectives(settings = {}) {
   const raw = settings?.objectives?.steps || {};
   const dailyGoal = Number.isFinite(Number(raw.goal)) && Number(raw.goal) > 0 ? Math.round(Number(raw.goal)) : 7000;
@@ -43,9 +121,7 @@ export function activityObjectives(settings = {}) {
   const rawWeekly = raw.weeklySteps != null ? Number(raw.weeklySteps) : dailyGoal * 7;
   const weeklySteps = Number.isFinite(rawWeekly) && rawWeekly > 0 ? Math.round(rawWeekly) : dailyGoal * 7;
   const rawActiveDays = raw.activeDaysPerWeek != null ? Number(raw.activeDaysPerWeek) : 5;
-  const activeDaysPerWeek = Number.isFinite(rawActiveDays)
-    ? Math.max(1, Math.min(7, Math.round(rawActiveDays)))
-    : 5;
+  const activeDaysPerWeek = Number.isFinite(rawActiveDays) ? Math.max(1, Math.min(7, Math.round(rawActiveDays))) : 5;
   const showDistance = raw.showDistance !== false;
   const distanceUnit = raw.distanceUnit === 'mi' ? 'mi' : 'km';
   const rawStride = raw.strideCm != null ? Number(raw.strideCm) : 76;
@@ -62,13 +138,24 @@ export function activityObjectives(settings = {}) {
   };
 }
 
-/** Approximate walking distance from step count using configured stride length. */
+/**
+ * Approximate walking distance from step count using configured stride length.
+ * @param {unknown} steps
+ * @param {Pick<ActivityGoals, 'strideCm' | 'distanceUnit'>} obj
+ * @returns {number | null} In `obj.distanceUnit`.
+ */
 export function estimateDistance(steps, obj) {
   if (steps == null || Number.isNaN(Number(steps))) return null;
   const km = (Number(steps) * (obj.strideCm || 76)) / 100000;
   return obj.distanceUnit === 'mi' ? km * 0.621371 : km;
 }
 
+/**
+ * Estimated distance with its unit ('5.3 km'), or '—' when missing.
+ * @param {unknown} steps
+ * @param {Pick<ActivityGoals, 'strideCm' | 'distanceUnit'>} obj
+ * @returns {string}
+ */
 export function formatDistance(steps, obj) {
   const dist = estimateDistance(steps, obj);
   if (dist == null) return '—';
@@ -76,37 +163,56 @@ export function formatDistance(steps, obj) {
   return `${dist.toFixed(digits)} ${obj.distanceUnit}`;
 }
 
-/** True when an entry holds a valid numeric steps count (0 counts as logged). */
+/**
+ * True when an entry holds a valid numeric steps count (0 counts as logged).
+ * @param {Entry | null | undefined} entry
+ * @returns {boolean}
+ */
 export function hasActivityData(entry) {
-  if (!entry || entry.steps == null || entry.steps === '') return false;
-  const n = Number(entry.steps);
+  /** @type {unknown} Older or imported data may hold the count as a string. */
+  const steps = entry?.steps;
+  if (steps == null || steps === '') return false;
+  const n = Number(steps);
   return Number.isFinite(n) && n >= 0;
 }
 
-/** Sorted list of date keys that have Activity data logged. */
+/**
+ * Sorted list of date keys that have Activity data logged.
+ * @param {EntriesByDate | null | undefined} entries
+ * @returns {string[]}
+ */
 export function activityLogKeys(entries) {
-  return Object.keys(entries || {})
-    .filter((k) => hasActivityData(entries[k]))
+  const all = entries || {};
+  return Object.keys(all)
+    .filter((k) => hasActivityData(all[k]))
     .sort();
 }
 
 /**
  * Returns an updated entry object (or null when empty) for `key` after setting or clearing
  * Activity fields, preserving all unrelated fields (Sleep and archived fields).
+ * @param {EntriesByDate | null | undefined} entries
+ * @param {string} key
+ * @param {{ steps?: unknown }} [fields] An empty or invalid `steps` clears it.
+ * @returns {Entry | null}
  */
 export function mergeActivityLog(entries, key, { steps } = {}) {
   const existing = entries?.[key] || {};
-  const next = Object.fromEntries(
-    Object.entries(existing).filter(([k]) => !ACTIVITY_FIELDS.includes(k)),
-  );
+  const next = Object.fromEntries(Object.entries(existing).filter(([k]) => !ACTIVITY_FIELDS.includes(k)));
   if (steps != null && steps !== '' && Number.isFinite(Number(steps)) && Number(steps) >= 0) {
     next.steps = Math.round(Number(steps));
   }
   return Object.keys(next).length ? next : null;
 }
 
+/**
+ * @param {EntriesByDate | null | undefined} entries
+ * @param {string} key
+ * @returns {number | null} `null` when no steps are logged that day.
+ */
 export function daySteps(entries, key) {
-  return hasActivityData(entries?.[key]) ? Number(entries[key].steps) : null;
+  const entry = entries?.[key];
+  return hasActivityData(entry) ? Number(entry?.steps) : null;
 }
 
 /**
@@ -116,6 +222,9 @@ export function daySteps(entries, key) {
  *   2 = moderate (60%..99% of goal)
  *   3 = daily goal reached
  *   4 = peak goal reached
+ * @param {unknown} steps
+ * @param {Pick<ActivityGoals, 'dailyGoal' | 'stretchGoal'>} obj
+ * @returns {number | null}
  */
 export function stepIntensityLevel(steps, obj) {
   if (steps == null || Number.isNaN(Number(steps))) return null;
@@ -127,8 +236,15 @@ export function stepIntensityLevel(steps, obj) {
   return 0;
 }
 
+/** @type {StepStatus[]} */
 const LEVEL_STATUS = ['quiet', 'moving', 'active', 'goal', 'stretch'];
 
+/**
+ * Status name of a step count, by intensity level.
+ * @param {unknown} steps
+ * @param {Pick<ActivityGoals, 'dailyGoal' | 'stretchGoal'>} obj
+ * @returns {StepStatus | null}
+ */
 export function stepStatus(steps, obj) {
   const lvl = stepIntensityLevel(steps, obj);
   return lvl == null ? null : LEVEL_STATUS[lvl];
@@ -142,7 +258,14 @@ export const STEP_STATUS_LABELS = {
   quiet: 'Sedentary',
 };
 
-/** Full Mon–Sun week breakdown with weekly total, active days, and pace vs weekly target. */
+/**
+ * Full Mon–Sun week breakdown with weekly total, active days, and pace vs weekly target.
+ * @param {EntriesByDate} entries
+ * @param {string} mondayKey Any day of the week; the week starts on the Monday before it.
+ * @param {StoredSettings | null | undefined} settings
+ * @param {string} today Days after it count as future and are ignored.
+ * @returns {WeekSummary}
+ */
 export function weekSummary(entries, mondayKey, settings, today) {
   const obj = activityObjectives(settings);
   const start = weekStart(mondayKey);
@@ -155,6 +278,7 @@ export function weekSummary(entries, mondayKey, settings, today) {
   let loggedDays = 0;
   let activeDays = 0;
   let stretchDays = 0;
+  /** @type {StepDay | null} */
   let bestDay = null;
   let daysElapsed = 0;
 
@@ -165,7 +289,7 @@ export function weekSummary(entries, mondayKey, settings, today) {
     const steps = isFuture ? null : daySteps(entries, k);
     const logged = steps != null;
     const level = logged ? stepIntensityLevel(steps, obj) : null;
-    const status = logged ? LEVEL_STATUS[level] : null;
+    const status = level != null ? LEVEL_STATUS[level] : null;
     if (logged) {
       totalSteps += steps;
       loggedDays++;
@@ -208,6 +332,12 @@ export function weekSummary(entries, mondayKey, settings, today) {
   };
 }
 
+/**
+ * @param {EntriesByDate | null | undefined} entries
+ * @param {string | null} start
+ * @param {string | null} end
+ * @returns {EntriesByDate}
+ */
 function entriesInRange(entries, start, end) {
   const out = {};
   for (const [k, v] of Object.entries(entries || {})) {
@@ -222,6 +352,11 @@ function entriesInRange(entries, start, end) {
  * Consecutive weeks meeting either the weekly steps goal OR the weekly active-days goal.
  * An in-progress current week that hasn't hit the goal yet does not break an active streak.
  * Optionally scoped to `[start, end]` (always capped at `today`).
+ * @param {EntriesByDate} entries
+ * @param {StoredSettings | null | undefined} settings
+ * @param {string} today
+ * @param {{ start?: string | null, end?: string | null }} [range]
+ * @returns {{ current: number, best: number, totalGoalWeeks: number }}
  */
 export function weeklyStreak(entries, settings, today, { start = null, end = null } = {}) {
   const endBound = end && end < today ? end : today;
@@ -262,7 +397,17 @@ export function weeklyStreak(entries, settings, today, { start = null, end = nul
   return { current, best, totalGoalWeeks };
 }
 
-/** Monday-first monthly calendar grid + monthly totals for `(year, month)` (`month`: 0..11). */
+/**
+ * Monday-first monthly calendar grid + monthly totals for `(year, month)` (`month`: 0..11).
+ * @param {EntriesByDate} entries
+ * @param {number} year
+ * @param {number} month 0 = January.
+ * @param {StoredSettings | null | undefined} settings
+ * @param {string} today
+ * @returns {{ year: number, month: number, daysInMonth: number, cells: CalendarCell[], totalSteps: number,
+ *   loggedDays: number, activeDays: number, stretchDays: number, avgSteps: number | null,
+ *   bestDay: StepDay | null }}
+ */
 export function monthCalendarData(entries, year, month, settings, today) {
   const obj = activityObjectives(settings);
   const firstDate = new Date(year, month, 1);
@@ -270,6 +415,7 @@ export function monthCalendarData(entries, year, month, settings, today) {
   const daysInMonth = lastDate.getDate();
   const leadingBlanks = (firstDate.getDay() + 6) % 7;
 
+  /** @type {CalendarCell[]} */
   const cells = [];
   for (let i = 0; i < leadingBlanks; i++) cells.push({ blank: true });
 
@@ -277,6 +423,7 @@ export function monthCalendarData(entries, year, month, settings, today) {
   let loggedDays = 0;
   let activeDays = 0;
   let stretchDays = 0;
+  /** @type {StepDay | null} */
   let bestDay = null;
 
   for (let d = 1; d <= daysInMonth; d++) {
@@ -286,7 +433,7 @@ export function monthCalendarData(entries, year, month, settings, today) {
     const steps = isFuture ? null : daySteps(entries, key);
     const logged = steps != null;
     const level = logged ? stepIntensityLevel(steps, obj) : null;
-    const status = logged ? LEVEL_STATUS[level] : null;
+    const status = level != null ? LEVEL_STATUS[level] : null;
     const goalProgress = logged ? Math.min(1, steps / Math.max(1, obj.dailyGoal)) : 0;
 
     if (logged) {
@@ -327,7 +474,15 @@ export function monthCalendarData(entries, year, month, settings, today) {
   };
 }
 
-/** Weekly volume series between `start` and `end` (Monday-based). */
+/**
+ * Weekly volume series between `start` and `end` (Monday-based).
+ * @param {EntriesByDate} entries
+ * @param {StoredSettings | null | undefined} settings
+ * @param {string} start
+ * @param {string} end
+ * @param {string} [today]
+ * @returns {WeekSummary[]}
+ */
 export function activityWeeklySeries(entries, settings, start, end, today = end) {
   const weeks = [];
   for (let w = weekStart(start); w <= end; w = addDays(w, 7)) {
@@ -336,7 +491,17 @@ export function activityWeeklySeries(entries, settings, start, end, today = end)
   return weeks;
 }
 
-/** Personal records and cumulative milestones strictly as of `today` (optionally scoped to `[start, end]`). */
+/**
+ * Personal records and cumulative milestones strictly as of `today` (optionally scoped to `[start, end]`).
+ * @param {EntriesByDate} entries
+ * @param {StoredSettings | null | undefined} settings
+ * @param {string} today
+ * @param {{ start?: string | null, end?: string | null }} [range]
+ * @returns {{ bestDay: StepDay | null,
+ *   bestWeek: WeekTotals | null,
+ *   currentMonthTotal: number, currentMonthLogged: number, totalSteps: number, allTimeSteps: number,
+ *   totalLoggedDays: number, totalActiveDays: number, lastLogged: string | null }}
+ */
 export function activityRecords(entries, settings, today, { start = null, end = null } = {}) {
   const endBound = end && end < today ? end : today;
   const scoped = entriesInRange(entries, start, endBound);
@@ -356,12 +521,14 @@ export function activityRecords(entries, settings, today, { start = null, end = 
     };
   }
 
+  /** @type {StepDay | null} */
   let bestDay = null;
   let totalSteps = 0;
   let totalActiveDays = 0;
   let currentMonthTotal = 0;
   let currentMonthLogged = 0;
   const monthPrefix = endBound.slice(0, 7);
+  /** @type {Map<string, WeekTotals>} */
   const weekTotals = new Map();
 
   for (const k of keys) {
@@ -381,6 +548,7 @@ export function activityRecords(entries, settings, today, { start = null, end = 
     weekTotals.set(ws, cur);
   }
 
+  /** @type {WeekTotals | null} */
   let bestWeek = null;
   for (const w of weekTotals.values()) {
     if (!bestWeek || w.totalSteps > bestWeek.totalSteps) bestWeek = w;
@@ -399,7 +567,13 @@ export function activityRecords(entries, settings, today, { start = null, end = 
   };
 }
 
-/** Momentum-focused insights comparing recent weeks, weekday/weekend rhythm, and sleep. */
+/**
+ * Momentum-focused insights comparing recent weeks, weekday/weekend rhythm, and sleep.
+ * @param {EntriesByDate} entries
+ * @param {StoredSettings | null | undefined} settings
+ * @param {string} today
+ * @returns {{ good: boolean, text: string }[]}
+ */
 export function activityInsights(entries, settings, today) {
   const scoped = entriesUpTo(entries, today);
   const obj = activityObjectives(settings);
@@ -429,7 +603,7 @@ export function activityInsights(entries, settings, today) {
     },
     (k) => Number(scoped[k].steps),
   );
-  if (wknd.nYes >= 3 && wknd.nNo >= 3 && Math.abs(wknd.yes - wknd.no) >= 500) {
+  if (wknd.yes != null && wknd.no != null && wknd.nYes >= 3 && wknd.nNo >= 3 && Math.abs(wknd.yes - wknd.no) >= 500) {
     const moreOnWeekends = wknd.yes > wknd.no;
     out.push({
       good: true,
@@ -442,7 +616,13 @@ export function activityInsights(entries, settings, today) {
     (k) => Number(scoped[k].steps) >= obj.dailyGoal,
     (k) => nightSleepHours(scoped, k),
   );
-  if (sleepCorr.nYes >= 3 && sleepCorr.nNo >= 3 && Math.abs(sleepCorr.yes - sleepCorr.no) >= 0.25) {
+  if (
+    sleepCorr.yes != null &&
+    sleepCorr.no != null &&
+    sleepCorr.nYes >= 3 &&
+    sleepCorr.nNo >= 3 &&
+    Math.abs(sleepCorr.yes - sleepCorr.no) >= 0.25
+  ) {
     const moreSleep = sleepCorr.yes > sleepCorr.no;
     out.push({
       good: moreSleep,
@@ -453,14 +633,23 @@ export function activityInsights(entries, settings, today) {
   return out;
 }
 
-/** Positive, human copy for the Overview progress card. */
+/**
+ * Positive, human copy for the Overview progress card.
+ * @param {number | null} todaySteps
+ * @param {Pick<WeekSummary, 'weeklyGoalMet' | 'activeDaysGoalMet' | 'totalSteps' | 'activeDays'>} week
+ * @param {ActivityGoals} obj
+ * @param {boolean} hasAnyHistory
+ * @returns {string}
+ */
 export function activityOverviewMessage(todaySteps, week, obj, hasAnyHistory) {
   if (!hasAnyHistory) {
     return 'Tap below to record your first day of steps — weekly pace and streaks will build automatically.';
   }
   if (todaySteps == null) {
-    if (week.weeklyGoalMet) return `Weekly step goal already hit (${formatSteps(week.totalSteps)} steps)! Tap to log today whenever you're ready.`;
-    if (week.activeDaysGoalMet) return `You've hit ${week.activeDays}/${obj.activeDaysPerWeek} active days this week! Log today's steps to add to your total.`;
+    if (week.weeklyGoalMet)
+      return `Weekly step goal already hit (${formatSteps(week.totalSteps)} steps)! Tap to log today whenever you're ready.`;
+    if (week.activeDaysGoalMet)
+      return `You've hit ${week.activeDays}/${obj.activeDaysPerWeek} active days this week! Log today's steps to add to your total.`;
     return 'No steps logged yet today — tap to enter your step count.';
   }
   if (obj.stretchGoal && todaySteps >= obj.stretchGoal) {

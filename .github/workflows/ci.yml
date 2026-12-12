@@ -1,6 +1,6 @@
 name: Tests
 
-# Runs the test suite on pull requests and on pushes to branches other than main.
+# Runs the checks (lint, format, types, tests) on pull requests and on pushes to branches other than main.
 # Pushes to main are tested (then deployed) by deploy.yml.
 on:
   pull_request:
@@ -21,6 +21,13 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: npm
 
-      - name: Run tests
-        run: npm test
+      - name: Install development tools
+        run: npm ci
+
+      - name: Lint, check formatting, type-check and test
+        run: npm run check
+
+      - name: Check Python syntax
+        run: python3 -m py_compile tools/*.py

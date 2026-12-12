@@ -82,13 +82,16 @@ test('summarizeAndroidPermissions deduplicates shared permissions across multipl
     },
   ];
 
-  const summary = P.summarizeAndroidPermissions({
-    notificationsGranted: true,
-    overlayGranted: true,
-    exactAlarmsGranted: false,
-    batteryOptimizationIgnored: true,
-    healthConnectGranted: false,
-  }, mockGroups);
+  const summary = P.summarizeAndroidPermissions(
+    {
+      notificationsGranted: true,
+      overlayGranted: true,
+      exactAlarmsGranted: false,
+      batteryOptimizationIgnored: true,
+      healthConnectGranted: false,
+    },
+    mockGroups,
+  );
 
   assert.equal(summary.groups.length, 2);
   assert.deepEqual(summary.uniqueIds, ['notifications', 'overlay', 'exactAlarms', 'battery', 'healthConnect']);
@@ -126,10 +129,18 @@ test('AndroidPermissions client bridge synchronizes status and dispatches action
               currentStatus = { ...currentStatus, notificationsGranted: true };
               return { ...currentStatus };
             },
-            openNotificationSettings: async () => { calls.push('openNotificationSettings'); },
-            openOverlaySettings: async () => { calls.push('openOverlaySettings'); },
-            openExactAlarmSettings: async () => { calls.push('openExactAlarmSettings'); },
-            openBatterySettings: async () => { calls.push('openBatterySettings'); },
+            openNotificationSettings: async () => {
+              calls.push('openNotificationSettings');
+            },
+            openOverlaySettings: async () => {
+              calls.push('openOverlaySettings');
+            },
+            openExactAlarmSettings: async () => {
+              calls.push('openExactAlarmSettings');
+            },
+            openBatterySettings: async () => {
+              calls.push('openBatterySettings');
+            },
           },
         },
       },

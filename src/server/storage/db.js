@@ -1,3 +1,4 @@
+// @ts-check
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -38,6 +39,11 @@ CREATE TABLE IF NOT EXISTS applied_mutations (
 CREATE INDEX IF NOT EXISTS idx_mutations_applied_at ON applied_mutations(applied_at);
 `;
 
+/**
+ * Opens (or creates) the SQLite database, applies the schema and returns the connection.
+ * @param {string} dbFile Path, or `':memory:'` for an in-memory database.
+ * @returns {DatabaseSync}
+ */
 export function openDatabase(dbFile) {
   if (dbFile !== ':memory:') {
     fs.mkdirSync(path.dirname(dbFile), { recursive: true });
