@@ -5,6 +5,15 @@ data/
 node_modules/
 __pycache__/
 *.tmp
+*.log
+
+# Local environment / secrets (e.g. API_TOKEN)
+.env
+.env.*
+
+# OS files
+.DS_Store
+Thumbs.db
 
 # Capacitor Android build artifacts
 mobile/android/.gradle/
